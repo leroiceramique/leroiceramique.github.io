@@ -29,6 +29,7 @@ from telegram.ext import (
     CallbackQueryHandler,
     TypeHandler,
     ApplicationHandlerStop,
+    ExtBot,
     filters,
 )
 
@@ -45,7 +46,13 @@ _orig_cbq_answer = CallbackQuery.answer
 
 
 async def _safe_cbq_answer(self, *args, **kwargs):
-    """v130: غلاف آمن حول CallbackQuery.answer — الزر القديم لا يُعطّل شيئاً."""
+    """v130: غلاف آمن حول CallbackQuery.answer — الزر القديم لا يُعطّل شيئاً.
+    v211: نص الإجابة فوق 200 وحدة UTF-16 يُقتطع — حد تليغرام على نص الإجابة
+    كان يفجّر الرد بـ«Message is too long» أيضاً."""
+    if args and isinstance(args[0], str) and _tg_ulen(args[0]) > _TG_CBQ_LIMIT:
+        args = (_tg_cut(args[0], _TG_CBQ_LIMIT),) + args[1:]
+    if isinstance(kwargs.get("text"), str) and _tg_ulen(kwargs["text"]) > _TG_CBQ_LIMIT:
+        kwargs["text"] = _tg_cut(kwargs["text"], _TG_CBQ_LIMIT)
     try:
         return await _orig_cbq_answer(self, *args, **kwargs)
     except BadRequest as _e:
@@ -57,6 +64,211 @@ async def _safe_cbq_answer(self, *args, **kwargs):
 
 
 CallbackQuery.answer = _safe_cbq_answer
+
+
+# ═══════════════════════════════════════════════════════════
+#  v211: حصانة شاملة ضد «Message is too long» — حد تليغرام 4096 وحدة UTF-16
+#  بلاغ المالك: «🚨 BadRequest: Message is too long» وصل إشعاراً من مستخدم
+#  حقيقي. الحرسات اليدوية القديمة (تقسيم عند 4096/3900) مبعثرة في مواضع
+#  قليلة وكل مسار جديد يفلت منها، وبعضها يقسم عند 4096 بالضبط ولا يحسب
+#  وحدات UTF-16 التي يحسبها تليغرام فعلاً (الإيموجي وحدتان).
+#  الآن غلاف واحد حول ExtBot.send_message و ExtBot.edit_message_text —
+#  ExtBot هي النسخة التي يستخدمها التطبيق فعلاً (context.bot وكل
+#  reply_text/edit_text تمر عبرها) — يحمي كل رسائل البوت دفعة واحدة:
+#  أي نص فوق الحد يُقسَّم على فواصل الأسطر، ووسوم HTML تُوازَن عند
+#  parse_mode=HTML (تُغلق نهاية كل دفعة وتُعاد بداية التالية، ووسم <a>
+#  لا يُعاد لأنه يتطلب href فيسقط من الرصة)، والسطر الأطول من الحد نفسه
+#  يُقطع قسراً بشرط ألا تقع نقطة القطع داخل وسم أو كيان HTML ناقص،
+#  والطول كله بوحدات UTF-16 كما يفعل تليغرام. الرد المفتاحي يبقى على
+#  الدفعة الأولى فقط، والنصوص القصيرة تمر كما هي حرفياً بلا أي تغيير.
+# ═══════════════════════════════════════════════════════════
+_TG_MSG_LIMIT = 3900                     # هامش أمان تحت حد 4096 وحدة UTF-16
+_TG_CBQ_LIMIT = 200                      # حد نص إجابة الأزرار
+
+
+def _tg_ulen(s):
+    """طول النص بوحدات UTF-16 — المقياس الذي يحسبه تليغرام فعلاً."""
+    try:
+        return len(s.encode("utf-16-le")) // 2
+    except Exception:
+        return len(s)
+
+
+def _tg_cut(s, n):
+    """اقتطاع أول n وحدة UTF-16 دون تنصيف زوج الرموز البديلة."""
+    out, u = [], 0
+    for ch in s:
+        w = 2 if ord(ch) > 0xFFFF else 1
+        if u + w > n:
+            break
+        out.append(ch)
+        u += w
+    return "".join(out)
+
+
+_TG_TAG_RE = re.compile(
+    r"<(/?)(b|i|u|s|a|code|pre|blockquote|tg-spoiler)(\s[^>]*)?>", re.IGNORECASE)
+
+
+def _tg_scan_tags(segment, stack):
+    """تحديث رصة الوسوم المفتوحة بمرور على مقطع HTML.
+    الرصة تحفظ (الاسم، نص الوسم الأصلي) — إعادة الفتح تتم بالنص الأصلي حرفياً
+    فتبقى السمات (href وexpandable…) سليمة والوسوم متوازنة عبر الدفعات."""
+    for m in _TG_TAG_RE.finditer(segment):
+        name = m.group(2).lower()
+        if m.group(1):                       # إغلاق
+            for i in range(len(stack) - 1, -1, -1):
+                if stack[i][0] == name:
+                    del stack[i]
+                    break
+        elif not m.group(0).endswith("/>"):  # فتح (وليس ذاتي الإغلاق)
+            stack.append((name, m.group(0)))
+
+
+def _tg_html_overhead(stack):
+    """الطول المضاف لوازنة الوسوم: إغلاقها نهاية الدفعة + إعادة فتحها في التالية."""
+    return sum((len(t) + 3) + len(orig) for t, orig in stack)
+
+
+def _tg_rewind_safe(s):
+    """تراجع نقطة القطع القسرية إلى موضع آمن: لا وسم <…> ولا كيان &…; ناقص."""
+    lt, gt = s.rfind("<"), s.rfind(">")
+    if lt > gt:
+        s = s[:lt]
+    amp, semi = s.rfind("&"), s.rfind(";")
+    if amp > semi:
+        s = s[:amp]
+    return s
+
+
+def _tg_hard_split_line(line, limit):
+    """سطر واحد أطول من الحد — قطع قسري على وحدات UTF-16 بتراجع آمن."""
+    parts, cur, u = [], "", 0
+    for ch in line:
+        w = 2 if ord(ch) > 0xFFFF else 1
+        if u + w > limit:
+            safe = _tg_rewind_safe(cur)
+            tail = cur[len(safe):]
+            if safe:
+                parts.append(safe)
+            cur, u = tail, _tg_ulen(tail)
+            if u + w > limit:            # وسم/كيان أطول من الحد نفسه — لا مفرّ
+                cur += ch
+                u += w
+                continue
+        cur += ch
+        u += w
+    if cur:
+        parts.append(cur)
+    return parts or [line]
+
+
+def _tg_split_chunks(text, limit=_TG_MSG_LIMIT, parse_mode=None):
+    """تقسيم النص إلى دفعات ≤ الحد — فواصل الأسطر أولاً ثم توازن HTML."""
+    text = str(text or "")
+    if _tg_ulen(text) <= limit:
+        return [text]
+    is_html = str(parse_mode or "").lower().endswith("html")
+    lines = []
+    for ln in text.split("\n"):
+        lines.extend(_tg_hard_split_line(ln, limit) if _tg_ulen(ln) > limit else [ln])
+    chunks, cur, cu = [], [], 0
+    stack = []                               # الوسوم المفتوحة عبر الحدود
+    pending = lines
+    while pending:
+        ln = pending.pop(0)
+        lu = _tg_ulen(ln)
+        probe = list(stack)
+        if is_html:
+            _tg_scan_tags(ln, probe)
+        oh = _tg_html_overhead(probe) if is_html else 0
+        # لا يسعى في الدفعة الحالية؟
+        if cu + (1 if cur else 0) + lu + oh > limit:
+            # هل يسعى في دفعة جديدة فارغة؟ الافتتاحية + فاصل + المحتوى + فاصل + الإغلاقات
+            fresh_fit = lu + oh + (2 if (is_html and stack) else 0) <= limit
+            if cur:
+                if is_html and stack:
+                    # إغلاق الوسوم المفتوحة نهاية الدفعة ثم إعادتها بداية التالية
+                    cur.append("".join("</" + t + ">" for t, _ in reversed(stack)))
+                    chunks.append("\n".join(cur))
+                    _reopen = "".join(orig for _, orig in stack)
+                    cur, cu = ([_reopen], _tg_ulen(_reopen)) if _reopen else ([], 0)
+                else:
+                    chunks.append("\n".join(cur))
+                    cur, cu = [], 0
+            if not fresh_fit:
+                # حتى في دفعة جديدة لا يسعى — أعد تقطيعه بميزان أضيق
+                pieces = _tg_hard_split_line(ln, max(200, limit - oh - 2))
+                if len(pieces) > 1:
+                    pending[0:0] = pieces
+                    continue
+                # قطعة واحدة حتى بميزان أضيق (وسم/كيان عملاق) — تُقبل كما هي
+        cur.append(ln)
+        cu += (1 if len(cur) > 1 else 0) + lu
+        if is_html:
+            _tg_scan_tags(ln, stack)
+    if cur:
+        chunks.append("\n".join(cur))
+    return chunks or [text]
+
+
+def _tg_followup_kw(kwargs):
+    """مفاتيح الإرسال للدفعات التالية — الرد المفتاحي والكيانات على الأولى فقط."""
+    return {k: v for k, v in kwargs.items() if k not in ("reply_markup", "entities")}
+
+
+_orig_ext_send_message = ExtBot.send_message
+_orig_ext_edit_text = ExtBot.edit_message_text
+
+
+async def _tg_safe_send(self, chat_id, text=None, **kwargs):
+    """v211: كل رسائل البوت تمر هنا — النص فوق حد تليغرام يُقسَّم تلقائياً."""
+    if not isinstance(text, str):
+        return await _orig_ext_send_message(self, chat_id, text, **kwargs)
+    chunks = _tg_split_chunks(text, parse_mode=kwargs.get("parse_mode"))
+    if len(chunks) <= 1:
+        return await _orig_ext_send_message(self, chat_id, text, **kwargs)
+    first = None
+    for i, ch in enumerate(chunks):
+        r = await _orig_ext_send_message(
+            self, chat_id, ch, **(kwargs if i == 0 else _tg_followup_kw(kwargs)))
+        if i == 0:
+            first = r
+    return first
+
+
+ExtBot.send_message = _tg_safe_send
+
+
+async def _tg_safe_edit(self, text=None, chat_id=None, message_id=None,
+                        inline_message_id=None, **kwargs):
+    """v211: تعديل بنص طويل — أول دفعة تُعدَّل والبقية تُرسل متابعة في نفس المحادثة."""
+    if not isinstance(text, str):
+        return await _orig_ext_edit_text(self, text, chat_id=chat_id,
+                                         message_id=message_id,
+                                         inline_message_id=inline_message_id, **kwargs)
+    chunks = _tg_split_chunks(text, parse_mode=kwargs.get("parse_mode"))
+    if len(chunks) <= 1:
+        return await _orig_ext_edit_text(self, text, chat_id=chat_id,
+                                         message_id=message_id,
+                                         inline_message_id=inline_message_id, **kwargs)
+    kw = dict(kwargs)
+    rm = kw.pop("reply_markup", None)
+    ent = kw.pop("entities", None)
+    first = await _orig_ext_edit_text(self, chunks[0], chat_id=chat_id,
+                                      message_id=message_id,
+                                      inline_message_id=inline_message_id,
+                                      reply_markup=rm, entities=ent, **kw)
+    if inline_message_id is None and chat_id is not None:
+        for ch in chunks[1:]:
+            try:
+                await _orig_ext_send_message(self, chat_id, ch, **_tg_followup_kw(kwargs))
+            except Exception:
+                pass
+    return first
+
+
+ExtBot.edit_message_text = _tg_safe_edit
 
 
 # ═══════════════════════════════════════════════════════════
@@ -13218,7 +13430,7 @@ PWA_ALLOWED_ORIGINS = tuple(
     o.strip().rstrip("/") for o in os.getenv(
         "PWA_ALLOWED_ORIGINS", PWA_PAGES_URL).split(",") if o.strip())
 PWA_SESSION_HEADER = "X-Session-Token"
-PWA_VERSION = "86"  # v209 = بلاغ المالك: «مستخدم ضغط تسجيل دخول Google فانفتح له رابط الويب للتطبيق» — الفحص أكّد أن السلوك يختلف فعلاً من مستخدم لآخر بأربعة مسارات: (1) APK بلا جسر AndroidBridge كان يُعامَل كمتصفح فتُعاد الجلسة إلى رابط الويب بدل الرابط العميق ceramicstock:// — أُضيف كشف مزدوج: الواجهة ترسل ?app=1 عند غياب الجسر إن كان UA من WebView («; wv)»)، والخادم أيضاً يكتشف UA الـWebView احتياطياً في /api/auth/google/start فيصح التوجيه للرابط العميق حتى لو كان pwa.html على الجهاز قديماً؛ (2) حساب نشط معطّل دخول Google له (google_login_disabled) كان يُقذف برسالة مضللة «هذا الحساب موقوف أو معلّق» إلى رابط الويب — صار ?google=disabled برسالة صحيحة «دخول Google غير مفعّل لهذا الحساب — سجّل الدخول باسم الدخول ورقمك السري» في الواجهة وفي رقعة Pages؛ (3) بريد منتظر/مرفوض/موقوف يبقى على ?google=wait/rejected كالسابق؛ (4) عضو نشط من متصفح عادي ينتهي على رابط الويب وهذا هو التصميم الصحيح لأنه أصلاً في الويب. السابق v208 = كل زر من لوحة الإعدادات يعرض المطلوب منه فقط بطلب المالك: «الملف الشخصي» يفتح بطاقة الملف وحدها (الصورة الشخصية والاسم المعروض واسم الدخول) بلا ثيمات ولا تحديثات ولا أمان، و«الثيمات» يفتح بطاقة الثيم وحدها، و«التحديثات» بطاقة التحديث وحدها مع فحص فوري — زر ↩ رجوع يعيد للشاشة السابقة. السابق v207 = إصلاح «حدث خطأ حاول مرة أخرى» عند حذف طلبات العضوية المعلقة والحسابات نهائياً: جدول pwa_remember (رموز «تذكّرني») كان يُستخدم في 12 مساراً دون أي عبارة إنشاء في المخطط — فكان الحذف النهائي وحذف حساب التطبيق ودمج المكرر ودخول التذكّر تصطدم جميعها بـ UndefinedTable وتتراجع المعاملة ويبقى الطلب عالقاً مع رسالة الخطأ العامة؛ أُضيف إنشاء الجدول بفهارسه + حصن شمول الحذف النهائي (تخطي أي جدول غائب + حذف المصروفات ذات RESTRICT وإضافتها لبطاقة الأثر) + حصن حذف حساب التطبيق + حصن نقل جداول المصادقة في الدمج + دخول التذكّر لا يُسقط الجلسة إن فشل رمزه. السابق v206 = مركز الإعدادات أعلى اليمين بطلب المالك: لوحة منسدلة من ⚙️ (صورة الحساب والملف الشخصي، الثيمات، تنبيه المستخدمين، الإبلاغ عن الأخطاء 🐞 بواجهة تستهلك /api/bug/*، التحديثات، الأمان، التثبيت، الخروج) + 🔔 عاد زر الإشعارات إلى الهيدر على الجهة اليسرى بالكامل مقابل ⚙️ + الأيقونة المضمنة (الأساسية والاحتياطية) أصبحت شارة «إدارة المخزون» الذهبية بهوية الملصق الرسمي في كل مسارات /icon.png + تنبيه جماعي 📣 يستهلك /api/broadcast/* السجل في CHANGELOG.md. السابق v193 = التصدير الديناميكي الكامل: كل جدول مرتبط بـ users بمفتاح أجنبي (تشات، مصروفات، صلاحيات، OTP، تذكر الدخول...) يُصدَّر ويُستعاد ديناميكياً من المخطط نفسه بترتيب توبولوجي — الفحص الذاتي كشف أن الانحراف أوسع من جداول المصادقة وحدها فصار هذا النوع كله مستحيلاً بنيوياً. السابق v180 = النسخ الاحتياطي الكامل أخيراً: جداول المصادقة الثلاثة (كلمات مرور الدخول pwa_auth + الجلسات pwa_sessions + التسجيلات pwa_registrations) تُصدَّر في كل نسخة احتياطية وتُستعاد منها — نهاية الحادثة التي كان أي استيراد فيها يمسح كل كلمات المرور وكل الجلسات عبر ON DELETE CASCADE فيخرج الجميع ولا يدخل أحد إلا بحساب جديد — + لقطة أمان تلقائية قبل أي استيراد (قرص + قناة النسخ) تجعل التراجع ضغطة واحدة + حارس صاحب البوت على كل مسارات تنفيذ الاستيراد. السجل في CHANGELOG.md. السابق v179 = الثيم الحقيقي بطلب المالك — نهاية «مجرد الألوان»: وضع عرض كامل يقلب شكل التطبيق بالكامل (☀️ نهاري / 🌙 ليلي / 📱 حسب النظام) بمعاينات مصغّرة حية وتتبع حي لإعدادات الهاتف في وضع «حسب النظام»، ولون الهوية (16 هوية) فوق الوضع لا بديلاً عنه — والحفظ كامل الوضع+الهوية على حساب المستخدم وحده (عمود theme_mode) فيتبعه على كل الأجهزة ولا يظهر لغيره + تصحيح فادح في حذف الفاتورة: الفاتورة إثبات تسليم نهائي — سلعتها خرجت للمخزون لحظة إنشائها فحذفها تنظيف للسجل والشاشة فقط بلا أي إرجاع للمخزون، بنافذة تأكيد بنص صريح. السابق v178 = الثيمات الشخصية المنفردة: 16 هوية احترافية عالمية (واتساب، فيسبوك، تويتر إكس، تيكتوك، كانفا، إنستغرام، تلغرام، سبوتيفاي + الثمانية السابقة) — كل مستخدم يعتمد ثيمه على حسابه وحده (عمود users.theme) ولا يُطبَّق على بقية المستخدمين حتى ولو من المدير — نهاية «الثيم المؤسسي» الجماعي + الفواتير السابقة (أحدث + السجل) خلف زر واحد داخل قسم إنشاء الفاتورة فلا تملأ الشاشة + حذف فاتورة بتأكيد ضغطتين مع إرجاع محاسبي آمن للسلع للمخزون (نفس قواعد الاستبدال v102). السابق v177 = واجهة الترحيل المؤقت (مرة واحدة): التطبيق الأصلي بدل PWA بتحميل مباشر من gofile + طلب حذف النسخة القديمة + مميزات النسخة الجديدة — لا تظهر داخل التطبيق (WebView) ولا بعد أي ضغطة. السابق v176 = تحسين إنشاء الفاتورة بطلب المالك (قسم قليل الاستخدام لصعوبته): الحساب بالعلب للمنتجات m² (نموذج التفكير الطبيعي للبائع — يكتب 10 علب فتُحسب 14.4m² تلقائياً) + سلع يدوية خارج المخزون بالوحدات الثلاث (وسم [قطع]/plante في الخادم) + تعديل أي سطر في السلة بلمسته + مسودة محفوظة تبقى بعد إغلاق التطبيق + تحذير المخزون المتوفر قبل الإضافة + زبائن أخيرون بضغطة + تذكّر آخر عامل + تقريب القطع الكسرية في الخادم بدل قطعها. السجل في CHANGELOG.md. السابق v174 = تصحيح v173 بطلب المالك: زر الإعدادات ⚙️ بجانب التنبيهات وصفحة الإعدادات (v-set) بكامل وظائفها تبقى كما هي — وتُزال «الواجهة الانتقالية» (الشريط الأصلي الأفقي «النظام الكامل — واجهة انتقالية» وزرّاه) من التطبيق الأندرويدي عبر APK v57 (ترقيع ثنائي يحفظ كل كود v56 ومصادقة Google الحقيقية) — ومهام الشاشة الانتقالية تنتقل إلى صفحة الإعدادات: قسم «حساب Google» أسفل الثيمات مباشرة + «فحص وجود تحديث جديد» أسفل قسم Google — الحالة الحقيقية من قاعدة البيانات (google_linked_at) لكل مستخدم عبر /api/me، والربط عبر المسار الرسمي نفسه بلا أي نظام جديد، وإزالة كل إضافات v173 من الرئيسية واللوحة المنبثقة. السجل في CHANGELOG.md
+PWA_VERSION = "89"  # v212 = بلاغ المالك بلقطتَي شاشة: «الدخول بحساب Google من واجهة الويب داخل التطبيق» يُظهر «صفحة الويب غير متاحة» على ceramicstock://auth?next=… (net::ERR_UNKNOWN_URL_SCHEME) ثم على إعادة المحاولة «جلسة Google منتهية أو مستهلكة» — الجذر: زر Google في الواجهة يمر عبر WebView الرئيسي (FullSystemActivity بلا shouldOverrideUrlLoading) والخادم كان يعامله كنافذة GoogleAuthActivity فيعيد توجيهه إلى الرابط العميق ceramicstock:// الذي لا تعترضه إلا نافذة GoogleAuthActivity؛ الإصلاح خادمي محض (يعمل مع APK 909 دون إعادة تثبيت): قرار العودة في callback يفحص UA الاستدعاء نفسه — UA فيه «; wv)» (WebView رئيسي) → جلسة كوكي مباشرة وتحويل «/» كالمتصفح تماماً وتدخل الواجهة فوراً، UA موحّه بلا «; wv)» (نافذة GoogleAuthActivity Chrome/124) → الرابط العميق كما هو وتعترضه النافذة بنفسها، متصفح عادي → كما هو؛ وكل فروع العودة (جلسة/ربط/انضمام/انتظار/مرفوض/معطّل) تستفيد من القرار نفسه. السابق v211 = بلاغان من المالك: (1) «داخل الصفحة الرئيسية ظهرت شاشة سوداء في وسط الصفحة» — سبلاش الإقلاع v210 كان يورث متغيرات الثيم (var(--bg)/var(--card)) فالوضع الليلي (--bg:#1e1f22) يجعل السبلاش كامل الشاشة يُقرأ «شاشة سوداء» وبطاقته البادئة في الوسط فوق الصفحة الرئيسية عند كل فتح/استئناف؛ صارت ألوانه ثابتة بهوية ورق LE ROI في كل الثيمات: خلفية كريمية #f4f1ea وبطاقة #fffdf8 بإطار #eadfc8 وحبر #231a08 ورسالة #8a7a5c ودوّار وزر إعادة المحاولة ذهبيان #c99a2e — لا أسود في أي وضع، ورقعة التوافق #95 طابقت الألوان نفسها لنسخ pwa.html القديمة على القرص، ورقع إعادة التلوين (#97 ×6) تحوّل سبلاش ملف v210 الموجود فعلاً على القرص من var(--bg)/var(--card)/var(--brand) إلى الألوان الثابتة نفسها — مراسيها في ملف v210 حصراً فتُتخطى عن النسخة الجديدة. (2) «🚨 BadRequest: Message is too long» وصل إشعاراً من مستخدم حقيقي — حد تليغرام 4096 وحدة UTF-16 كان يُفجَّر رغم الحرسات اليدوية المبعثرة؛ أُضيف غلاف واحد حول ExtBot.send_message وExtBot.edit_message_text (النسخة التي تمر عبرها كل رسائل البوت فعلاً) يقسم أي نص فوق الحد على فواصل الأسطر، مع توازن وسوم HTML عند parse_mode=HTML (إغلاق نهاية كل دفعة وإعادة فتحها في التالية ووسم <a> يُغلق دون إعادة لأنه يتطلب href)، وقطع قسري آمن للسطر الأطول من الحد (لا يقطع داخل وسم أو كيان ناقص)، والطول بوحدات UTF-16 كما يحسبه تليغرام (الإيموجي وحدتان)، والرد المفتاحي على الدفعة الأولى فقط، ونص إجابة الأزرار يُقتطع عند 200 وحدة — والنصوص القصيرة تمر حرفياً كما هي. السابق v210 = بلاغ المالك: «التطبيق يفتح لثوانٍ على شاشة التسجيل قبل واجهة المخزون — هذا يجب إخفاؤه» — سبلاش الإقلاع أصبح جزءاً من الصفحة من أول بكسل (id=bootSplash): بطاقة مهنية بأيقونة التطبيق ودوّار و«جاري استعادة جلستك…» تغطي الشاشة كاملة في كل الأوضاع ولا تعتمد على رمز التذكّر كما كان سبلاش v94، ولا تُرفع إلا عند حسم المصير: جلسة كوكي سليمة ← دخول مباشر للمخزون، لا جلسة ولا رمز ← شاشة التسجيل عندئذٍ فقط، سقوط الشبكة أو صمت الخادم (fetch رفض/5xx) ← شاشة «📡 انقطع الاتصال بالإنترنت» بزر 🔄 إعادة محاولة وعودة تلقائية عند رجوع الاتصال (online) — مع فتحة أمان 25 ثانية لا تحبس المستخدم أبداً؛ وفحص الجلسة في الإقلاع صار fetch خام لـ /api/me (يُبصر الكود الحقيقي 200/401/شبكة بدل رسالة api() المجمعة) ويمرر X-Session-Token كما فعلت v125؛ وعودة Google برمز OT تُصرف الآن بصمت تحت السبلاش بدل لمض شاشة التسجيل أثناء الصرف؛ ورسائل سبلاش v94 (الملفات القديمة) حُدّثت من «تعذر الاتصال بالخادم» إلى «انقطع الاتصال بالإنترنت — تحقق من الشبكة ثم أعد المحاولة»؛ ورقعتا توافق (#95/#96) تحقنان السبلاش ومتحكمه لنسخ pwa.html القديمة على القرص. السابق v209 = بلاغ المالك: «مستخدم ضغط تسجيل دخول Google فانفتح له رابط الويب للتطبيق» — الفحص أكّد أن السلوك يختلف فعلاً من مستخدم لآخر بأربعة مسارات: (1) APK بلا جسر AndroidBridge كان يُعامَل كمتصفح فتُعاد الجلسة إلى رابط الويب بدل الرابط العميق ceramicstock:// — أُضيف كشف مزدوج: الواجهة ترسل ?app=1 عند غياب الجسر إن كان UA من WebView («; wv)»)، والخادم أيضاً يكتشف UA الـWebView احتياطياً في /api/auth/google/start فيصح التوجيه للرابط العميق حتى لو كان pwa.html على الجهاز قديماً؛ (2) حساب نشط معطّل دخول Google له (google_login_disabled) كان يُقذف برسالة مضللة «هذا الحساب موقوف أو معلّق» إلى رابط الويب — صار ?google=disabled برسالة صحيحة «دخول Google غير مفعّل لهذا الحساب — سجّل الدخول باسم الدخول ورقمك السري» في الواجهة وفي رقعة Pages؛ (3) بريد منتظر/مرفوض/موقوف يبقى على ?google=wait/rejected كالسابق؛ (4) عضو نشط من متصفح عادي ينتهي على رابط الويب وهذا هو التصميم الصحيح لأنه أصلاً في الويب. السابق v208 = كل زر من لوحة الإعدادات يعرض المطلوب منه فقط بطلب المالك: «الملف الشخصي» يفتح بطاقة الملف وحدها (الصورة الشخصية والاسم المعروض واسم الدخول) بلا ثيمات ولا تحديثات ولا أمان، و«الثيمات» يفتح بطاقة الثيم وحدها، و«التحديثات» بطاقة التحديث وحدها مع فحص فوري — زر ↩ رجوع يعيد للشاشة السابقة. السابق v207 = إصلاح «حدث خطأ حاول مرة أخرى» عند حذف طلبات العضوية المعلقة والحسابات نهائياً: جدول pwa_remember (رموز «تذكّرني») كان يُستخدم في 12 مساراً دون أي عبارة إنشاء في المخطط — فكان الحذف النهائي وحذف حساب التطبيق ودمج المكرر ودخول التذكّر تصطدم جميعها بـ UndefinedTable وتتراجع المعاملة ويبقى الطلب عالقاً مع رسالة الخطأ العامة؛ أُضيف إنشاء الجدول بفهارسه + حصن شمول الحذف النهائي (تخطي أي جدول غائب + حذف المصروفات ذات RESTRICT وإضافتها لبطاقة الأثر) + حصن حذف حساب التطبيق + حصن نقل جداول المصادقة في الدمج + دخول التذكّر لا يُسقط الجلسة إن فشل رمزه. السابق v206 = مركز الإعدادات أعلى اليمين بطلب المالك: لوحة منسدلة من ⚙️ (صورة الحساب والملف الشخصي، الثيمات، تنبيه المستخدمين، الإبلاغ عن الأخطاء 🐞 بواجهة تستهلك /api/bug/*، التحديثات، الأمان، التثبيت، الخروج) + 🔔 عاد زر الإشعارات إلى الهيدر على الجهة اليسرى بالكامل مقابل ⚙️ + الأيقونة المضمنة (الأساسية والاحتياطية) أصبحت شارة «إدارة المخزون» الذهبية بهوية الملصق الرسمي في كل مسارات /icon.png + تنبيه جماعي 📣 يستهلك /api/broadcast/* السجل في CHANGELOG.md. السابق v193 = التصدير الديناميكي الكامل: كل جدول مرتبط بـ users بمفتاح أجنبي (تشات، مصروفات، صلاحيات، OTP، تذكر الدخول...) يُصدَّر ويُستعاد ديناميكياً من المخطط نفسه بترتيب توبولوجي — الفحص الذاتي كشف أن الانحراف أوسع من جداول المصادقة وحدها فصار هذا النوع كله مستحيلاً بنيوياً. السابق v180 = النسخ الاحتياطي الكامل أخيراً: جداول المصادقة الثلاثة (كلمات مرور الدخول pwa_auth + الجلسات pwa_sessions + التسجيلات pwa_registrations) تُصدَّر في كل نسخة احتياطية وتُستعاد منها — نهاية الحادثة التي كان أي استيراد فيها يمسح كل كلمات المرور وكل الجلسات عبر ON DELETE CASCADE فيخرج الجميع ولا يدخل أحد إلا بحساب جديد — + لقطة أمان تلقائية قبل أي استيراد (قرص + قناة النسخ) تجعل التراجع ضغطة واحدة + حارس صاحب البوت على كل مسارات تنفيذ الاستيراد. السجل في CHANGELOG.md. السابق v179 = الثيم الحقيقي بطلب المالك — نهاية «مجرد الألوان»: وضع عرض كامل يقلب شكل التطبيق بالكامل (☀️ نهاري / 🌙 ليلي / 📱 حسب النظام) بمعاينات مصغّرة حية وتتبع حي لإعدادات الهاتف في وضع «حسب النظام»، ولون الهوية (16 هوية) فوق الوضع لا بديلاً عنه — والحفظ كامل الوضع+الهوية على حساب المستخدم وحده (عمود theme_mode) فيتبعه على كل الأجهزة ولا يظهر لغيره + تصحيح فادح في حذف الفاتورة: الفاتورة إثبات تسليم نهائي — سلعتها خرجت للمخزون لحظة إنشائها فحذفها تنظيف للسجل والشاشة فقط بلا أي إرجاع للمخزون، بنافذة تأكيد بنص صريح. السابق v178 = الثيمات الشخصية المنفردة: 16 هوية احترافية عالمية (واتساب، فيسبوك، تويتر إكس، تيكتوك، كانفا، إنستغرام، تلغرام، سبوتيفاي + الثمانية السابقة) — كل مستخدم يعتمد ثيمه على حسابه وحده (عمود users.theme) ولا يُطبَّق على بقية المستخدمين حتى ولو من المدير — نهاية «الثيم المؤسسي» الجماعي + الفواتير السابقة (أحدث + السجل) خلف زر واحد داخل قسم إنشاء الفاتورة فلا تملأ الشاشة + حذف فاتورة بتأكيد ضغطتين مع إرجاع محاسبي آمن للسلع للمخزون (نفس قواعد الاستبدال v102). السابق v177 = واجهة الترحيل المؤقت (مرة واحدة): التطبيق الأصلي بدل PWA بتحميل مباشر من gofile + طلب حذف النسخة القديمة + مميزات النسخة الجديدة — لا تظهر داخل التطبيق (WebView) ولا بعد أي ضغطة. السابق v176 = تحسين إنشاء الفاتورة بطلب المالك (قسم قليل الاستخدام لصعوبته): الحساب بالعلب للمنتجات m² (نموذج التفكير الطبيعي للبائع — يكتب 10 علب فتُحسب 14.4m² تلقائياً) + سلع يدوية خارج المخزون بالوحدات الثلاث (وسم [قطع]/plante في الخادم) + تعديل أي سطر في السلة بلمسته + مسودة محفوظة تبقى بعد إغلاق التطبيق + تحذير المخزون المتوفر قبل الإضافة + زبائن أخيرون بضغطة + تذكّر آخر عامل + تقريب القطع الكسرية في الخادم بدل قطعها. السجل في CHANGELOG.md. السابق v174 = تصحيح v173 بطلب المالك: زر الإعدادات ⚙️ بجانب التنبيهات وصفحة الإعدادات (v-set) بكامل وظائفها تبقى كما هي — وتُزال «الواجهة الانتقالية» (الشريط الأصلي الأفقي «النظام الكامل — واجهة انتقالية» وزرّاه) من التطبيق الأندرويدي عبر APK v57 (ترقيع ثنائي يحفظ كل كود v56 ومصادقة Google الحقيقية) — ومهام الشاشة الانتقالية تنتقل إلى صفحة الإعدادات: قسم «حساب Google» أسفل الثيمات مباشرة + «فحص وجود تحديث جديد» أسفل قسم Google — الحالة الحقيقية من قاعدة البيانات (google_linked_at) لكل مستخدم عبر /api/me، والربط عبر المسار الرسمي نفسه بلا أي نظام جديد، وإزالة كل إضافات v173 من الرئيسية واللوحة المنبثقة. السجل في CHANGELOG.md
 # (v172 = تصحيح بلاغا المالك: إلغاء تبويب «المعلقة» الثاني (كان زراً مكرراً لنفس الخدمة) — الاكتفاء ببطاقة «الطلبات المعلقة» الأصلية المثبتة منذ v170 ولا تختفي حتى بصفر طلبات + كبت دائم لحوار «تحديث جديد» عبر localStorage بدل الكبت الجلسي + إسكات إشعار «تحديث 56» المتكرر بضبط app_version.json إلى 55 (الحزمة متاحة يدوياً). السجل في CHANGELOG.md
 # (v171 = «تبويب «⏳ المعلقة» ثابت في صف التبويبات مثل الرئيسية/المخزون/الطلبات/المستخدمين (يفتح شاشة الطلبات على مقطع المعلقة مباشرة، وبصلاحية admin/pending/supply_order، وتمييز إضاءة مستقل عن تبويب الطلبات) + قياسات ومصانع إضافة السلعة متقابلة: شبكة 2-3 بالسطر على الهاتف و4-5 على السطح بدل القائمة العمودية الطويلة» — السجل في CHANGELOG.md
 # (v170 = «عودة تفاصيل السلعة من سجل الحركة + بطاقة الطلبات المعلقة ذاتية الشفاء (نهاية اختفائها دقائق ثم عودتها: مراقب DOM يعيدها فوراً وتثبيت أزرار الطلبات للمالك حتى مع خريطة صلاحيات ناقصة لحظياً) + قمع النقرة التي تلي الضغطة المطوّلة (الإلغاء يبقى للمطوّلة وحدها) + فحص إصدار الخادم عند كل عودة للتطبيق — التحديثات القادمة كلها مباشرة دون نسخة APK» — السجل في CHANGELOG.md
@@ -15581,7 +15793,7 @@ try {
 })();'''
 
 
-_PWA_V94_JS = '/* v94 session-guard: لا وميض لشاشة الدخول + استعادة صامتة + لا مسح للرمز على الأخطاء العابرة */\n(function () {\n  "use strict";\n  var busy = false, lastLoss = 0, splash = null, sMsg = null, sBtn = null, sSpin = null;\n  function build() {\n    if (splash) return;\n    splash = document.createElement("div"); splash.id = "v94splash";\n    splash.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;display:none;align-items:center;justify-content:center;background:var(--bg,#f4f6fb)";\n    var card = document.createElement("div");\n    card.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:13px;padding:28px 34px;border-radius:20px;background:var(--card,#fff);box-shadow:0 10px 34px rgba(0,0,0,.12);max-width:86vw;text-align:center;font-family:inherit";\n    var logo = document.createElement("div"); logo.textContent = "📦"; logo.style.cssText = "font-size:36px;line-height:1";\n    sSpin = document.createElement("div");\n    sSpin.style.cssText = "width:26px;height:26px;border-radius:50%;border:3px solid rgba(120,120,120,.25);border-top-color:#e05d4b;animation:v94spin .8s linear infinite";\n    sMsg = document.createElement("div"); sMsg.style.cssText = "font-size:14px;font-weight:700;color:var(--tx,#2b2b2b)"; sMsg.textContent = "جاري استعادة جلستك…";\n    sBtn = document.createElement("button"); sBtn.type = "button"; sBtn.textContent = "إعادة المحاولة";\n    sBtn.style.cssText = "display:none;border:0;border-radius:12px;padding:10px 24px;font-size:14px;font-weight:800;color:#fff;background:#e05d4b;font-family:inherit;cursor:pointer";\n    sBtn.addEventListener("click", function () { sBtn.style.display = "none"; sSpin.style.display = ""; recovery({ boot: true }); });\n    card.appendChild(logo); card.appendChild(sSpin); card.appendChild(sMsg); card.appendChild(sBtn);\n    splash.appendChild(card);\n    var st = document.createElement("style"); st.id = "v94spin-css";\n    st.textContent = "@keyframes v94spin{to{transform:rotate(360deg)}}";\n    document.head.appendChild(st);\n    document.body.appendChild(splash);\n  }\n  function show(msg) { build(); sMsg.textContent = msg || "جاري استعادة جلستك…"; sBtn.style.display = "none"; sSpin.style.display = ""; splash.style.display = "flex"; }\n  function transient(msg) { build(); sMsg.textContent = msg || "تعذر الاتصال بالخادم."; sSpin.style.display = "none"; sBtn.style.display = ""; splash.style.display = "flex"; }\n  function hide() { if (splash) splash.style.display = "none"; }\n  function rawRemember(token) {\n    /* fetch خام: نرى كود الرفض القاطع الحقيقي بدل رسالة api() المجمعة */\n    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;\n    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 20000) : null;\n    return fetch("/api/remember/login", { method: "POST", credentials: "same-origin",\n        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }),\n        signal: ctrl ? ctrl.signal : undefined })\n      .then(function (res) { return res.json().then(function (d) { return { status: res.status, d: d }; },\n        function () { return { status: res.status, d: null }; }); })\n      .finally(function () { if (timer) clearTimeout(timer); });\n  }\n  function recovery(opts) {\n    var r = null;\n    try { r = (typeof remGet === "function") ? remGet() : null; } catch (e) { r = null; }\n    if (!r || !r.t) {\n      hide();\n      if (opts && opts.manual) { try { document.getElementById("passPane").style.display = ""; } catch (e0) {} }\n      return false;\n    }\n    if (busy) return true;\n    busy = true;\n    show((opts && opts.manual) ? "جارِ الدخول…" : "جاري استعادة جلستك…");\n    var _hatch = setTimeout(function () { try { if (splash && splash.style.display === "flex") { busy = false; hide(); if (typeof showLogin === "function" && (!window.S || !S.user)) showLogin(false); } } catch (_he) {} }, 25000);   /* v193: فتحة أمان — لا حبس في السبلاش أبداً */\n    var prevView = "", curEl = null;\n    try { curEl = document.querySelector(".view.on"); prevView = (curEl && curEl.id) || ""; } catch (ec) {}\n    rawRemember(r.t).then(function (out) {\n      var d = out.d || {};\n      if (out.status === 200 && d.ok && d.user) {\n        try { remSave(d.remember || r.t, (d.user && d.user.name) || r.n); } catch (e1) {}\n        return api("/api/me", { noCache: true }).then(function (me) {\n          hide(); showApp(me);\n          if (prevView && prevView !== "v-home") { try { switchView(prevView); } catch (e5) {} }\n        }, function () { transient("تعذّر إكمال الدخول — تأكد من الشبكة ثم أعد المحاولة."); });\n      }\n      if (out.status === 401 && d.code === "remember_invalid") {\n        /* رفض قاطع فقط هنا: نمسح الثقة ونعيد نموذج الدخول برسالة واضحة */\n        try { remClear(); } catch (e2) {}\n        hide();\n        try {\n          document.getElementById("rememberCard").style.display = "none"; document.getElementById("passPane").style.display = "";\n          var errEl = document.getElementById("loginErr"); errEl.textContent = d.error || "انتهت صلاحية التذكّر — سجّل الدخول."; errEl.style.display = "block";\n        } catch (e3) {}\n        if (S.user) { try { showLogin(false); } catch (e4) {} }\n        return null;\n      }\n      /* خطأ عابر (شبكة/خادم/مهلة): الرمز يبقى — زر إعادة المحاولة على السبلاش */\n      transient((d && d.error) || "تعذر الاتصال بالخادم — تأكد من الشبكة ثم أعد المحاولة.");\n      return null;\n    }).catch(function () {\n      transient("تعذر الاتصال بالخادم — تأكد من الشبكة ثم أعد المحاولة.");\n    }).then(function () { busy = false; try { clearTimeout(_hatch); } catch (_hce) {} });\n    return true;\n  }\n  /* وميض أولي: يظهر بمجرد تحميل السكربتات إن وُجد حساب موثوق — قبل أي انتظار شبكة */\n  window.v94SplashPrime = function () {\n    if (splash && splash.style.display === "flex") return;\n    var r = null;\n    try { r = (typeof remGet === "function") ? remGet() : null; } catch (e) {}\n    if (r && r.t && !/[?&]google=/.test(location.search)) show("جاري استعادة جلستك…");\n  };\n  window.v94SplashHide = hide;\n  window.v94BootEnter = function () {\n    var r = null;\n    try { r = (typeof remGet === "function") ? remGet() : null; } catch (e) {}\n    if (!r || !r.t) { hide(); return false; }\n    recovery({ boot: true });\n    return true;\n  };\n  window.v94Recover = function (opts) { return recovery(opts || {}); };\n  window.v94SessionLost = function (msg) {\n    if (busy) return;\n    var r = null;\n    try { r = (typeof remGet === "function") ? remGet() : null; } catch (e) {}\n    if (!r || !r.t) {\n      /* v193: إن كنا أصلاً على شاشة الدخول فلا تُعَد رسمها — كل 401 خلفي لا يمحو رسالة الخطأ ولا يفرغ كلمة المرور */\n      try { if (document.getElementById("login").style.display !== "none") return; } catch (eg0) {}\n      try { showLogin(false); } catch (e0) {}\n      return;\n    }\n    if (!S.user) return;   /* أثناء الإقلاع: v94BootEnter يتكفل */\n    var now = Date.now();\n    if (now - lastLoss < 8000) { try { showLogin(false); } catch (e1) {} return; }\n    lastLoss = now;\n    recovery({ fromApp: true });\n  };\n  /* فوري عند التحليل: يقتل وميض نموذج الدخول من أول بكسل */\n  try { window.v94SplashPrime(); } catch (e) {}\n})();'
+_PWA_V94_JS = '/* v94 session-guard: لا وميض لشاشة الدخول + استعادة صامتة + لا مسح للرمز على الأخطاء العابرة */\n(function () {\n  "use strict";\n  var busy = false, lastLoss = 0, splash = null, sMsg = null, sBtn = null, sSpin = null;\n  function build() {\n    if (splash) return;\n    splash = document.createElement("div"); splash.id = "v94splash";\n    splash.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;display:none;align-items:center;justify-content:center;background:var(--bg,#f4f6fb)";\n    var card = document.createElement("div");\n    card.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:13px;padding:28px 34px;border-radius:20px;background:var(--card,#fff);box-shadow:0 10px 34px rgba(0,0,0,.12);max-width:86vw;text-align:center;font-family:inherit";\n    var logo = document.createElement("div"); logo.textContent = "📦"; logo.style.cssText = "font-size:36px;line-height:1";\n    sSpin = document.createElement("div");\n    sSpin.style.cssText = "width:26px;height:26px;border-radius:50%;border:3px solid rgba(120,120,120,.25);border-top-color:#e05d4b;animation:v94spin .8s linear infinite";\n    sMsg = document.createElement("div"); sMsg.style.cssText = "font-size:14px;font-weight:700;color:var(--tx,#2b2b2b)"; sMsg.textContent = "جاري استعادة جلستك…";\n    sBtn = document.createElement("button"); sBtn.type = "button"; sBtn.textContent = "إعادة المحاولة";\n    sBtn.style.cssText = "display:none;border:0;border-radius:12px;padding:10px 24px;font-size:14px;font-weight:800;color:#fff;background:#e05d4b;font-family:inherit;cursor:pointer";\n    sBtn.addEventListener("click", function () { sBtn.style.display = "none"; sSpin.style.display = ""; recovery({ boot: true }); });\n    card.appendChild(logo); card.appendChild(sSpin); card.appendChild(sMsg); card.appendChild(sBtn);\n    splash.appendChild(card);\n    var st = document.createElement("style"); st.id = "v94spin-css";\n    st.textContent = "@keyframes v94spin{to{transform:rotate(360deg)}}";\n    document.head.appendChild(st);\n    document.body.appendChild(splash);\n  }\n  function show(msg) { build(); sMsg.textContent = msg || "جاري استعادة جلستك…"; sBtn.style.display = "none"; sSpin.style.display = ""; splash.style.display = "flex"; }\n  function transient(msg) { build(); sMsg.textContent = msg || "انقطع الاتصال بالإنترنت."; sSpin.style.display = "none"; sBtn.style.display = ""; splash.style.display = "flex"; }\n  function hide() { if (splash) splash.style.display = "none"; }\n  function rawRemember(token) {\n    /* fetch خام: نرى كود الرفض القاطع الحقيقي بدل رسالة api() المجمعة */\n    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;\n    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 20000) : null;\n    return fetch("/api/remember/login", { method: "POST", credentials: "same-origin",\n        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }),\n        signal: ctrl ? ctrl.signal : undefined })\n      .then(function (res) { return res.json().then(function (d) { return { status: res.status, d: d }; },\n        function () { return { status: res.status, d: null }; }); })\n      .finally(function () { if (timer) clearTimeout(timer); });\n  }\n  function recovery(opts) {\n    var r = null;\n    try { r = (typeof remGet === "function") ? remGet() : null; } catch (e) { r = null; }\n    if (!r || !r.t) {\n      hide();\n      if (opts && opts.manual) { try { document.getElementById("passPane").style.display = ""; } catch (e0) {} }\n      return false;\n    }\n    if (busy) return true;\n    busy = true;\n    show((opts && opts.manual) ? "جارِ الدخول…" : "جاري استعادة جلستك…");\n    var _hatch = setTimeout(function () { try { if (splash && splash.style.display === "flex") { busy = false; hide(); if (typeof showLogin === "function" && (!window.S || !S.user)) showLogin(false); } } catch (_he) {} }, 25000);   /* v193: فتحة أمان — لا حبس في السبلاش أبداً */\n    var prevView = "", curEl = null;\n    try { curEl = document.querySelector(".view.on"); prevView = (curEl && curEl.id) || ""; } catch (ec) {}\n    rawRemember(r.t).then(function (out) {\n      var d = out.d || {};\n      if (out.status === 200 && d.ok && d.user) {\n        try { remSave(d.remember || r.t, (d.user && d.user.name) || r.n); } catch (e1) {}\n        return api("/api/me", { noCache: true }).then(function (me) {\n          hide(); showApp(me);\n          if (prevView && prevView !== "v-home") { try { switchView(prevView); } catch (e5) {} }\n        }, function () { transient("انقطع الاتصال بالإنترنت — تحقق من الشبكة ثم أعد المحاولة."); });\n      }\n      if (out.status === 401 && d.code === "remember_invalid") {\n        /* رفض قاطع فقط هنا: نمسح الثقة ونعيد نموذج الدخول برسالة واضحة */\n        try { remClear(); } catch (e2) {}\n        hide();\n        try {\n          document.getElementById("rememberCard").style.display = "none"; document.getElementById("passPane").style.display = "";\n          var errEl = document.getElementById("loginErr"); errEl.textContent = d.error || "انتهت صلاحية التذكّر — سجّل الدخول."; errEl.style.display = "block";\n        } catch (e3) {}\n        if (S.user) { try { showLogin(false); } catch (e4) {} }\n        return null;\n      }\n      /* خطأ عابر (شبكة/خادم/مهلة): الرمز يبقى — زر إعادة المحاولة على السبلاش */\n      transient((d && d.error) || "انقطع الاتصال بالإنترنت — تحقق من الشبكة ثم أعد المحاولة.");\n      return null;\n    }).catch(function () {\n      transient("انقطع الاتصال بالإنترنت — تحقق من الشبكة ثم أعد المحاولة.");\n    }).then(function () { busy = false; try { clearTimeout(_hatch); } catch (_hce) {} });\n    return true;\n  }\n  /* وميض أولي: يظهر بمجرد تحميل السكربتات إن وُجد حساب موثوق — قبل أي انتظار شبكة */\n  window.v94SplashPrime = function () {\n    if (splash && splash.style.display === "flex") return;\n    var r = null;\n    try { r = (typeof remGet === "function") ? remGet() : null; } catch (e) {}\n    if (r && r.t && !/[?&]google=/.test(location.search)) show("جاري استعادة جلستك…");\n  };\n  window.v94SplashHide = hide;\n  window.v94BootEnter = function () {\n    var r = null;\n    try { r = (typeof remGet === "function") ? remGet() : null; } catch (e) {}\n    if (!r || !r.t) { hide(); return false; }\n    recovery({ boot: true });\n    return true;\n  };\n  window.v94Recover = function (opts) { return recovery(opts || {}); };\n  window.v94SessionLost = function (msg) {\n    if (busy) return;\n    var r = null;\n    try { r = (typeof remGet === "function") ? remGet() : null; } catch (e) {}\n    if (!r || !r.t) {\n      /* v193: إن كنا أصلاً على شاشة الدخول فلا تُعَد رسمها — كل 401 خلفي لا يمحو رسالة الخطأ ولا يفرغ كلمة المرور */\n      try { if (document.getElementById("login").style.display !== "none") return; } catch (eg0) {}\n      try { showLogin(false); } catch (e0) {}\n      return;\n    }\n    if (!S.user) return;   /* أثناء الإقلاع: v94BootEnter يتكفل */\n    var now = Date.now();\n    if (now - lastLoss < 8000) { try { showLogin(false); } catch (e1) {} return; }\n    lastLoss = now;\n    recovery({ fromApp: true });\n  };\n  /* فوري عند التحليل: يقتل وميض نموذج الدخول من أول بكسل */\n  try { window.v94SplashPrime(); } catch (e) {}\n})();'
 
 
 _PWA_V96_CSS = '\n/* v96: واجهة المستخدمين — بطاقات احترافية بأفاتار، وعمود الاسم مضمون العرض */\n.u96card{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:10px;box-shadow:var(--shadow);overflow:hidden}\n.u96card.off{opacity:.7}\n.u96top{display:flex;align-items:center;gap:11px;padding:12px 13px}\n.u96top .badge{flex:none}\n.u96avwrap{position:relative;flex:none;width:48px;height:48px}\n.u96avph{position:absolute;inset:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px;color:#fff;background:var(--u96t,#64748b);user-select:none}\n.u96avimg{position:absolute;inset:0;width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:var(--card)}\n.u96main{flex:1 1 170px;min-width:0}\n.u96nm{font-weight:800;font-size:15px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere;word-break:break-word}\n.u96nm .conline{color:var(--ok);font-size:11px}\n.u96sub{font-size:11.5px;color:var(--mut);margin-top:3px;line-height:1.8;overflow-wrap:anywhere;word-break:break-word}\n.u96rk{display:inline-block;padding:2px 9px;border-radius:99px;font-size:10.5px;font-weight:800;margin-inline-end:6px;white-space:nowrap}\n.u96rk.rk-admin{background:rgba(240,178,50,.20);color:#8a5c00}\n.u96rk.rk-manager{background:rgba(88,101,242,.14);color:#4752c4}\n.u96rk.rk-stock{background:rgba(2,132,199,.13);color:#0369a1}\n.u96rk.rk-seller{background:rgba(35,165,90,.13);color:#1a8b4a}\n.u96rk.rk-external{background:rgba(235,69,158,.12);color:#c2257f}\n.u96rk.rk-customer{background:var(--chip);color:var(--mut)}\n.u96acts{display:flex;flex-wrap:wrap;gap:6px;padding:9px 13px;border-top:1px dashed var(--line);background:var(--bg)}\n.u96req{background:var(--card);border:1px solid var(--line);border-inline-start:3px solid var(--brand);border-radius:14px;padding:11px 13px;margin-bottom:8px;box-shadow:var(--shadow)}\n.u96req .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}\n.u96sech{margin:2px 0 8px;font-weight:800;font-size:13px;color:var(--brand)}\n'
@@ -20849,6 +21061,67 @@ _PWA_V174_JS = r'''/* ═══ v174: قسم «حساب Google» داخل صفح
 })();'''
 
 
+# ═══ v210: سبلاش الإقلاع الاحترافي — لا وميض شاشة التسجيل أبداً + شاشة انقطاع الاتصال ═══
+# الرقعتان (#95/#96) لنسخ pwa.html القديمة على القرص فقط؛ النسخة الجديدة تحمل السبلاش ومتحكمه أصلاً
+_PWA_V210_SPLASH_HTML = (
+    # v211: ألوان ثابتة بهوية ورق LE ROI لا تتبع الثيم — الوضع الليلي كان يجعل
+    # الخلفية #1e1f22 فتُقرأ «شاشة سوداء» فوق الصفحة الرئيسية (بلاغ المالك)
+    '<!-- v210: سبلاش الإقلاع — يغطي الشاشة من أول بكسل في كل الأوضاع (لا وميض لشاشة التسجيل أبداً) -->\n'
+    '<div id="bootSplash" style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:#f4f1ea">\n'
+    '  <div style="display:flex;flex-direction:column;align-items:center;gap:13px;padding:30px 38px;border-radius:22px;background:#fffdf8;border:1px solid #eadfc8;box-shadow:0 14px 44px rgba(60,45,10,.14);max-width:86vw;text-align:center">\n'
+    '    <img src="/icon.png" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:contain" onerror="this.style.display=\'none\'">\n'
+    '    <div style="font-size:16px;font-weight:900;color:#231a08">مخزون السيراميك</div>\n'
+    '    <div id="bsSpin" style="width:28px;height:28px;border-radius:50%;border:3px solid rgba(160,130,60,.25);border-top-color:#c99a2e;animation:bspin .8s linear infinite"></div>\n'
+    '    <div id="bsMsg" style="font-size:13.5px;font-weight:700;color:#8a7a5c;line-height:1.7">جاري استعادة جلستك…</div>\n'
+    '    <button id="bsRetry" type="button" style="display:none;border:0;border-radius:12px;padding:10px 28px;font-size:14px;font-weight:800;color:#fff;background:linear-gradient(135deg,#e0b64c,#c99a2e);cursor:pointer;font-family:inherit">🔄 إعادة المحاولة</button>\n'
+    '  </div>\n'
+    '</div>\n'
+    '<style>@keyframes bspin{to{transform:rotate(360deg)}}</style>'
+)
+
+_PWA_V210_BOOT_JS = (
+    '/* v210: تحكم سبلاش الإقلاع للنسخ القديمة — إخفاء عند أول عرض فعلي + شاشة انقطاع الاتصال */\n'
+    '(function () {\n'
+    '  var sp = document.getElementById("bootSplash");\n'
+    '  if (!sp) return;\n'
+    '  function bsHide() {\n'
+    '    try { sp.style.display = "none"; } catch (e) {}\n'
+    '    try { if (window.v94SplashHide) window.v94SplashHide(); } catch (e2) {}\n'
+    '  }\n'
+    '  function bsOffline() {\n'
+    '    try {\n'
+    '      if (sp.style.display === "none") return;\n'
+    '      var s1 = document.getElementById("bsSpin"), s2 = document.getElementById("bsMsg"), s3 = document.getElementById("bsRetry");\n'
+    '      if (s1) s1.style.display = "none";\n'
+    '      if (s2) s2.innerHTML = "📡 انقطع الاتصال بالإنترنت<br><span style=\\"font-size:12px;font-weight:600;opacity:.75\\">تحقق من الشبكة ثم أعد المحاولة</span>";\n'
+    '      if (s3) s3.style.display = "";\n'
+    '    } catch (e3) {}\n'
+    '  }\n'
+    '  function bsDecided() {   /* شاشة الانقطاع لا تُكسر إلا بإعادة المحاولة أو عودة الشبكة */\n'
+    '    try {\n'
+    '      var r3 = document.getElementById("bsRetry");\n'
+    '      if (sp.style.display !== "none" && r3 && r3.style.display !== "none") return true;\n'
+    '    } catch (e4) {}\n'
+    '    return false;\n'
+    '  }\n'
+    '  try { var _sa = window.showApp; if (typeof _sa === "function") window.showApp = function () { bsHide(); return _sa.apply(this, arguments); }; } catch (e5) {}\n'
+    '  try { var _sl = window.showLogin; if (typeof _sl === "function") window.showLogin = function () { if (bsDecided()) return; bsHide(); return _sl.apply(this, arguments); }; } catch (e6) {}\n'
+    '  try {\n'
+    '    var _f = window.fetch;\n'
+    '    if (typeof _f === "function") window.fetch = function () {\n'
+    '      var args = arguments;\n'
+    '      return _f.apply(this, args).then(undefined, function (err) {\n'
+    '        try { bsOffline(); } catch (e7) {}\n'
+    '        throw err;\n'
+    '      });\n'
+    '    };\n'
+    '  } catch (e8) {}\n'
+    '  try { var rb = document.getElementById("bsRetry"); if (rb) rb.addEventListener("click", function () { location.reload(); }); } catch (e9) {}\n'
+    '  try { window.addEventListener("online", function () { try { if (sp.style.display !== "none") location.reload(); } catch (e10) {} }); } catch (e11) {}\n'
+    '  setTimeout(function () { try { if (sp.style.display !== "none" && !(window.S && window.S.user)) bsHide(); } catch (e12) {} }, 20000);\n'
+    '})();'
+)
+
 _PWA_HTML_PATCHES = (
     # 1) إصدار الصفحة يُحقن من الخادم وقت كل طلب (ماركر __PWA_VER__) — لا انحراف أبداً
     ('const APP_VER = "v74";',
@@ -21503,6 +21776,34 @@ _PWA_HTML_PATCHES = (
     # 94) v174: قسم «حساب Google» داخل صفحة الإعدادات + فحص التحديث أسفله
     ('</script>\n</body>',
      '</script>\n<style id="v174css">' + _PWA_V174_CSS + '</style>\n<script id="v174js">\n' + _PWA_V174_JS + '\n</script>\n</body>'),
+    # ── v210: سبلاش الإقلاع الاحترافي — للنسخ القديمة على القرص فقط ──
+    # 95) HTML السبلاش أول <body> — يغطي الشاشة من أول بكسل (مرساة تختفي من النسخة الجديدة فلا ازدواج)
+    ('<body>\n\n<!-- شاشة الدخول -->',
+     '<body>\n\n' + _PWA_V210_SPLASH_HTML + '\n\n<!-- شاشة الدخول -->'),
+    # 96) متحكم السبلاش — مرساة ذيل الإقلاع المُرقّع بـ v94 (لا توجد في النسخة الجديدة فتُتخطى)
+    ('  } catch (e94b) {}\n  showLogin(setupMode);\n})();',
+     '  } catch (e94b) {}\n  showLogin(setupMode);\n})();\n' + _PWA_V210_BOOT_JS),
+    # ── v211: إعادة تلوين سبلاش v210 على القرص بألوان ورق LE ROI الثابتة ──
+    #  بلاغ المالك: «داخل الصفحة الرئيسية ظهرت شاشة سوداء في وسط الصفحة» —
+    #  سبلاش v210 كان يورث متغيرات الثيم (var(--bg)…) فالوضع الليلي (#1e1f22)
+    #  يجعله أسود كامل وبطاقته داكنة في وسط الصفحة الرئيسية. هذه الرقع الست
+    #  مراسيها موجودة في ملف v210 فقط (مرة واحدة بالضبط) وصفراً في v211 فتُتخطى
+    #  عنده — فأي خادم رفع bot.py دون استبدال pwa.html يُقدَّم له الملف القديم مصححاً.
+    # 97أ) خلفية السبلاش الكاملة + بطاقتها (إطار وسم ظل ورقي دافئ)
+    ('justify-content:center;background:var(--bg,#f2f3f5)">',
+     'justify-content:center;background:#f4f1ea">'),
+    ('background:var(--card,#fff);box-shadow:0 14px 44px rgba(0,0,0,.13);max-width:86vw',
+     'background:#fffdf8;border:1px solid #eadfc8;box-shadow:0 14px 44px rgba(60,45,10,.14);max-width:86vw'),
+    # 97ب) حبر العنوان ورسالة «جاري استعادة جلستك…»
+    ('color:var(--ink,#2e3338)">مخزون السيراميك</div>',
+     'color:#231a08">مخزون السيراميك</div>'),
+    ('color:var(--mut,#6d6f78);line-height:1.7">جاري استعادة جلستك…',
+     'color:#8a7a5c;line-height:1.7">جاري استعادة جلستك…'),
+    # 97ج) الدوّار وزر «إعادة المحاولة» بالذهبي بدل توريث لون الهوية
+    ('border:3px solid rgba(120,120,120,.22);border-top-color:var(--brand,#5865f2);animation:bspin',
+     'border:3px solid rgba(160,130,60,.25);border-top-color:#c99a2e;animation:bspin'),
+    ('color:#fff;background:var(--brand,#5865f2);cursor:pointer',
+     'color:#fff;background:linear-gradient(135deg,#e0b64c,#c99a2e);cursor:pointer'),
 )
 
 
@@ -30006,7 +30307,14 @@ async def pwa_google_callback_handler(request):
         return _pwa_err(403, "بريد Google غير موثّق — أكمل توثيق البريد في حساب Google ثم أعد المحاولة.")
     name = str(payload.get("name") or email.split("@")[0])[:120]
     base = _pwa_base_url(request)
-    apk = bool(st.get("apk"))
+    # v212: قرار العودة يفحص UA الاستدعاء نفسه — نافذة GoogleAuthActivity
+    # تُوحّد UA بـChrome بلا «; wv)» فتبقى على الرابط العميق الذي تعترضه
+    # بنفسها؛ أما WebView الرئيسي (الواجهة الكاملة بلا اعتراض روابط عميقة)
+    # فUA يحمل «; wv)» → يسقط على مسار الويب (كوكي + تحويل «/») بدل الرابط
+    # العميق الذي كان ينهار ERR_UNKNOWN_URL_SCHEME (بلغا المالك بلقطتين).
+    # هذا القرار يخدم كل فروع العودة أدناه (جلسة/ربط/انضمام/انتظار/مرفوض).
+    apk = (bool(st.get("apk"))
+           and "; wv)" not in (request.headers.get("User-Agent", "") or ""))
     # v158: ربط بريد Google بحساب قائم (طلب من جلسة موثقة داخل التطبيق) —
     # بلا إنشاء حساب مكرر؛ الملكية موثقة بالجلسة والبريد لا يُكتب فوق حساب آخر
     link_uid = st.get("link_user")
