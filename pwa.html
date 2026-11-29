@@ -205,10 +205,10 @@ nav.tabs button.on{color:var(--brand);background:var(--brandsoft);font-weight:80
 .view{display:none}.view.on{display:block}
 h2.vt{font-size:17px;margin:4px 0 12px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;
-  text-align:center;box-shadow:var(--shadow)}
-.stat b{display:block;font-size:22px;color:var(--brand)}
-.stat span{font-size:11.5px;color:var(--mut)}
+.stat{background:var(--card,#ffffff);border:1px solid var(--line,#e3e5e8);border-radius:14px;padding:12px;
+  text-align:center;box-shadow:var(--shadow,none)}
+.stat b{display:block;font-size:22px;color:var(--brand,#5865f2)}
+.stat span{font-size:11.5px;color:var(--mut,#6d6f78)}
 .oilcard{border-radius:14px;padding:14px;color:#fff;margin-bottom:14px;
   background:linear-gradient(135deg,#23a55a,#1a7a42)}
 .oilcard.warn{background:linear-gradient(135deg,#e8a013,#b45309)}
@@ -322,20 +322,20 @@ html[data-theme="dark"] .rk-external{background:rgba(235,69,158,.16);color:#ff85
 .prodchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60vw}
 /* v41: ملخص الفترة */
 .sumcard{display:flex;gap:8px;margin-bottom:10px}
-.sumcard div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;
-  padding:9px 6px;text-align:center;box-shadow:var(--shadow)}
+.sumcard div{flex:1;background:var(--card,#ffffff);border:1px solid var(--line,#e3e5e8);border-radius:12px;
+  padding:9px 6px;text-align:center;box-shadow:var(--shadow,none)}
 .sumcard b{display:block;font-size:16px}
 .sumcard span{font-size:10.5px;color:var(--mut)}
 /* v68: أزرار أنواع الحركة — عرض حسب اليوم (وليست تنفيذاً) */
 .tgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:10px}
 .tbtn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:11px 4px;
-  background:var(--card);border:1.5px solid var(--line);border-radius:13px;
-  font-size:16px;cursor:pointer;line-height:1;color:var(--ink);box-shadow:var(--shadow)}
+  background:var(--card,#ffffff);border:1.5px solid var(--line,#e3e5e8);border-radius:13px;
+  font-size:16px;cursor:pointer;line-height:1;color:var(--ink,#2e3338);box-shadow:var(--shadow,none)}
 .tbtn span{font-size:11.5px;font-weight:800}
 .tbtn.on{color:#fff;border-color:transparent}
-.tbtn.t-all.on{background:var(--brand)}
-.tbtn.t-add.on{background:var(--ok)}
-.tbtn.t-out.on{background:var(--bad)}
+.tbtn.t-all.on{background:var(--brand,#5865f2)}
+.tbtn.t-add.on{background:var(--ok,#23a55a)}
+.tbtn.t-out.on{background:var(--bad,#d83c3e)}
 /* .tbtn.t-rec.on removed — زر الجرد أُزيل */
 .daypick{display:inline-flex;align-items:center;gap:6px;background:var(--card);
   border:1.5px solid var(--line);border-radius:99px;padding:5px 12px;font-size:12.5px}
@@ -388,6 +388,21 @@ html[data-theme="dark"] #nBadge{border-color:#1e1f22}
 </style>
 </head>
 <body>
+
+<!-- v210: سبلاش الإقلاع — يغطي الشاشة من أول بكسل في كل الأوضاع (لا وميض لشاشة التسجيل أبداً).
+     يُرفع فقط حين يُحسم المصير: جلسة سليمة ← المخزون، لا جلسة ← شاشة التسجيل، سقوط الشبكة ← انقطاع الاتصال
+     v211: ألوان ثابتة بهوية ورق LE ROI (كريمي/ذهبي) لا تتبع متغيرات الثيم — الوضع الليلي
+     كان يجعل الخلفية #1e1f22 فتُقرأ «شاشة سوداء» فوق الصفحة الرئيسية — بلاغ المالك -->
+<div id="bootSplash" style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:#f4f1ea">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:13px;padding:30px 38px;border-radius:22px;background:#fffdf8;border:1px solid #eadfc8;box-shadow:0 14px 44px rgba(60,45,10,.14);max-width:86vw;text-align:center">
+    <img src="/icon.png" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:contain" onerror="this.style.display='none'">
+    <div style="font-size:16px;font-weight:900;color:#231a08">مخزون السيراميك</div>
+    <div id="bsSpin" style="width:28px;height:28px;border-radius:50%;border:3px solid rgba(160,130,60,.25);border-top-color:#c99a2e;animation:bspin .8s linear infinite"></div>
+    <div id="bsMsg" style="font-size:13.5px;font-weight:700;color:#8a7a5c;line-height:1.7">جاري استعادة جلستك…</div>
+    <button id="bsRetry" type="button" style="display:none;border:0;border-radius:12px;padding:10px 28px;font-size:14px;font-weight:800;color:#fff;background:linear-gradient(135deg,#e0b64c,#c99a2e);cursor:pointer;font-family:inherit">🔄 إعادة المحاولة</button>
+  </div>
+</div>
+<style>@keyframes bspin{to{transform:rotate(360deg)}}</style>
 
 <!-- شاشة الدخول -->
 <div id="login">
@@ -1179,6 +1194,7 @@ function showLogin(setupMode) {
   $("#gJoinCard").style.display = "none"; $("#gWaitCard").style.display = "none";
   $("#loginErr").style.display = "none";
   $("#fPass").value = "";
+  bootSplashHide();   /* v210: شاشة التسجيل لا تُعرض إلا بعد حسم الإقلاع — بلا سبلاش فوقها */
 }
 /* v39: دخول باسم الدخول (أو البريد للحسابات القديمة) + الرقم السري — بلا بريد إطلاقاً */
 /* v33: زر Google — في APK يعترضه MainActivity ويفتح المتصفح الخارجي
@@ -1356,6 +1372,7 @@ function applyPerms() {
   $("#btnBcast2").style.display = (S.perms.users || S.perms.admin) ? "" : "none";   /* v206 */
 }
 function showApp(me) {
+  bootSplashHide();   /* v210: أي دخول فعلي للتطبيق يخفي سبلاش الإقلاع (وv94) فوراً */
   S.user = me.user; S.perms = me.perms || {};
   if (S.user.role === "pending") { showGoogleWait(); return; }
   /* v178: الثيم الشخصي يصل مع /api/me — ثيم حسابك أنت فقط؛ ومن بلا ثيم شخصي يعود للافتراضي (بلا ثيم مدير عالمي)
@@ -3031,6 +3048,27 @@ async function doSetup() {
 $("#fPass").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
 $("#fUser").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#fPass").focus(); });
 
+/* v210: أدوات سبلاش الإقلاع — الإخفاء يرفع سبلاش v94 أيضاً (قد يكون ظاهراً لرمز التذكّر) */
+function bootSplashHide() {
+  const b = $("#bootSplash");
+  if (b) b.style.display = "none";
+  try { if (window.v94SplashHide) window.v94SplashHide(); } catch (e) {}
+}
+function bootSplashOffline() {
+  const b = $("#bootSplash");
+  if (!b || b.style.display === "none") return;
+  const sp = $("#bsSpin"), ms = $("#bsMsg"), rt = $("#bsRetry");
+  if (sp) sp.style.display = "none";
+  if (ms) ms.innerHTML = "📡 انقطع الاتصال بالإنترنت<br><span style=\"font-size:12px;font-weight:600;opacity:.75\">تحقق من الشبكة ثم أعد المحاولة</span>";
+  if (rt) rt.style.display = "";
+}
+function bootSplashReset() {
+  const sp = $("#bsSpin"), ms = $("#bsMsg"), rt = $("#bsRetry");
+  if (sp) sp.style.display = "";
+  if (rt) rt.style.display = "none";
+  if (ms) ms.textContent = "جاري استعادة جلستك…";
+}
+
 /* ─── إقلاع ─── */
 (async function boot() {
   applyTheme(currentTheme(), false);
@@ -3039,6 +3077,10 @@ $("#fUser").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#fPas
   if ("serviceWorker" in navigator) {
     try { navigator.serviceWorker.register("/sw.js").catch(() => {}); } catch (e) {}
   }
+  /* v210: فتحة أمان — لا سبلاش معلّق أبداً: بعد 25 ثانية يُكشف ما تحته أياً كانت الحالة */
+  const _bsHatch = setTimeout(() => {
+    try { const _b = $("#bootSplash"); if (_b && _b.style.display !== "none") bootSplashHide(); } catch (e0) {}
+  }, 25000);
   let setupMode = false;
   try {
     const st = await fetch("/api/status", { credentials: "same-origin" });
@@ -3055,19 +3097,68 @@ $("#fUser").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#fPas
     $("#setAbout").textContent = "الإصدار " + APP_VER + (S.serverVersion ? " — الخادم " + S.serverVersion : "");
   } catch (e2) {}
   const q = new URLSearchParams(location.search);
-  if (q.get("google")) {
-    showLogin(setupMode);
+  const gRaw = q.get("google") || "";
+  if (gRaw) {
+    /* v210: عودة Google — رمز OT يُصرف بصمت تحت السبلاش ثم دخول مباشر (طبقة v125 تتكفل)،
+       وبقيم العودة الأخرى تُعرض شاشة التسجيل برسالتها كما هي */
+    if (gRaw.indexOf("ot=") === 0) {
+      try {
+        const _sgj = window.showGoogleJoin;
+        if (typeof _sgj === "function") window.showGoogleJoin = function () { bootSplashHide(); return _sgj.apply(this, arguments); };
+      } catch (eG) {}
+    } else {
+      showLogin(setupMode);
+    }
     handleGoogleReturn(q);
     try { history.replaceState(null, "", location.pathname); } catch (e3) {}
+    clearTimeout(_bsHatch);
     return;
   }
-  try {
-    const me = await api("/api/me");
-    showApp(me);
-  } catch (e) {
-    showLogin(setupMode);
-  }
+  bootProbe(setupMode, _bsHatch);
 })();
+/* v210: فحص الجلسة تحت سبلاش الإقلاع — الكوكي أولاً فدخول مباشر للمخزون،
+   ثم استعادة التذكّر الصامتة (v94) فشاشة التسجيل، وعند سقوط الشبكة
+   شاشة «انقطع الاتصال بالإنترنت» بإعادة محاولة وعودة تلقائية عند رجوع النت */
+async function bootProbe(setupMode, hatch) {
+  let st = 0;
+  try {
+    const _tk = (function () { try { return localStorage.getItem("ceram_sess") || ""; } catch (e) { return ""; } })();
+    const r = await fetch((window.CERAM_API_ROOT || "") + "/api/me", {
+      credentials: "same-origin", cache: "no-store",
+      headers: _tk ? { "X-Session-Token": _tk } : {}
+    });
+    st = r.status;
+    if (r.ok) {
+      const me = await r.json();
+      if (hatch) clearTimeout(hatch);
+      showApp(me);
+      return;
+    }
+  } catch (e) {
+    bootSplashOffline();   /* لا استجابة إطلاقاً — الشبكة مقطوعة أو الخادم صامت */
+    return;
+  }
+  if (st === 401) {
+    try { if (window.v94BootEnter && window.v94BootEnter(setupMode)) return; } catch (e94) {}
+    if (hatch) clearTimeout(hatch);
+    showLogin(setupMode);   /* لا جلسة ولا رمز تذكّر — شاشة التسجيل عندئذٍ فقط */
+    return;
+  }
+  bootSplashOffline();   /* الخادم أجاب بخطأ (5xx…) — نفس شاشة الانقطاع */
+}
+$("#bsRetry").addEventListener("click", () => {
+  bootSplashReset();
+  bootProbe(false, null);
+});
+window.addEventListener("online", () => {
+  try {
+    const b = $("#bootSplash"), rt = $("#bsRetry");
+    if (b && b.style.display !== "none" && rt && rt.style.display !== "none") {
+      bootSplashReset();
+      bootProbe(false, null);
+    }
+  } catch (e) {}
+});
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
 const APP_VER = "__PWA_VER__";
@@ -3106,6 +3197,9 @@ function checkAppUpdate(manual) {   /* v45: manual = رسائل صريحة + ت�
     const about = $("#setAbout");
     if (about) about.textContent = "الإصدار " + APP_VER + (v ? " — الخادم " + v : "");
     if (v && v !== APP_VER && v !== S.updDismissed) {
+      /* v213: حوار «تحديث جديد» لم يعد يفتح تلقائياً بطلب المالك —
+         الفحص التلقائي صامت؛ الفحص اليدوي من ⚙️ يفتحه عند وجود نسخة أحدث */
+      if (!manual) return false;
       const dlg = $("#dlgUpd");
       if (dlg && !dlg.open) { try { dlg.showModal(); } catch (e) {} }
       return true;
