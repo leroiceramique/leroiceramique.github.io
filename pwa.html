@@ -205,10 +205,10 @@ nav.tabs button.on{color:var(--brand);background:var(--brandsoft);font-weight:80
 .view{display:none}.view.on{display:block}
 h2.vt{font-size:17px;margin:4px 0 12px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
-.stat{background:var(--card,#ffffff);border:1px solid var(--line,#e3e5e8);border-radius:14px;padding:12px;
-  text-align:center;box-shadow:var(--shadow,none)}
-.stat b{display:block;font-size:22px;color:var(--brand,#5865f2)}
-.stat span{font-size:11.5px;color:var(--mut,#6d6f78)}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;
+  text-align:center;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:22px;color:var(--brand)}
+.stat span{font-size:11.5px;color:var(--mut)}
 .oilcard{border-radius:14px;padding:14px;color:#fff;margin-bottom:14px;
   background:linear-gradient(135deg,#23a55a,#1a7a42)}
 .oilcard.warn{background:linear-gradient(135deg,#e8a013,#b45309)}
@@ -322,20 +322,20 @@ html[data-theme="dark"] .rk-external{background:rgba(235,69,158,.16);color:#ff85
 .prodchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60vw}
 /* v41: ملخص الفترة */
 .sumcard{display:flex;gap:8px;margin-bottom:10px}
-.sumcard div{flex:1;background:var(--card,#ffffff);border:1px solid var(--line,#e3e5e8);border-radius:12px;
-  padding:9px 6px;text-align:center;box-shadow:var(--shadow,none)}
+.sumcard div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:9px 6px;text-align:center;box-shadow:var(--shadow)}
 .sumcard b{display:block;font-size:16px}
 .sumcard span{font-size:10.5px;color:var(--mut)}
 /* v68: أزرار أنواع الحركة — عرض حسب اليوم (وليست تنفيذاً) */
 .tgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:10px}
 .tbtn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:11px 4px;
-  background:var(--card,#ffffff);border:1.5px solid var(--line,#e3e5e8);border-radius:13px;
-  font-size:16px;cursor:pointer;line-height:1;color:var(--ink,#2e3338);box-shadow:var(--shadow,none)}
+  background:var(--card);border:1.5px solid var(--line);border-radius:13px;
+  font-size:16px;cursor:pointer;line-height:1;color:var(--ink);box-shadow:var(--shadow)}
 .tbtn span{font-size:11.5px;font-weight:800}
 .tbtn.on{color:#fff;border-color:transparent}
-.tbtn.t-all.on{background:var(--brand,#5865f2)}
-.tbtn.t-add.on{background:var(--ok,#23a55a)}
-.tbtn.t-out.on{background:var(--bad,#d83c3e)}
+.tbtn.t-all.on{background:var(--brand)}
+.tbtn.t-add.on{background:var(--ok)}
+.tbtn.t-out.on{background:var(--bad)}
 /* .tbtn.t-rec.on removed — زر الجرد أُزيل */
 .daypick{display:inline-flex;align-items:center;gap:6px;background:var(--card);
   border:1.5px solid var(--line);border-radius:99px;padding:5px 12px;font-size:12.5px}
@@ -386,6 +386,339 @@ html[data-theme="dark"] #nBadge{border-color:#1e1f22}
 #v-set.single > :not([data-target]):not(.setback):not(.vt){display:none !important}
 #v-set.single > [data-target]:not(.setprof){display:block !important}   /* الهدف يظهر دائماً حتى مع display:none سطري قديم — بلا مسّ بطاقة الملف المرنة */
 </style>
+<style id="v93css">/* ═══ v93: نبض المخزون — بطاقة الإحصائيات في الرئيسية ═══ */
+.v93card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-top:12px;box-shadow:var(--shadow)}
+.v93head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.v93seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.v93seg button{border:0;background:transparent;color:var(--mut);font:inherit;font-size:12px;padding:5px 12px;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.v93seg button.on{background:var(--brand);color:#fff;font-weight:700}
+.v93sum{display:flex;gap:7px;flex-wrap:wrap;margin:2px 0 6px}
+.v93sum .v93kpi{flex:1;min-width:88px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 8px;text-align:center}
+.v93sum .v93kpi span{display:block;font-size:10.5px;color:var(--mut);margin-bottom:1px}
+.v93sum .v93kpi b{font-size:13.5px;color:var(--ink)}
+.v93svgwrap{margin:2px 0}
+.v93legend{display:flex;gap:14px;justify-content:center;font-size:11.5px;color:var(--mut);margin:4px 0 2px}
+.v93legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-left:4px;vertical-align:-1px}
+.v93legend .l-sold i{background:#e05d4b}
+.v93legend .l-add i{background:#2fa36b}
+.v93tap{min-height:17px;font-size:11.5px;color:var(--mut);text-align:center;margin:2px 0 0}
+.v93top .v93row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.v93top .v93item:last-child .v93row{border-bottom:0}
+.v93rank{width:26px;height:26px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;background:var(--bg);color:var(--mut);flex:none}
+.v93rank.r1{background:linear-gradient(135deg,#ffd76a,#f0a92e);color:#5c3d00}
+.v93rank.r2{background:linear-gradient(135deg,#eceff2,#b9c1cb);color:#3d444d}
+.v93rank.r3{background:linear-gradient(135deg,#f0b98d,#cf7d43);color:#4d2a08}
+.v93main{flex:1;min-width:0}
+.v93nm{font-size:13.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v93meta{font-size:11.5px;color:var(--mut);margin-top:1px}
+.v93bar{height:5px;background:var(--bg);border-radius:3px;margin-top:5px;overflow:hidden}
+.v93bar i{display:block;height:100%;background:linear-gradient(90deg,#e05d4b,#f0855f);border-radius:3px;transition:width .4s ease}
+.v93arr{flex:none;color:var(--mut);font-size:12px;transition:transform .22s ease}
+.v93row.open .v93arr{transform:rotate(180deg)}
+.v93det{max-height:0;overflow:hidden;transition:max-height .28s ease}
+.v93det.open{max-height:280px}
+.v93dgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:10px 2px 12px}
+.v93dgrid>div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+.v93dgrid span{display:block;font-size:10.5px;color:var(--mut);margin-bottom:2px}
+.v93dgrid b{font-size:13px;color:var(--ink)}
+.v93empty{text-align:center;color:var(--mut);font-size:12.5px;padding:16px 8px;margin:0}
+/* عناصر SVG */
+.v93gl{stroke:var(--line);stroke-width:1}
+.v93gl.dash{stroke-width:.7;stroke-dasharray:3,3}
+.v93vl{fill:var(--mut);font-size:7.5px}
+.v93lb{fill:var(--mut);font-size:8.5px}
+.v93lb.today{fill:var(--brand);font-weight:700}
+.v93col{fill:transparent;cursor:pointer}
+.v93col.on{fill:var(--brandsoft)}</style>
+<style id="v90css">.view.on > *{animation:v90in .30s ease both}
+@keyframes v90in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.view.on > *:nth-child(2){animation-delay:.035s}.view.on > *:nth-child(3){animation-delay:.07s}
+.view.on > *:nth-child(4){animation-delay:.105s}.view.on > *:nth-child(5){animation-delay:.14s}
+.view.on > *:nth-child(6){animation-delay:.175s}.view.on > *:nth-child(7){animation-delay:.21s}
+.view.on > *:nth-child(8){animation-delay:.245s}.view.on > *:nth-child(9){animation-delay:.28s}
+.view.on > *:nth-child(10){animation-delay:.315s}
+@keyframes v90slL{from{opacity:.35;transform:translateX(-24%)}to{opacity:1;transform:none}}
+@keyframes v90slR{from{opacity:.35;transform:translateX(24%)}to{opacity:1;transform:none}}
+.view.v90slL{animation:v90slL .24s ease-out both}.view.v90slR{animation:v90slR .24s ease-out both}
+#v90ptr{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9995;width:36px;height:36px;
+  border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);
+  display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .18s}
+#v90ptr i{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--brand);border-top-color:transparent;display:block}
+#v90ptr.spin i{animation:v90spin .7s linear infinite}
+@keyframes v90spin{to{transform:rotate(360deg)}}
+.pimg{width:44px;height:44px;border-radius:11px;object-fit:cover;flex:0 0 auto;border:1px solid var(--line);background:var(--brandsoft)}
+.v90dlg{border:none;border-radius:18px;padding:20px 18px 16px;max-width:340px;width:88%;background:var(--card);
+  color:var(--ink);box-shadow:0 18px 60px rgba(0,0,0,.30);text-align:center}
+.v90dlg::backdrop{background:rgba(25,13,5,.48)}
+.v90ic{width:52px;height:52px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:24px}
+.v90ic.ok{background:var(--oksoft)}.v90ic.dng{background:var(--badsoft)}
+.v90msg{font-size:14.5px;font-weight:700;line-height:1.7;white-space:pre-line;margin-bottom:14px;color:var(--ink)}
+.v90btns{display:flex;gap:8px;margin-top:4px}
+.v90b{flex:1;border:none;border-radius:12px;padding:11px 10px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit}
+.v90b.gold{background:var(--brand);color:#fff}
+html[data-theme="dark"] .v90b.gold{color:#151110}
+.v90b.red{background:var(--bad);color:#fff}.v90b.gray{background:var(--chip);color:var(--ink)}
+.v90cred{display:flex;align-items:center;gap:8px;background:var(--chip);border-radius:12px;padding:10px 12px;margin:8px 0;text-align:right}
+.v90cred span{font-size:11.5px;color:var(--mut);flex:0 0 auto}
+.v90cred b{flex:1;word-break:break-all;font-size:14px;color:var(--ink)}
+.v90cp{border:none;background:var(--brand);color:#fff;border-radius:9px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit}
+.v90note{font-size:11.5px;color:var(--mut);margin:6px 0 10px}
+.v90admin{border:1.5px solid var(--goldline);background:linear-gradient(180deg,var(--goldsoft),transparent)}
+.v90arow{display:flex;align-items:center;gap:8px;margin-top:6px}
+.v90arow span{font-size:12px;color:var(--mut)}.v90arow b{flex:1;font-size:14px;word-break:break-all;color:var(--ink)}
+#v-users .row{border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);margin-bottom:8px}
+#v-users .acts{flex-wrap:wrap;gap:6px}
+@media (prefers-reduced-motion: reduce){.view.on > *,.view.v90slL,.view.v90slR,#v90ptr.spin i{animation:none !important}}</style>
+<style id="ui2css">/* ═══════════════════════════════════════════════════════════════════
+   UI 2.0 — v84: الطبقة البصرية الجديدة — تُحقن من bot.py
+   هوية LE ROI DE LA CÉRAMIQUE بنسخة معاصرة: زجاج، عمق، حركة، نعومة
+   قاعدة ذهبية: لا نحذف أي تنسيق قديم — نتجاوز فقط بأعلى الخصوصية الآمنة
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── 0) توكنز الطبقة الجديدة ── */
+:root{
+  --u2-grad:linear-gradient(135deg,var(--brand2),var(--brand));
+  --u2-grad-gold:linear-gradient(135deg,#e8a013,#b45309);
+  --u2-sheet:26px;
+  --u2-dockbg:rgba(255,255,255,.88);
+  --u2-headbg:rgba(255,255,255,.82);
+  --u2-shadow-lg:0 18px 44px rgba(46,51,56,.14);
+  --u2-focus:0 0 0 3px var(--goldsoft);
+}
+html[data-theme="dark"]{
+  --u2-dockbg:rgba(24,25,28,.88);
+  --u2-headbg:rgba(20,21,24,.82);
+  --u2-shadow-lg:0 18px 44px rgba(0,0,0,.5);
+}
+
+/* ── 1) الهيدر: زجاج ملكي بعنوان متدرّج وخط ذهبي ── */
+#app header{
+  background:var(--u2-headbg);
+  backdrop-filter:blur(18px) saturate(1.4);
+  -webkit-backdrop-filter:blur(18px) saturate(1.4);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 4px 20px rgba(46,51,56,.07);
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+}
+html[data-theme="dark"] #app header{box-shadow:0 4px 20px rgba(0,0,0,.35)}
+#app header::after{
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;
+  background:linear-gradient(90deg,transparent,var(--gold),transparent);
+  opacity:.55;pointer-events:none;
+}
+#app header .t b{
+  font-size:15.5px;letter-spacing:.2px;
+}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  #app header .t b{
+    background:linear-gradient(90deg,var(--brand) 20%,var(--gold));
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;
+  }
+}
+#app header .t span{color:var(--mut)}
+#app header button{
+  background:var(--brandsoft);color:var(--brand);border:1px solid var(--goldline);
+  border-radius:12px;transition:transform .18s ease,box-shadow .18s ease;
+}
+#app header button:active{transform:scale(.9);box-shadow:0 0 0 6px var(--goldsoft)}
+#app header img{border-radius:12px;box-shadow:0 3px 10px rgba(88,101,242,.25)}
+#nBadge{
+  background:var(--bad);color:#fff;font-size:10px;font-weight:800;
+  min-width:17px;height:17px;border-radius:9px;display:flex;align-items:center;
+  justify-content:center;padding:0 4px;box-shadow:0 2px 6px rgba(242,63,67,.35);
+}
+
+/* ── 2) شريط التنقل: Dock عائم زجاجي بحبة دواء متدرجة ── */
+main{padding-bottom:calc(118px + env(safe-area-inset-bottom))}
+nav.tabs{
+  left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));
+  border-radius:24px;border:1px solid var(--goldline);
+  background:var(--u2-dockbg);
+  backdrop-filter:blur(22px) saturate(1.5);
+  -webkit-backdrop-filter:blur(22px) saturate(1.5);
+  box-shadow:0 12px 34px rgba(46,51,56,.18);
+  padding:7px 8px calc(7px);
+}
+html[data-theme="dark"] nav.tabs{box-shadow:0 12px 34px rgba(0,0,0,.5)}
+nav.tabs button{
+  border-radius:16px;position:relative;
+  transition:background .22s ease,color .22s ease,transform .18s ease;
+}
+nav.tabs button .ic{transition:transform .22s cubic-bezier(.34,1.56,.64,1)}
+nav.tabs button:active{transform:scale(.9)}
+nav.tabs button.on{
+  background:var(--u2-grad);color:#fff;font-weight:800;
+  box-shadow:0 6px 16px rgba(88,101,242,.38);
+}
+html[data-theme="dark"] nav.tabs button.on{box-shadow:0 6px 16px rgba(121,131,245,.30)}
+nav.tabs button.on .ic{transform:translateY(-3px) scale(1.15)}
+nav.tabs .cnavb{z-index:2;box-shadow:0 0 0 2px var(--card)}
+
+/* ── 3) الانتقال بين الأقسام: تلاشٍ ناعم (opacity فقط — آمن للعناصر fixed) ── */
+.view.on{animation:u2view .24s ease}
+@keyframes u2view{from{opacity:0}to{opacity:1}}
+
+/* ── 4) النوافذ المنبثقة: Bottom Sheets ذكية على الهاتف ── */
+@media (max-width:699px){
+  dialog{
+    position:fixed;inset:auto 0 0 0;width:100%;max-width:none;margin:0;
+    border-radius:var(--u2-sheet) var(--u2-sheet) 0 0;
+    max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;
+    box-shadow:0 -20px 70px rgba(0,0,0,.38);
+  }
+  /* استثناء: عارض وسائط الشات يبقى ملء الشاشة */
+  dialog[open]{animation:u2sheet .34s cubic-bezier(.22,1.15,.36,1)}
+  @keyframes u2sheet{from{transform:translateY(55%);opacity:.35}to{transform:translateY(0);opacity:1}}
+  dialog .db{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media (min-width:700px){
+  dialog{border-radius:22px;box-shadow:var(--u2-shadow-lg)}
+  dialog[open]{animation:u2pop .26s cubic-bezier(.22,1.25,.36,1)}
+  @keyframes u2pop{from{transform:scale(.88);opacity:0}to{transform:scale(1);opacity:1}}
+}
+dialog::backdrop{
+  background:rgba(30,20,12,.48);
+  backdrop-filter:blur(5px) saturate(.9);
+  -webkit-backdrop-filter:blur(5px) saturate(.9);
+}
+dialog .dh{
+  background:transparent;color:var(--brand);
+  padding:8px 20px 2px;font-size:15.5px;font-weight:800;
+}
+dialog .dh::after{
+  content:"";display:block;height:3px;width:46px;border-radius:99px;
+  background:linear-gradient(90deg,var(--gold),var(--brand));
+  margin-top:7px;opacity:.9;
+}
+dialog .db{padding:14px 20px 18px}
+.u2grab{
+  width:46px;height:5px;border-radius:99px;background:var(--line);
+  margin:12px auto 4px;flex:none;
+}
+html[data-theme="dark"] .u2grab{background:#4a3b2a}
+
+/* ── 5) البطاقات والقوائم: عمق ناعم ولمسة ضغط ── */
+.card,.row,.stat,.oilcard,.skl{border-radius:18px}
+.card{box-shadow:var(--shadow)}
+.row{
+  transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease;
+}
+.row:active{transform:scale(.985);box-shadow:0 2px 8px rgba(46,51,56,.1)}
+.stat{
+  background:linear-gradient(165deg,var(--card) 55%,var(--brandsoft));
+  border:1px solid var(--goldline);position:relative;overflow:hidden;
+  transition:transform .16s ease;
+}
+.stat::before{
+  content:"";position:absolute;top:-46px;inset-inline-end:-38px;
+  width:110px;height:110px;border-radius:50%;
+  background:radial-gradient(circle,var(--goldsoft),transparent 68%);
+  pointer-events:none;
+}
+.stat:active{transform:scale(.94)}
+.stat b{font-size:26px;letter-spacing:-.5px}
+
+/* ── 6) الأزرار: تدرّج ملكي + إحساس ضغط ملموس ── */
+.btn{
+  border-radius:14px;font-weight:800;position:relative;overflow:hidden;
+  transition:transform .16s ease,box-shadow .16s ease,filter .16s ease;
+  box-shadow:0 5px 14px rgba(88,101,242,.22);
+}
+html[data-theme="dark"] .btn{box-shadow:0 5px 14px rgba(0,0,0,.35)}
+.btn:active{transform:scale(.955);box-shadow:0 2px 6px rgba(88,101,242,.2)}
+.btn.gray,.btn.red,.gbtn{box-shadow:none}
+.btn.gold{background:var(--u2-grad-gold);box-shadow:0 5px 14px rgba(199,138,27,.32)}
+.btn.red{background:linear-gradient(135deg,#f23f43,#c03537)}
+.mbtn{border-radius:13px;transition:transform .15s ease}
+.u2rip{
+  position:absolute;border-radius:50%;transform:scale(0);
+  background:rgba(255,255,255,.42);pointer-events:none;
+  animation:u2rip .55s ease-out forwards;
+}
+.u2rip.dark{background:rgba(88,101,242,.16)}
+@keyframes u2rip{to{transform:scale(3);opacity:0}}
+
+/* ── 7) الزر الذكي العائم FAB ── */
+.u2fab{
+  position:fixed;z-index:8;inset-inline-end:18px;
+  bottom:calc(96px + env(safe-area-inset-bottom));
+  width:60px;height:60px;border:none;border-radius:20px;cursor:pointer;
+  background:var(--u2-grad);color:#fff;font-size:28px;line-height:1;
+  display:none;align-items:center;justify-content:center;
+  box-shadow:0 12px 30px rgba(88,101,242,.45),0 2px 8px rgba(88,101,242,.3);
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1);
+  padding:0;
+}
+html[data-theme="dark"] .u2fab{box-shadow:0 12px 30px rgba(0,0,0,.55),0 0 0 1px var(--goldline)}
+.u2fab.show{display:flex;animation:u2fab .32s cubic-bezier(.34,1.56,.64,1)}
+.u2fab:active{transform:scale(.88) rotate(90deg)}
+@keyframes u2fab{from{transform:scale(0) rotate(-120deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+
+/* ── 8) الحقول والبحث: حلقات تركيز ذهبية ── */
+.search{border-radius:16px;box-shadow:var(--shadow);transition:border-color .2s,box-shadow .2s}
+.fld input,.fld select,.fld textarea{transition:border-color .2s,box-shadow .2s}
+.search:focus,.fld input:focus,.fld select:focus,.fld textarea:focus{
+  outline:none;border-color:var(--gold);box-shadow:var(--u2-focus)}
+.seg{border-radius:14px;padding:4px}
+.seg button{border-radius:11px;transition:all .2s ease}
+.seg button.on{
+  background:var(--card);color:var(--brand);
+  box-shadow:0 2px 8px rgba(46,51,56,.14),0 0 0 1px var(--goldline);
+}
+html[data-theme="dark"] .seg button.on{background:#383d6d;color:var(--gold)}
+.chip,.rchip,.fchip{transition:transform .15s ease,background .2s,border-color .2s}
+.chip:active,.rchip:active,.fchip:active{transform:scale(.93)}
+
+/* ── 9) التوست: حبة زجاجية عائمة ── */
+#toast{
+  bottom:calc(104px + env(safe-area-inset-bottom));
+  border-radius:99px;padding:12px 22px;font-weight:700;
+  background:rgba(43,30,19,.9);color:#fdfaf2;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 12px 34px rgba(0,0,0,.35);
+  animation:u2toast .3s cubic-bezier(.34,1.4,.64,1);
+}
+html[data-theme="dark"] #toast{background:rgba(58,46,32,.95);color:#f3ead9}
+@keyframes u2toast{from{opacity:0;transform:translateX(-50%) translateY(14px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+
+/* ── 10) شاشة الدخول: مدخل ملكي فخم ── */
+#login{
+  background:
+    radial-gradient(1100px 540px at 50% -12%, var(--goldsoft), transparent 62%),
+    radial-gradient(900px 460px at 108% 112%, var(--brandsoft), transparent 55%),
+    var(--bg);
+}
+#login .logo{
+  border-radius:26px;
+  box-shadow:0 18px 44px rgba(88,101,242,.3),0 0 0 7px var(--goldsoft);
+}
+#login .card{border-radius:24px;box-shadow:var(--u2-shadow-lg);border-color:var(--goldline)}
+
+/* ── 11) الشات: لمسات خفيفة فقط — لا مساس بالمنطق ── */
+.cbar{
+  border-radius:20px;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 6px 20px rgba(46,51,56,.1);
+}
+.cbtn.go{background:var(--u2-grad);box-shadow:0 4px 12px rgba(88,101,242,.35)}
+
+/* ── 12) بطاقات الرئيسية الملهمة (طلبات/زيت) والدرجات ── */
+.oilcard{box-shadow:0 10px 26px rgba(35,165,90,.25);border-radius:20px}
+.oilcard.warn{box-shadow:0 10px 26px rgba(180,83,9,.28)}
+.oilcard.red{box-shadow:0 10px 26px rgba(242,63,67,.3)}
+
+/* ── 13) تفاصيل عامة: تمرير أنيق + انتقال ثيم سلس ── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px}
+::-webkit-scrollbar-track{background:transparent}
+body,.card,.row,header,nav.tabs,dialog,.seg button,.chip{
+  transition-property:background-color,border-color;
+  transition-duration:.25s;transition-timing-function:ease;
+}
+button,.btn,.row{-webkit-tap-highlight-color:transparent}
+.badge{border-radius:99px}
+img{-webkit-user-drag:none;user-select:none}</style>
 </head>
 <body>
 
@@ -1384,6 +1717,7 @@ function showApp(me) {
   } catch (e120) {}
   $("#login").style.display = "none"; $("#app").style.display = "flex";
   applyPerms();
+  panelUiShow(me);   /* ختم 98: حالة اللوحة — إيقاف كامل أو تذكير اشتراك */
   /* v178: بطاقة الثيمات الشخصية للجميع — اختيارك يخصّك وحدك */
   const _oc = $("#orgThemeCard"); if (_oc) { _oc.style.display = ""; renderOrgThemeGrid(); }
   switchView("v-home");
@@ -1395,6 +1729,42 @@ function showApp(me) {
    مستخدماً وكان تطبيقه مفتوحاً في الذاكرة ظل يرى فئته القديمة إلى أن
    يُغلق التطبيق كلياً. الآن: مزامنة عند كل عودة للتطبيق + دورياً كل
    دقيقتين — وأي تغيير في الفئة يُطبَّق حياً مع تنبيه واضح. */
+/* ─── ختم 98: بوابة لوحة الشركات — إيقاف كامل أو تذكير اشتراك ───
+   me.panel يأتي من الخادم: company_status=paused → شاشة إيقاف كاملة
+   فوق كل شيء (زر إعادة المحاولة فقط). الاشتراك expiring/expired →
+   بانر تذكير ذهبي — تذكير فقط بوجوب الدفع اليدوي لمزود الخدمة،
+   لا حواجز دفع ولا بوابات مالية ولا إيقاف تلقائي أبداً. */
+function panelUiShow(me) {
+  try {
+    const _old = document.getElementById("panelGate");
+    if (_old) _old.remove();
+    const p = me && me.panel;
+    if (p && p.company_status === "paused") {
+      const o = document.createElement("div");
+      o.id = "panelGate";
+      o.style.cssText = "position:fixed;inset:0;background:rgba(10,12,20,.94);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px";
+      o.innerHTML = '<div style="max-width:430px;width:100%;background:#fffdf8;border:1px solid #eadfc8;border-radius:16px;padding:26px 22px;text-align:center">'
+        + '<div style="font-size:46px;line-height:1">⛔</div>'
+        + '<h3 style="margin:12px 0 8px;color:#231a08;font-size:18px">الخدمة موقوفة مؤقتاً</h3>'
+        + '<p style="color:#8a7a5c;font-size:14px;line-height:1.9;margin:0">أوقف مالك خدمة المخزون هذه الخدمة مؤقتاً من لوحة الإدارة.<br>للتجديد أو الاستفسار تواصل مع مزود الخدمة — الدفع يدوي خارج التطبيق.</p>'
+        + '<button onclick="location.reload()" style="margin-top:14px;background:#c99a2e;color:#fff;border:none;border-radius:10px;padding:11px 26px;font-size:14px;cursor:pointer">🔄 إعادة المحاولة</button></div>';
+      document.body.appendChild(o);
+      return;
+    }
+    if (p && p.active && (p.subscription_status === "expiring" || p.subscription_status === "expired")) {
+      const days = (typeof p.days_left === "number") ? p.days_left : null;
+      const msg = (p.subscription_status === "expired")
+        ? "🔔 تذكير: انتهت صلاحية اشتراكك — يرجى تجديد الدفع مع مزود الخدمة (الدفع يدوي خارج التطبيق). التطبيق يعمل، والإيقاف قرار إداري يدوي فقط."
+        : "🔔 تذكير: اشتراكك ينتهي " + (days != null ? "بعد " + days + " يوم" : "قريباً") + " — يرجى تجديد الدفع مع مزود الخدمة قبل انتهاء الصلاحية (الدفع يدوي خارج التطبيق).";
+      const b = document.createElement("div");
+      b.id = "panelGate";
+      b.style.cssText = "position:sticky;top:0;z-index:900;background:#fff7dd;border-bottom:1px solid #eadfc8;color:#7a5c1e;font-size:13px;padding:10px 16px;text-align:center;line-height:1.8";
+      b.textContent = msg;
+      const app = document.getElementById("app");
+      if (app) app.insertBefore(b, app.firstChild);
+    }
+  } catch (e9) {}
+}
 S.permsSync = { t: 0, busy: false };
 function refreshPerms(force) {
   if (!S.user || S.permsSync.busy) return;
@@ -1404,6 +1774,7 @@ function refreshPerms(force) {
   api("/api/me", { noCache: true }).then((me) => {
     S.permsSync.t = Date.now();
     if (!me || !me.user) return;
+    panelUiShow(me);   /* ختم 98: تحديث حالة اللوحة مع كل مزامنة */
     const prevRole = S.user.role;
     const prevPerms = JSON.stringify(S.perms || {});
     const nextPerms = JSON.stringify(me.perms || {});
@@ -3197,9 +3568,6 @@ function checkAppUpdate(manual) {   /* v45: manual = رسائل صريحة + ت�
     const about = $("#setAbout");
     if (about) about.textContent = "الإصدار " + APP_VER + (v ? " — الخادم " + v : "");
     if (v && v !== APP_VER && v !== S.updDismissed) {
-      /* v213: حوار «تحديث جديد» لم يعد يفتح تلقائياً بطلب المالك —
-         الفحص التلقائي صامت؛ الفحص اليدوي من ⚙️ يفتحه عند وجود نسخة أحدث */
-      if (!manual) return false;
       const dlg = $("#dlgUpd");
       if (dlg && !dlg.open) { try { dlg.showModal(); } catch (e) {} }
       return true;
@@ -3235,5 +3603,227 @@ document.addEventListener("visibilitychange", () => {
 setTimeout(checkAppUpdate, 8000);     /* فحص أول بعد الإقلاع بقليل */
 
 </script>
+<script id="v93js">
+/* v93: نبض المخزون — بطاقة نشاط المخزون في الرئيسية (SVG مولّد محلياً بلا مكتبات) */
+(function () {
+"use strict";
+var ST = { days: 7, seq: 0 };
+var WD = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
+function $(id) { return document.getElementById(id); }
+function vib(ms) { try { (window.v90vib || function () {})(ms); } catch (e) {} }
+function money(n) {
+  n = Number(n || 0);
+  return n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " د.ج";
+}
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function rel(t) {
+  if (!t) return "—";
+  var d = new Date(t);
+  if (isNaN(d.getTime())) return "—";
+  var dd = Math.floor((Date.now() - d.getTime()) / 86400000);
+  var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  if (dd <= 0) return "اليوم " + hm;
+  if (dd === 1) return "أمس " + hm;
+  if (dd < 7) return "قبل " + dd + " أيام";
+  return ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2);
+}
+function allowed() {
+  try { return !!(S.perms && S.perms.activity); } catch (e) { return false; }
+}
+function ensureCard() {
+  if (!allowed()) return null;
+  var home = $("v-home");
+  if (!home) return null;
+  var card = $("v93act");
+  if (card) return card;
+  card = document.createElement("div");
+  card.className = "v93card";
+  card.id = "v93act";
+  card.innerHTML =
+    '<div class="v93head"><p class="sect" style="margin:0">📊 نبض المخزون</p>'
+    + '<div class="v93seg" id="v93seg"><button type="button" class="on" data-d="7">أسبوعي</button>'
+    + '<button type="button" data-d="30">شهري</button></div></div>'
+    + '<div class="v93sum" id="v93sum"></div>'
+    + '<div class="v93svgwrap" id="v93chart"><p class="v93empty">جارِ التحميل...</p></div>'
+    + '<div class="v93legend" id="v93legend" style="display:none">'
+    + '<span class="l-sold"><i></i>بيع</span><span class="l-add"><i></i>توريد</span></div>'
+    + '<div class="v93tap" id="v93tap"></div>'
+    + '<p class="sect" style="margin:12px 0 2px;display:none" id="v93wkh">👥 سلف العمال — هذا الشهر</p>'
+    + '<div id="v93wk" style="display:none"></div>';
+  var grid = home.querySelector(".grid");
+  if (grid && grid.parentElement) grid.parentElement.insertBefore(card, grid.nextSibling);
+  else home.appendChild(card);
+  var seg = $("v93seg");
+  seg.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || +b.dataset.d === ST.days) return;
+    ST.days = +b.dataset.d;
+    vib(8);
+    seg.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
+    load();
+  });
+  return card;
+}
+function renderSum(d) {
+  var t = $("v93sum");
+  if (!t) return;
+  var s = d.totals || {};
+  var per = d.days === 7 ? "الأسبوع" : "الشهر";
+  t.innerHTML =
+    '<div class="v93kpi"><span>🔥 مبيعات ' + per + '</span><b>' + (s.sold || 0) + " وحدة</b></div>"
+    + '<div class="v93kpi"><span>📥 توريد ' + per + '</span><b>' + (s.added || 0) + " وحدة</b></div>"
+    + '<div class="v93kpi"><span>🧾 عمليات البيع</span><b>' + (s.ops || 0) + '</b></div>'
+    + (d.admin ? '<div class="v93kpi"><span>💰 إيراد الفواتير</span><b style="font-size:12.5px">' + money(s.revenue) + '</b></div>' : "");
+}
+function niceMax(m) {
+  if (m <= 5) return 5;
+  var p = Math.pow(10, Math.floor(Math.log(m) / Math.LN10));
+  var c = Math.ceil(m / p);
+  return (c <= 2 ? 2 : (c <= 5 ? 5 : 10)) * p;
+}
+function renderChart(d) {
+  var wrap = $("v93chart"), leg = $("v93legend"), tap = $("v93tap");
+  if (!wrap) return;
+  var labels = (d.series && d.series.labels) || [];
+  var sold = (d.series && d.series.sold) || [];
+  var added = (d.series && d.series.added) || [];
+  var n = labels.length;
+  if (!n) { wrap.innerHTML = '<p class="v93empty">لا توجد بيانات.</p>'; return; }
+  var i, mx = 0;
+  for (i = 0; i < n; i++) { mx = Math.max(mx, sold[i] | 0, added[i] | 0); }
+  if (mx === 0) {
+    wrap.innerHTML = '<p class="v93empty">📉 لا حركة بيع أو توريد في هذه الفترة بعد — ستظهر الإحصائيات مع أول عملية.</p>';
+    if (leg) leg.style.display = "none";
+    if (tap) tap.textContent = "";
+    return;
+  }
+  var W = 340, H = 152, padT = 15, padB = 18, padX = 4;
+  var ch = H - padT - padB;
+  var ymax = niceMax(mx);
+  var gw = (W - padX * 2) / n;
+  var bw = Math.max(2.4, (gw * 0.62) / 2);
+  var s = '<svg viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">';
+  [0, 0.5, 1].forEach(function (f) {
+    var y = padT + ch * (1 - f);
+    s += '<line class="v93gl' + (f > 0 ? " dash" : "") + '" x1="' + padX + '" y1="' + y + '" x2="' + (W - padX) + '" y2="' + y + '"/>';
+  });
+  var todayIso = "";
+  try { todayIso = new Date().toISOString().slice(0, 10); } catch (e0) {}
+  for (i = 0; i < n; i++) {
+    var cx = padX + gw * i + gw / 2;
+    var sv = sold[i] | 0, av = added[i] | 0;
+    var sh = ymax ? Math.round(ch * sv / ymax) : 0;
+    var ah = ymax ? Math.round(ch * av / ymax) : 0;
+    var x1 = cx - bw - 0.8, x2 = cx + 0.8;
+    if (sh > 0) s += '<rect x="' + x1.toFixed(1) + '" y="' + (padT + ch - sh) + '" width="' + bw.toFixed(1) + '" height="' + sh + '" rx="1.6" fill="#e05d4b"/>';
+    if (ah > 0) s += '<rect x="' + x2.toFixed(1) + '" y="' + (padT + ch - ah) + '" width="' + bw.toFixed(1) + '" height="' + ah + '" rx="1.6" fill="#2fa36b"/>';
+    if (d.days === 7 && sh > 0) s += '<text class="v93vl" x="' + (x1 + bw / 2).toFixed(1) + '" y="' + (padT + ch - sh - 2.5) + '" text-anchor="middle">' + sv + '</text>';
+    if (d.days === 7 && ah > 0) s += '<text class="v93vl" x="' + (x2 + bw / 2).toFixed(1) + '" y="' + (padT + ch - ah - 2.5) + '" text-anchor="middle">' + av + '</text>';
+    var dt = new Date(labels[i] + "T12:00:00");
+    var isToday = labels[i] === todayIso;
+    var lbl = "";
+    if (!isNaN(dt.getTime())) {
+      if (d.days === 7) lbl = WD[dt.getDay()];
+      else if (i % 5 === 0 || isToday) lbl = String(dt.getDate());
+    }
+    if (lbl) s += '<text class="v93lb' + (isToday ? " today" : "") + '" x="' + cx.toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle">' + lbl + '</text>';
+    s += '<rect class="v93col" style="fill:transparent" data-i="' + i + '" x="' + (padX + gw * i).toFixed(1) + '" y="' + padT + '" width="' + gw.toFixed(1) + '" height="' + ch + '"/>';
+  }
+  s += '</svg>';
+  wrap.innerHTML = s;
+  if (leg) leg.style.display = "";
+  var cols = wrap.querySelectorAll(".v93col");
+  function showCol(idx) {
+    cols.forEach(function (r, k) { r.classList.toggle("on", k === idx); });
+    var dt2 = new Date(labels[idx] + "T12:00:00");
+    var nm = isNaN(dt2.getTime()) ? labels[idx] : (dt2.getDate() + " " + WD[dt2.getDay()]);
+    if (tap) tap.textContent = "📅 " + nm + " — بيع " + (sold[idx] | 0) + " • توريد " + (added[idx] | 0);
+  }
+  cols.forEach(function (r) {
+    r.addEventListener("click", function () { showCol(+r.getAttribute("data-i")); vib(5); });
+  });
+  if (tap) tap.textContent = "";
+}
+function opsPhrase(n) {
+  n = n | 0;
+  if (n === 1) return "عبر عملية بيع واحدة";
+  if (n === 2) return "عبر عمليتي بيع";
+  if (n >= 3 && n <= 10) return "عبر " + n + " عمليات بيع";
+  return "عبر " + n + " عملية بيع";
+}
+function renderTop(d) {
+  var box = $("v93top");
+  if (!box) return;
+  var top = d.top || [];
+  if (!top.length) {
+    box.innerHTML = '<p class="v93empty">لا مبيعات في هذه الفترة بعد — تظهر السلع الأكثر بيعاً هنا مع أول عملية.</p>';
+    return;
+  }
+  var max = top[0].sold || 1;
+  var h = "";
+  top.forEach(function (t, i) {
+    var avg = (t.ops > 0) ? Math.max(1, Math.round((t.sold || 0) / t.ops)) : 0;
+    var stockTxt = (t.stock | 0) <= 0
+      ? '<b style="color:var(--bad)">نافد</b>'
+      : "<b>" + t.stock + " وحدة</b>";
+    h += '<div class="v93item" data-i="' + i + '">'
+      + '<div class="v93row"><div class="v93rank r' + (i + 1) + '">' + (i + 1) + '</div>'
+      + '<div class="v93main"><div class="v93nm">' + esc(t.name) + '</div>'
+      + '<div class="v93meta">🔥 بيع ' + t.sold + " وحدة • " + opsPhrase(t.ops) + "</div>"
+      + '<div class="v93bar"><i style="width:' + Math.max(7, Math.round((t.sold || 0) / max * 100)) + '%"></i></div></div>'
+      + '<div class="v93arr">▾</div></div>'
+      + '<div class="v93det"><div class="v93dgrid">'
+      + '<div><span>إجمالي الكمية المبيعة</span><b>' + t.sold + " وحدة</b></div>"
+      + '<div><span>عدد عمليات البيع</span><b>' + t.ops + '</b><span>بمعدل ' + avg + " وحدة لكل عملية</span></div>"
+      + '<div><span>المتبقي بالمخزون</span>' + stockTxt + '</div>'
+      + '<div><span>آخر بيع</span><b>' + rel(t.last) + '</b></div>'
+      + (d.admin ? '<div style="grid-column:1/-1"><span>💰 إيراد الفواتير المعتمدة (الفترة)</span><b style="color:var(--ok)">' + money(t.rev) + '</b></div>' : "")
+      + '</div></div></div>';
+  });
+  box.innerHTML = h;
+  box.querySelectorAll(".v93row").forEach(function (r) {
+    r.addEventListener("click", function () {
+      var item = r.parentElement;
+      var det = item ? item.querySelector(".v93det") : null;
+      if (!det) return;
+      var willOpen = !det.classList.contains("open");
+      box.querySelectorAll(".v93det.open").forEach(function (x) { x.classList.remove("open"); });
+      box.querySelectorAll(".v93row.open").forEach(function (x) { x.classList.remove("open"); });
+      if (willOpen) { det.classList.add("open"); r.classList.add("open"); vib(9); }
+      else vib(5);
+    });
+  });
+}
+function load() {
+  if (!ensureCard()) return;
+  var my = ++ST.seq;
+  var chart = $("v93chart");
+  api("/api/stats/activity?days=" + ST.days).then(function (d) {
+    if (my !== ST.seq || !d) return;
+    if (!d.ok) throw new Error(d.error || "تعذر تحميل الإحصائيات");
+    if (d.hidden) return;
+    renderSum(d);
+    renderChart(d);
+  }).catch(function (e) {
+    if (my !== ST.seq) return;
+    if (chart) chart.innerHTML = '<p class="v93empty">تعذر تحميل الإحصائيات — اسحب الشاشة لأسفل للتحديث.</p>';
+  });
+}
+try {
+  window.loadHome = (function (orig) {
+    return async function () {
+      var r = await orig.apply(this, arguments);
+      try { load(); } catch (e93) {}
+      return r;
+    };
+  })(window.loadHome);
+} catch (e) {}
+})();
+</script>
+<!--v223: نبض مكتف ذاتياً — يجرده bot.py ويحقنه من الثوابت المعتمدة-->
 </body>
 </html>
