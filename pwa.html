@@ -1752,16 +1752,35 @@ function panelUiShow(me) {
       return;
     }
     if (p && p.active && (p.subscription_status === "expiring" || p.subscription_status === "expired")) {
-      const days = (typeof p.days_left === "number") ? p.days_left : null;
-      const msg = (p.subscription_status === "expired")
-        ? "🔔 تذكير: انتهت صلاحية اشتراكك — يرجى تجديد الدفع مع مزود الخدمة (الدفع يدوي خارج التطبيق). التطبيق يعمل، والإيقاف قرار إداري يدوي فقط."
-        : "🔔 تذكير: اشتراكك ينتهي " + (days != null ? "بعد " + days + " يوم" : "قريباً") + " — يرجى تجديد الدفع مع مزود الخدمة قبل انتهاء الصلاحية (الدفع يدوي خارج التطبيق).";
-      const b = document.createElement("div");
-      b.id = "panelGate";
-      b.style.cssText = "position:sticky;top:0;z-index:900;background:#fff7dd;border-bottom:1px solid #eadfc8;color:#7a5c1e;font-size:13px;padding:10px 16px;text-align:center;line-height:1.8";
-      b.textContent = msg;
-      const app = document.getElementById("app");
-      if (app) app.insertBefore(b, app.firstChild);
+      /* ختم 95: تذكير نهاية الاشتراك أعلى الشاشة للمدير فقط — admin (مدير النظام)
+         أو manager (مدير البوت)، ولا يظهر لأي مستخدم آخر في تطبيق الشركة، والخادم
+         نفسه لا يرسل بيانات الاشتراك لغيرهما أصلاً (حرس مزدوج). والتنبيه من 3 أيام
+         قبل النهاية الفعلية بالضبط: الأيام تُحسب من end_date وقت العرض (أدق من أيام
+         مخزّنة قد تكبر)، والانتهاء (expired) بشريط أحمر بدل الذهبي. شاشة الإيقاف
+         اليدوي أعلاه تبقى للجميع كما هي. */
+      const _r = ((me && me.user && me.user.role) || (S.user && S.user.role) || "");
+      if (_r === "admin" || _r === "manager") {
+        const _end = String(p.end_date || "");
+        let _calc = null;
+        if (_end) { try { const _t = new Date(_end.slice(0, 10) + "T23:59:59");
+          if (!isNaN(_t.getTime())) _calc = Math.ceil((_t.getTime() - Date.now()) / 86400000); } catch (e95) {} }
+        const days = (typeof p.days_left === "number") ? p.days_left : _calc;
+        const expired = (p.subscription_status === "expired");
+        if (expired || (days != null && days <= 3)) {
+          const _dfmt = (d) => (d === 1 ? "يوم واحد" : d === 2 ? "يومين" : d + " أيام");
+          const msg = expired
+            ? "🔔 تنبيه المدير: انتهى اشتراك الشركة" + (_end ? " بتاريخ " + _end : "") + " — يرجى التجديد مع مزود الخدمة (الدفع يدوي خارج التطبيق). التطبيق يعمل، والإيقاف قرار إداري يدوي فقط."
+            : "🔔 تنبيه المدير: اشتراك الشركة ينتهي " + (days != null ? (days === 0 ? "اليوم" : "بعد " + _dfmt(days)) : "قريباً") + (_end ? " — بتاريخ " + _end : "") + " — يرجى تجديد الدفع مع مزود الخدمة قبل انتهاء الصلاحية (الدفع يدوي خارج التطبيق).";
+          const b = document.createElement("div");
+          b.id = "panelGate";
+          b.style.cssText = expired
+            ? "position:sticky;top:0;z-index:900;background:#fdecec;border-bottom:1px solid #e4b8b8;color:#8a2b2b;font-size:13px;padding:10px 16px;text-align:center;line-height:1.8"
+            : "position:sticky;top:0;z-index:900;background:#fff7dd;border-bottom:1px solid #eadfc8;color:#7a5c1e;font-size:13px;padding:10px 16px;text-align:center;line-height:1.8";
+          b.textContent = msg;
+          const app = document.getElementById("app");
+          if (app) app.insertBefore(b, app.firstChild);
+        }
+      }
     }
   } catch (e9) {}
 }
