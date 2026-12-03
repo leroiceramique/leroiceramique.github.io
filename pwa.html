@@ -1201,6 +1201,19 @@ img{-webkit-user-drag:none;user-select:none}</style>
   </div>
 </dialog>
 
+<!-- ختم 101: تعديل سلعة مسجلة — هذه السلعة فقط أم تعميم على جميع سلع المصنع؟ -->
+<dialog id="dlgPalScope">
+  <div class="dh">⚙️ نطاق تطبيق معامل Palette</div>
+  <div class="db">
+    <p id="psHead" style="margin:0 0 8px;font-size:13.5px"></p>
+    <p id="psQ" style="margin:0 0 10px;font-weight:800;font-size:14px"></p>
+    <button type="button" class="rchip" id="psToggle" style="font-size:11.5px;padding:3px 10px;margin-bottom:6px">👁 معاينة السلع المتأثرة قبل التعميم</button>
+    <div id="psList" style="max-height:38vh;overflow:auto"></div>
+    <button class="btn" id="psGo">تعميم</button>
+    <button class="btn gray" id="psOnly" style="margin-top:8px">هذه السلعة فقط</button>
+  </div>
+</dialog>
+
 <!-- v41: تغيير اسم الدخول -->
 <dialog id="dlgUser">
   <div class="dh">🔑 تغيير اسم الدخول</div>
@@ -2152,6 +2165,7 @@ async function invEdit(id) {
   $("#ePal").value = (p.pal != null && +p.pal >= 1) ? String(p.pal) : "";
   $("#ePal").placeholder = (p.pal != null && +p.pal >= 1)
     ? "الحالي: " + p.pal + " — اتركه فارغاً ليبقى" : "غير مسجل — مثال: 36";
+  S.palEditOld = (p.pal != null && +p.pal >= 1) ? +p.pal : null;   /* ختم 101: المعامل قبل التعديل */
   $("#dlgEdit").dataset.pid = String(id);
   $("#dlgEdit").showModal();
 }
@@ -2170,8 +2184,9 @@ $("#dlgEditGo").addEventListener("click", async () => {
     });
     $("#dlgEdit").close(); toast(d.message || "تم الحفظ.");
     loadInventory(); pollNotifs();
-    const _pv = $("#ePal").value.trim();   /* ختم 100: سؤال التطبيق على سلع أخرى */
-    if (_pv && +_pv >= 1) _palAskApply(parseInt(_pv, 10), id);
+    const _pv = $("#ePal").value.trim();   /* ختم 101: نطاق التعديل — سلعة فقط أم تعميم؟ */
+    const _pn = (_pv && +_pv >= 1) ? parseInt(_pv, 10) : null;
+    if (_pn && _pn !== S.palEditOld) _palAskApply(_pn, id, S.palEditOld);
   } catch (e) { toast(e.message, true); }
   finally { btn.disabled = false; }
 });
@@ -2315,35 +2330,63 @@ function _palNameParts(name, factories) {
   return { size: size, factory: factory };
 }
 function _palBuildApplyGroups(rows, curId, curName, factories) {
+  /* ختم 101: المقترحات للسلع غير المسجلة فقط — المسجلة مسبقاً تذهب إلى
+     قائمة «المكتملة» ولا تُقترح مجدداً. */
   const cur = _palNameParts(curName, factories);
-  const g = { fac: [], size: [], rest: [] };
+  const g = { fac: [], size: [], rest: [] }, done = [];
   (rows || []).forEach((p) => {
     if (!p || p.id === curId || p.archived) return;
+    if (p.pal != null && +p.pal >= 1) { done.push(p); return; }
     const pt = _palNameParts(p.name, factories);
     if (cur.factory && pt.factory && pt.factory === cur.factory) g.fac.push(p);
     else if (cur.size && pt.size && pt.size === cur.size) g.size.push(p);
     else g.rest.push(p);
   });
-  return { cur: cur, groups: g };
+  return { cur: cur, groups: g, done: done };
 }
-S.palApply = null;
-async function _palAskApply(factor, fromId) {
-  let rows = (S.invData || []).filter((x) => x && x.id !== fromId);
-  if (!rows.length) {
-    try {
-      const d = await api("/api/products", { noCache: true });
-      rows = ((d && d.products) || []).filter((x) => x && x.id !== fromId);
-    } catch (e) { rows = []; }
-  }
+function _palSameScopeRows(rows, curId, curName, factories) {
+  /* ختم 101: نطاق «التعميم» — كل سلع نفس المصنع (المسجلة وغير المسجلة)،
+     وإن لم يُعرف المصنع فسلع نفس القياس بديلاً — عدا السلعة الحالية. */
+  const cur = _palNameParts(curName, factories);
+  const facR = [], sizeR = [];
+  (rows || []).forEach((p) => {
+    if (!p || p.id === curId || p.archived) return;
+    const pt = _palNameParts(p.name, factories);
+    if (cur.factory && pt.factory && pt.factory === cur.factory) facR.push(p);
+    else if (cur.size && pt.size && pt.size === cur.size) sizeR.push(p);
+  });
+  const scope = facR.length ? "factory" : (sizeR.length ? "size" : "none");
+  const label = scope === "factory" ? ("جميع سلع المصنع: " + cur.factory)
+              : (scope === "size" ? ("سلع نفس القياس: " + cur.size) : "");
+  return { scope: scope, label: label,
+           rows: scope === "factory" ? facR : (scope === "size" ? sizeR : []) };
+}
+S.palApply = null; S.palScope = null; S.palEditOld = null;
+async function _palAskApply(factor, fromId, wasOld) {
+  /* ختم 101: wasOld = معامل السلعة قبل الحفظ — مسجلة مسبقاً؟ */
+  wasOld = (wasOld != null && +wasOld >= 1) ? +wasOld : null;
+  let rows = [];
+  try {
+    const d = await api("/api/products", { noCache: true });
+    rows = (d && d.products) || [];
+  } catch (e) { rows = (S.invData || []).slice(); }
   let factories = [];
   try {
     const f = await api("/api/factories", { noCache: true });
     factories = (f && f.factories) || [];
   } catch (e) { factories = []; }
-  const _curp = (S.invData || []).find((x) => x.id === fromId);
-  const b = _palBuildApplyGroups(rows, fromId, (_curp && _curp.name) || "", factories);
-  S.palApply = { factor: +factor, groups: b.groups, cur: b.cur, sel: {} };
-  $("#paHead").textContent = "المعامل المطبَّق: " + factor + " علبة في Palette — يُطبَّق فقط على ما تحدده:";
+  const curp = rows.find((x) => x && x.id === fromId)
+    || (S.invData || []).find((x) => x.id === fromId) || {};
+  if (wasOld != null) {
+    _palOpenScope(+factor, fromId, curp.name || "", wasOld, rows, factories);
+    return;
+  }
+  const others = rows.filter((x) => x && x.id !== fromId);
+  const b = _palBuildApplyGroups(others, fromId, curp.name || "", factories);
+  S.palApply = { factor: +factor, fromId: fromId, groups: b.groups, done: b.done,
+                 cur: b.cur, sel: {}, factories: factories, curName: curp.name || "",
+                 showDone: false };
+  $("#paHead").textContent = "تم حفظ المعامل: " + factor + " علبة — يُقترح على غير المسجلة فقط، ولا شيء يُطبَّق إلا بعد تحديدك:";
   $("#paSearch").value = "";
   _palRenderApply();
   const dlg = $("#dlgPalApply");
@@ -2372,8 +2415,22 @@ function _palRenderApply() {
   };
   grp("🏭 نفس المصنع: " + (A.cur.factory || "—"), A.groups.fac, "fac");
   grp("📐 نفس القياس: " + (A.cur.size || "—"), A.groups.size, "size");
-  grp("📦 سلع أخرى", A.groups.rest, "rest");
-  $("#paList").innerHTML = h || '<p style="color:var(--mut);font-size:13px">لا توجد سلع أخرى.</p>';
+  grp("📦 سلع أخرى غير مسجلة", A.groups.rest, "rest");
+  if (!h) {
+    h = (A.done || []).length
+      ? '<p style="color:var(--mut);font-size:13px">كل السلع الأخرى مسجلة مسبقاً ✓ — لا شيء يقترح هنا، وتعديل أي منها من «تعديل السلعة».</p>'
+      : '<p style="color:var(--mut);font-size:13px">لا توجد سلع أخرى.</p>';
+  }
+  const doneList = vis(A.done || []);
+  if (doneList.length) {
+    h += '<button type="button" class="rchip" id="paDoneToggle" style="margin:10px 0 4px;font-size:11.5px;padding:3px 10px">✅ سلع مكتملة التسجيل (' + doneList.length + ') — معاملها محفوظ ولا تُقترح ' + (A.showDone ? "▲" : "▼") + '</button>';
+    if (A.showDone) {
+      h += '<div style="border:1px dashed var(--bg);border-radius:8px;padding:2px 6px">'
+         + doneList.map((p) => '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 4px;border-bottom:1px solid var(--bg)"><span style="min-width:0"><b>' + esc(p.name || "") + '</b></span><span style="font-size:11.5px;color:#2e7d32;white-space:nowrap">معاملها: ' + esc(String(p.pal)) + '</span></div>').join("")
+         + '</div>';
+    }
+  }
+  $("#paList").innerHTML = h;
   $("#paList").querySelectorAll("input[data-aid]").forEach((c) =>
     c.addEventListener("change", () => { A.sel[c.dataset.aid] = c.checked; _palCountApply(); }));
   $("#paList").querySelectorAll("[data-grpkey]").forEach((b) =>
@@ -2384,6 +2441,8 @@ function _palRenderApply() {
       list.forEach((p) => { A.sel[p.id] = on; });
       _palRenderApply(); _palCountApply();
     }));
+  const dt = $("#paList").querySelector("#paDoneToggle");
+  if (dt) dt.addEventListener("click", () => { A.showDone = !A.showDone; _palRenderApply(); });
   _palCountApply();
 }
 function _palCountApply() {
@@ -2408,9 +2467,78 @@ $("#paGo").addEventListener("click", async () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ factor: A.factor, ids: ids })
     });
-    S.palApply = null;
-    try { $("#dlgPalApply").close(); } catch (e) {}
     toast((d && d.message) || "تم التطبيق ✅");
+    loadInventory(); pollNotifs();
+    await _palRefreshOpen(A.factor, A.fromId);   /* ختم 101: المطبَّق ينتقل إلى «المكتملة» */
+  } catch (e) { toast(e.message, true); }
+  finally { unlock(); }
+});
+async function _palRefreshOpen(factor, fromId) {
+  /* ختم 101: بعد الحفظ الناجح — بناء حي من الخادم: غير المسجلة تُقترح،
+     والمطبَّقة الآن ضمن «المكتملة» بمعاملها المحفوظ. */
+  const A0 = S.palApply || {};
+  let rows = [];
+  try {
+    const d = await api("/api/products", { noCache: true });
+    rows = (d && d.products) || [];
+  } catch (e) { rows = (S.invData || []).slice(); }
+  const others = rows.filter((x) => x && x.id !== fromId);
+  const b = _palBuildApplyGroups(others, fromId, A0.curName || "", A0.factories || []);
+  S.palApply = { factor: +factor, fromId: fromId, groups: b.groups, done: b.done,
+                 cur: b.cur, sel: {}, factories: A0.factories || [],
+                 curName: A0.curName || "", showDone: true };
+  $("#paSearch").value = "";
+  _palRenderApply();
+}
+/* ── ختم 101: تعديل سلعة مسجلة — هذه السلعة فقط أم تعميم على المصنع؟ ── */
+function _palOpenScope(factor, fromId, curName, oldVal, rows, factories) {
+  const sc = _palSameScopeRows(rows, fromId, curName, factories);
+  S.palScope = { factor: +factor, fromId: fromId, curName: curName, old: oldVal,
+                 scope: sc.scope, label: sc.label, rows: sc.rows, show: false };
+  $("#psHead").innerHTML = "السلعة «<b>" + esc(curName) + "</b>» كان معاملها المحفوظ <b>"
+    + oldVal + "</b> — وسجّلتَ القيمة الجديدة <b>" + factor + "</b>.";
+  $("#psQ").textContent = sc.scope === "none"
+    ? "لا يمكن تحديد نطاق تعميم (لا مصنع ولا قياس في الاسم) — التعديل يبقى على هذه السلعة فقط."
+    : "هل تريد تطبيق التحديث على هذه السلعة فقط، أم تعميمه على " + sc.label + "؟";
+  const gb = $("#psGo"), tb = $("#psToggle");
+  if (sc.scope === "none" || !sc.rows.length) { gb.style.display = "none"; tb.style.display = "none"; }
+  else {
+    gb.style.display = ""; tb.style.display = "";
+    gb.textContent = "تعميم على " + sc.label + " (" + sc.rows.length + ")";
+  }
+  _palRenderScope();
+  const dlg = $("#dlgPalScope");
+  if (!dlg.open) { try { dlg.showModal(); } catch (e) {} }
+}
+function _palRenderScope() {
+  const A = S.palScope; if (!A) return;
+  const el = $("#psList");
+  if (!A.show || !A.rows.length) { el.innerHTML = ""; el.style.display = "none"; return; }
+  el.style.display = "";
+  el.innerHTML = '<div style="font-weight:800;font-size:12.5px;margin:4px 0">ستتغير هذه السلع إلى معامل ' + A.factor + ':</div>'
+    + A.rows.map((p) => '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 4px;border-bottom:1px solid var(--bg)"><span style="min-width:0"><b>' + esc(p.name || "") + '</b></span><span style="font-size:11.5px;color:var(--mut);white-space:nowrap">' + ((p.pal != null && +p.pal >= 1) ? ("معاملها: " + p.pal + " ← " + A.factor) : ("بلا معامل ← " + A.factor)) + '</span></div>').join("");
+}
+$("#psOnly").addEventListener("click", () => {
+  S.palScope = null;
+  try { $("#dlgPalScope").close(); } catch (e) {}
+});
+$("#psToggle").addEventListener("click", () => {
+  const A = S.palScope; if (!A) return;
+  A.show = !A.show; _palRenderScope();
+});
+$("#psGo").addEventListener("click", async () => {
+  const A = S.palScope; if (!A || !A.rows.length) return;
+  const ids = A.rows.map((p) => p.id);
+  const unlock = lockBtn($("#psGo"), "جارٍ التعميم…");
+  if (!unlock) return;
+  try {
+    const d = await api("/api/products/palette_apply", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ factor: A.factor, ids: ids })
+    });
+    S.palScope = null;
+    try { $("#dlgPalScope").close(); } catch (e) {}
+    toast((d && d.message) || "تم التعميم ✅");
     loadInventory(); pollNotifs();
   } catch (e) { toast(e.message, true); }
   finally { unlock(); }
@@ -2442,7 +2570,7 @@ $("#dlgPalSave").addEventListener("click", async () => {
     d.pal = n;
     toast("تم حفظ المعامل ✅ — تابع الإضافة بـ Palette.");
     _palShow();
-    _palAskApply(n, d.id);   /* ختم 100: هل ينطبق المعامل على سلع أخرى؟ */
+    _palAskApply(n, d.id, null);   /* ختم 101: تسجيل أول — يقترح غير المسجلة فقط */
   } catch (e) { toast(e.message, true); }
   finally { unlock(); }
 });
@@ -3164,6 +3292,7 @@ function invEditFrom(p) {
   $("#ePal").value = (p.pal != null && +p.pal >= 1) ? String(p.pal) : "";
   $("#ePal").placeholder = (p.pal != null && +p.pal >= 1)
     ? "الحالي: " + p.pal + " — اتركه فارغاً ليبقى" : "غير مسجل — مثال: 36";
+  S.palEditOld = (p.pal != null && +p.pal >= 1) ? +p.pal : null;   /* ختم 101: المعامل قبل التعديل */
   $("#dlgEdit").dataset.pid = String(p.id);
   $("#dlgEdit").showModal();
 }
