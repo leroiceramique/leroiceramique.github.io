@@ -1068,8 +1068,34 @@ img{-webkit-user-drag:none;user-select:none}</style>
     <p id="dlgProd" style="margin:0 0 12px;font-weight:800"></p>
     <!-- v123: سطر الكمية المسجّلة + معاينة الفارق الحية — وضع «ضبط الكمية الفعلية» -->
     <p id="dlgCur" style="display:none;margin:0 0 10px;font-size:13.5px;background:var(--bg);border-radius:10px;padding:8px 10px"></p>
-    <div class="fld"><label id="dlgQtyLabel">الكمية</label>
+    <div class="fld" id="dlgQtyWrap"><label id="dlgQtyLabel">الكمية</label>
       <input id="dlgQty" type="number" inputmode="numeric" min="0" value=""></div>
+    <div class="fld" id="dlgUnitWrap" style="display:none"><label>وحدة الإدخال</label>
+      <div class="rchips" id="dlgUnitChips" style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="rchip on" data-u="box">📦 علبة</button>
+        <button type="button" class="rchip" data-u="palette">Palette</button>
+      </div></div>
+    <div id="dlgPalWrap" style="display:none">
+      <p id="dlgPalFactor" style="margin:0 0 6px;font-size:13.5px;font-weight:700"></p>
+      <div class="fld" id="dlgPalMissing" style="display:none">
+        <p style="margin:0 0 8px;color:var(--bad);font-size:13px;font-weight:700">هذه السلعة بلا معامل Palette محفوظ — سجّل عدد العلب في Palette أولاً (لا افتراض ولا تخمين).</p>
+        <label>عدد العلب في Palette الواحدة</label>
+        <input id="dlgPalFactorIn" type="number" inputmode="numeric" min="1" placeholder="مثال: 36">
+        <button type="button" class="btn" id="dlgPalSave" style="margin-top:8px">💾 حفظ المعامل لهذه السلعة</button>
+        <span style="display:block;margin-top:6px;font-size:12px;color:var(--mut)">إن لم تملك صلاحية تعديل السلع فاطلب من المدير تسجيل المعامل.</span>
+      </div>
+      <div id="dlgPalEntry" style="display:none">
+        <div class="fld"><label>عدد Palette (أي عدد صحيح موجب)</label>
+        <input id="dlgPalQty" type="number" inputmode="numeric" min="1" placeholder="مثال: 3"></div>
+        <div class="fld"><label>اختيار سريع</label>
+          <div class="rchips" id="dlgPalChips" style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="rchip" data-p="1">1</button>
+            <button type="button" class="rchip" data-p="2">2</button>
+            <button type="button" class="rchip" data-p="3">3</button>
+          </div></div>
+        <p id="dlgPalPrev" style="margin:0 0 10px;font-size:14px;font-weight:800"></p>
+      </div>
+    </div>
     <p id="dlgDiff" style="display:none;margin:0 0 10px;font-size:13.5px;font-weight:700"></p>
     <div class="fld" id="reasonChipsWrap"><label>سبب سريع (اختر)</label>
       <div class="rchips" id="dlgChips"></div></div>
@@ -1135,6 +1161,8 @@ img{-webkit-user-drag:none;user-select:none}</style>
       <input id="nPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
     <div class="fld"><label>الموقع (اختياري)</label>
       <input id="nLoc" placeholder="مثال: الرف A1"></div>
+    <div class="fld"><label>عدد العلب في Palette (اختياري — من المصنع)</label>
+      <input id="nPal" type="number" inputmode="numeric" min="1" placeholder="مثال: 36"></div>
     <button class="btn" id="dlgNewGo">إضافة</button>
     <button class="btn gray" id="dlgNewCancel" style="margin-top:8px">إلغاء</button>
   </div>
@@ -1153,6 +1181,8 @@ img{-webkit-user-drag:none;user-select:none}</style>
       <input id="ePrice" type="number" inputmode="decimal" min="0" step="0.01"></div>
     <div class="fld"><label>الحد الأدنى للتنبيه</label>
       <input id="eMin" type="number" inputmode="numeric" min="0"></div>
+    <div class="fld"><label>عدد العلب في Palette (فارغ = بلا تغيير)</label>
+      <input id="ePal" type="number" inputmode="numeric" min="1" placeholder="مثال: 40"></div>
     <button class="btn" id="dlgEditGo">حفظ التعديلات</button>
     <button class="btn gray" id="dlgEditCancel" style="margin-top:8px">إلغاء</button>
   </div>
@@ -1302,12 +1332,18 @@ async function api(path, opts) {
     if (hit && Date.now() - hit.t < _GET_TTL) return hit.data;
     if (_getInflight.has(path)) return _getInflight.get(path);
     const p = _apiRaw(path, opts)
-      .then((d) => { _getCache.set(path, { t: Date.now(), data: d }); return d; })
+      .then((d) => { _getCache.set(path, { t: Date.now(), data: d });
+        try { if (window.INV97) { window.INV97.note(path, d); window.INV97.netOk(); } } catch (e97) {}
+        return d; })
       .finally(() => _getInflight.delete(path));
     _getInflight.set(path, p);
     return p;
   }
-  if (m !== "GET") apiCacheClear();
+  if (m !== "GET") {
+    if (window.INV97 && window.INV97.blockWrite())
+      throw new Error("📴 أنت بدون إنترنت — التغييرات تتطلب اتصالاً؛ التصفح الآن للقراءة فقط وسيتوفر التغيير تلقائياً عند عودة الاتصال.");
+    apiCacheClear();
+  }
   return _apiRaw(path, opts);
 }
 async function _apiRaw(path, opts) {
@@ -1315,10 +1351,13 @@ async function _apiRaw(path, opts) {
   const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, opts.timeout || API_TIMEOUT) : null;
   let res;
+  if (window.INV97 && window.INV97.isOffline())   /* ختم 97: لا انتظار مهلة على شبكة مقطوعة — النسخة المحفوظة فوراً */
+    throw new Error("لا يوجد اتصال بالخادم — تحقق من الشبكة.");
   try {
     res = await fetch(path, Object.assign({ credentials: "same-origin" }, opts, ctrl ? { signal: ctrl.signal } : {}));
   } catch (e) {
     if (timer) clearTimeout(timer);
+    try { if (window.INV97) window.INV97.netFail(); } catch (e97) {}
     throw new Error("لا يوجد اتصال بالخادم — تحقق من الشبكة.");
   }
   if (timer) clearTimeout(timer);
@@ -1718,6 +1757,7 @@ function showApp(me) {
   $("#login").style.display = "none"; $("#app").style.display = "flex";
   applyPerms();
   panelUiShow(me);   /* ختم 98: حالة اللوحة — إيقاف كامل أو تذكير اشتراك */
+  try { if (window.INV97) window.INV97.saveMe(me); } catch (e97) {}   /* ختم 97: لقطة الجلسة للتصفح بدون إنترنت */
   /* v178: بطاقة الثيمات الشخصية للجميع — اختيارك يخصّك وحدك */
   const _oc = $("#orgThemeCard"); if (_oc) { _oc.style.display = ""; renderOrgThemeGrid(); }
   switchView("v-home");
@@ -1746,7 +1786,7 @@ function panelUiShow(me) {
       o.innerHTML = '<div style="max-width:430px;width:100%;background:#fffdf8;border:1px solid #eadfc8;border-radius:16px;padding:26px 22px;text-align:center">'
         + '<div style="font-size:46px;line-height:1">⛔</div>'
         + '<h3 style="margin:12px 0 8px;color:#231a08;font-size:18px">الخدمة موقوفة مؤقتاً</h3>'
-        + '<p style="color:#8a7a5c;font-size:14px;line-height:1.9;margin:0">أوقف مالك خدمة المخزون هذه الخدمة مؤقتاً من لوحة الإدارة.<br>للتجديد أو الاستفسار تواصل مع مزود الخدمة — الدفع يدوي خارج التطبيق.</p>'
+        + '<p style="color:#8a7a5c;font-size:14px;line-height:1.9;margin:0">أوقفت الإدارة هذه الخدمة مؤقتاً.<br>للتجديد أو الاستفسار تواصل مع مزود الخدمة.</p>'
         + '<button onclick="location.reload()" style="margin-top:14px;background:#c99a2e;color:#fff;border:none;border-radius:10px;padding:11px 26px;font-size:14px;cursor:pointer">🔄 إعادة المحاولة</button></div>';
       document.body.appendChild(o);
       return;
@@ -1769,8 +1809,8 @@ function panelUiShow(me) {
         if (expired || (days != null && days <= 3)) {
           const _dfmt = (d) => (d === 1 ? "يوم واحد" : d === 2 ? "يومين" : d + " أيام");
           const msg = expired
-            ? "🔔 تنبيه المدير: انتهى اشتراك الشركة" + (_end ? " بتاريخ " + _end : "") + " — يرجى التجديد مع مزود الخدمة (الدفع يدوي خارج التطبيق). التطبيق يعمل، والإيقاف قرار إداري يدوي فقط."
-            : "🔔 تنبيه المدير: اشتراك الشركة ينتهي " + (days != null ? (days === 0 ? "اليوم" : "بعد " + _dfmt(days)) : "قريباً") + (_end ? " — بتاريخ " + _end : "") + " — يرجى تجديد الدفع مع مزود الخدمة قبل انتهاء الصلاحية (الدفع يدوي خارج التطبيق).";
+            ? "🔔 تنبيه المدير: انتهى اشتراك الشركة" + (_end ? " بتاريخ " + _end : "") + " — يُرجى التجديد مع مزود الخدمة."
+            : "🔔 تنبيه المدير: اشتراك الشركة ينتهي " + (days != null ? (days === 0 ? "اليوم" : "بعد " + _dfmt(days)) : "قريباً") + (_end ? " (بتاريخ " + _end + ")" : "") + " — يُرجى التجديد مع مزود الخدمة.";
           const b = document.createElement("div");
           b.id = "panelGate";
           b.style.cssText = expired
@@ -2040,7 +2080,10 @@ async function loadInventory() {
       b.addEventListener("click", () => openRowMenu(+b.dataset.menu, b.dataset.n, b.dataset.q, b.dataset.u)));
     box.querySelectorAll("[data-detail]").forEach((el) =>
       el.addEventListener("click", () => openDetail(+el.dataset.detail)));
-  } catch (e) { box.innerHTML = '<p class="empty">' + esc(e.message) + '</p>'; }
+  } catch (e) {
+    try { if (window.INV97 && window.INV97.fallback(box, e)) return; } catch (e97) {}
+    box.innerHTML = '<p class="empty">' + esc(e.message) + '</p>';
+  }
 }
 /* ── v45: قائمة خيارات السلعة — زر ⋮ واحد يظهر الأزرار عند الضغط ── */
 function openRowMenu(id, n, q, u) {   /* v123: q/u = الكمية والوحدة لمعاينة الفارق */
@@ -2093,6 +2136,9 @@ async function invEdit(id) {
   $("#eLoc").value = p.location || "";
   $("#ePrice").value = p.price ? String(p.price) : "";
   $("#eMin").value = p.min != null ? String(p.min) : "5";
+  $("#ePal").value = (p.pal != null && +p.pal >= 1) ? String(p.pal) : "";
+  $("#ePal").placeholder = (p.pal != null && +p.pal >= 1)
+    ? "الحالي: " + p.pal + " — اتركه فارغاً ليبقى" : "غير مسجل — مثال: 36";
   $("#dlgEdit").dataset.pid = String(id);
   $("#dlgEdit").showModal();
 }
@@ -2106,7 +2152,8 @@ $("#dlgEditGo").addEventListener("click", async () => {
     const d = await api("/api/products/edit", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, name, location: $("#eLoc").value.trim(),
-        price: $("#ePrice").value, minimum_stock: $("#eMin").value })
+        price: $("#ePrice").value, minimum_stock: $("#eMin").value,
+        palette: $("#ePal").value })
     });
     $("#dlgEdit").close(); toast(d.message || "تم الحفظ.");
     loadInventory(); pollNotifs();
@@ -2146,7 +2193,7 @@ async function invRestore(id, name) {
 const TITLES = { add: "➕ إضافة كمية", remove: "➖ إخراج كمية", reconcile: "⚖️ ضبط الكمية الفعلية" };
 function openQty(act, id, name, cur, unit) {
   S.dlg = { act, id, chip: null, cur: (typeof cur === "number" && !isNaN(cur) ? cur : null),
-            unit: unit || "وحدة" };
+            unit: unit || "وحدة", inUnit: "box", pal: null };
   $("#dlgTitle").textContent = TITLES[act] || act;
   $("#dlgProd").textContent = name;
   $("#dlgQty").value = ""; $("#dlgReason").value = "";
@@ -2171,8 +2218,88 @@ function openQty(act, id, name, cur, unit) {
       if (was) { S.dlg.chip = null; } else { b.classList.add("on"); S.dlg.chip = b.dataset.r; }
     }));
   $("#dlgGo").textContent = isRec ? "💾 حفظ الكمية الفعلية" : "تنفيذ";
+  /* ختم 99: وحدة الإدخال — اختيار علبة/Palette للإضافة فقط، والمعامل يُجلب
+     من القائمة أو تفاصيل السلعة ثم يُعرض تلقائياً بلا إعادة إدخال */
+  const _uw = $("#dlgUnitWrap");
+  if (_uw) _uw.style.display = (act === "add") ? "" : "none";
+  S.dlg.inUnit = "box"; S.dlg.pal = null;
+  $("#dlgUnitChips").querySelectorAll(".rchip").forEach((x) => x.classList.toggle("on", x.dataset.u === "box"));
+  _palShow();
+  if (act === "add") _palFactorLoad(id);
   $("#dlg").showModal();
 }
+/* ── ختم 99: منطق Palette داخل نافذة الإضافة ── */
+async function _palFactorLoad(id) {
+  let f = null;
+  const p = (S.invData || []).find((x) => x.id === id);
+  if (p && p.pal != null && +p.pal >= 1) f = +p.pal;
+  else {
+    try {
+      const d = await api("/api/product/" + id, { noCache: true });
+      if (d && d.product && d.product.pal != null && +d.product.pal >= 1) f = +d.product.pal;
+    } catch (e) { f = null; }
+  }
+  if (S.dlg && S.dlg.id === id) { S.dlg.pal = f; if (S.dlg.inUnit === "palette") _palShow(); }
+}
+function _palShow() {
+  const d = S.dlg, wrap = $("#dlgPalWrap");
+  if (!wrap) return;
+  const isPal = d && d.act === "add" && d.inUnit === "palette";
+  wrap.style.display = isPal ? "" : "none";
+  $("#dlgQtyWrap").style.display = isPal ? "none" : "";
+  $("#dlgPalEntry").style.display = "none";
+  $("#dlgPalMissing").style.display = "none";
+  $("#dlgPalQty").value = ""; $("#dlgPalFactorIn").value = "";
+  if (!isPal) { $("#dlgPalPrev").textContent = ""; return; }
+  if (d.pal >= 1) {
+    $("#dlgPalFactor").textContent = "عدد العلب في Palette لهذه السلعة: " + d.pal + " علبة";
+    $("#dlgPalEntry").style.display = "";
+  } else {
+    $("#dlgPalFactor").textContent = "";
+    $("#dlgPalMissing").style.display = "";
+  }
+  _palPrev();
+}
+function _palPrev() {
+  const d = S.dlg, el = $("#dlgPalPrev");
+  if (!el) return;
+  if (!d || d.act !== "add" || d.inUnit !== "palette") { el.textContent = ""; return; }
+  const raw = $("#dlgPalQty").value.trim();
+  const n = Number(raw);
+  if (raw === "" || !Number.isInteger(n) || n < 1) { el.textContent = ""; return; }
+  if (!(d.pal >= 1)) { el.textContent = ""; return; }
+  el.textContent = "الكمية التي ستضاف: " + (n * d.pal) + " علبة (" + n + " Palette × " + d.pal + ")";
+}
+$("#dlgUnitChips").querySelectorAll(".rchip").forEach((b) =>
+  b.addEventListener("click", () => {
+    if (!S.dlg) return;
+    S.dlg.inUnit = b.dataset.u;
+    $("#dlgUnitChips").querySelectorAll(".rchip").forEach((x) => x.classList.toggle("on", x === b));
+    _palShow();
+  }));
+$("#dlgPalQty").addEventListener("input", _palPrev);
+$("#dlgPalChips").querySelectorAll(".rchip").forEach((b) =>
+  b.addEventListener("click", () => { $("#dlgPalQty").value = b.dataset.p; _palPrev(); }));
+$("#dlgPalSave").addEventListener("click", async () => {
+  const d = S.dlg; if (!d) return;
+  const raw = $("#dlgPalFactorIn").value.trim();
+  const n = Number(raw);
+  if (raw === "" || !Number.isInteger(n) || n < 1) {
+    toast("أدخل عدد العلب في Palette: عدد صحيح موجب.", true); return;
+  }
+  const unlock = lockBtn($("#dlgPalSave"), "جارٍ الحفظ…");
+  if (!unlock) return;
+  try {
+    await api("/api/products/edit", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: d.id, name: $("#dlgProd").textContent, palette: n })
+    });
+    d.pal = n;
+    toast("تم حفظ المعامل ✅ — تابع الإضافة بـ Palette.");
+    _palShow();
+  } catch (e) { toast(e.message, true); }
+  finally { unlock(); }
+});
 /* v123: معاينة الفارق الحية — الحاسبة مدمجة في الحوار (وضع الضبط فقط) */
 $("#dlgQty").addEventListener("input", () => {
   const d = S.dlg, el = $("#dlgDiff");
@@ -2194,21 +2321,46 @@ $("#dlgQty").addEventListener("input", () => {
 });
 $("#dlgCancel").addEventListener("click", () => $("#dlg").close());
 $("#dlgGo").addEventListener("click", async () => {
-  const qty = parseInt($("#dlgQty").value, 10);
-  /* v123: الضبط يقبل صفراً (العدّ الفعلي = لا شيء متبقٍ) */
-  if (isNaN(qty) || qty < 0 || (qty <= 0 && S.dlg.act !== "reconcile")) {
-    toast("أدخل كمية صحيحة.", true); return;
+  /* ختم 99: وحدة Palette — عدد Palette صحيح موجب، والخادم يحسب العلب
+     من معامل السلعة المحفوظ (المعاينة هنا للعرض فقط). الطريقة القديمة
+     بالعلب كما هي دون أي تغيير. */
+  let payload;
+  if (S.dlg.act === "add" && S.dlg.inUnit === "palette") {
+    const raw = $("#dlgPalQty").value.trim();
+    const n = Number(raw);
+    if (raw === "" || !Number.isInteger(n) || n < 1) {
+      toast("أدخل عدد Palette: عدد صحيح موجب أكبر من صفر.", true); return;
+    }
+    if (!(S.dlg.pal >= 1)) {
+      toast("هذه السلعة بلا معامل Palette محفوظ — سجّله أولاً.", true); return;
+    }
+    const chip = S.dlg.chip, extra = $("#dlgReason").value.trim();
+    const reason = [chip, extra].filter(Boolean).join(" — ");
+    payload = { product_id: S.dlg.id, type: "add", quantity: n * S.dlg.pal,
+                unit: "palette", palettes: n, reason: reason };
+  } else {
+    const qty = parseInt($("#dlgQty").value, 10);
+    /* v123: الضبط يقبل صفراً (العدّ الفعلي = لا شيء متبقٍ) */
+    if (isNaN(qty) || qty < 0 || (qty <= 0 && S.dlg.act !== "reconcile")) {
+      toast("أدخل كمية صحيحة.", true); return;
+    }
+    const chip = S.dlg.chip, extra = $("#dlgReason").value.trim();
+    const reason = [chip, extra].filter(Boolean).join(" — ");
+    payload = { product_id: S.dlg.id, type: S.dlg.act, quantity: qty, reason: reason };
   }
   const unlock = lockBtn($("#dlgGo"), "جارٍ التنفيذ…");   /* v45: لا تكرار للحركة بنقر مزدوج */
   if (!unlock) return;
   try {
-    const chip = S.dlg.chip, extra = $("#dlgReason").value.trim();
-    const reason = [chip, extra].filter(Boolean).join(" — ");
     const d = await api("/api/qty", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ product_id: S.dlg.id, type: S.dlg.act, quantity: qty, reason: reason })
+      body: JSON.stringify(payload)
     });
-    $("#dlg").close(); toast(d.message || "تمت العملية."); loadInventory();
+    $("#dlg").close();
+    const _pt = (d && d.palette)
+      ? " — " + d.palette.palettes + " Palette × " + d.palette.factor
+        + " = " + d.palette.boxes + " علبة" : "";
+    toast((d.message || "تمت العملية.") + _pt);
+    loadInventory();
     if ($("#v-mov").classList.contains("on")) loadMovements();   /* v67: تحديث السجل فوراً */
     pollNotifs();
   } catch (e) { toast(e.message, true); }
@@ -2863,6 +3015,9 @@ function invEditFrom(p) {
   $("#eLoc").value = p.location || "";
   $("#ePrice").value = p.price ? String(p.price) : "";
   $("#eMin").value = p.min != null ? String(p.min) : "5";
+  $("#ePal").value = (p.pal != null && +p.pal >= 1) ? String(p.pal) : "";
+  $("#ePal").placeholder = (p.pal != null && +p.pal >= 1)
+    ? "الحالي: " + p.pal + " — اتركه فارغاً ليبقى" : "غير مسجل — مثال: 36";
   $("#dlgEdit").dataset.pid = String(p.id);
   $("#dlgEdit").showModal();
 }
@@ -2941,7 +3096,7 @@ $("#nTypeChips").querySelectorAll(".rchip").forEach((b) =>
   }));
 $("#btnAddProd").addEventListener("click", () => {
   $("#nName").value = ""; $("#nQty").value = 0; $("#nMin").value = 5;
-  $("#nPrice").value = ""; $("#nLoc").value = "";
+  $("#nPrice").value = ""; $("#nLoc").value = ""; $("#nPal").value = "";
   $("#dlgNew").showModal();
 });
 $("#dlgNewCancel").addEventListener("click", () => $("#dlgNew").close());
@@ -2964,7 +3119,8 @@ $("#dlgNewGo").addEventListener("click", async () => {
     const d = await api("/api/products/create", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, quantity: qty, minimum_stock: min,
-        price: $("#nPrice").value || 0, location: $("#nLoc").value.trim() })
+        price: $("#nPrice").value || 0, location: $("#nLoc").value.trim(),
+        palette: $("#nPal").value })
     });
     $("#dlgNew").close(); toast(d.message || "تمت الإضافة."); loadInventory();
     pollNotifs();
@@ -3451,6 +3607,19 @@ function bootSplashOffline() {
   if (sp) sp.style.display = "none";
   if (ms) ms.innerHTML = "📡 انقطع الاتصال بالإنترنت<br><span style=\"font-size:12px;font-weight:600;opacity:.75\">تحقق من الشبكة ثم أعد المحاولة</span>";
   if (rt) rt.style.display = "";
+  try {   /* ختم 97: أثناء المكالمة/الانقطاع — دخول مباشر لآخر نسخة محفوظة من المخزون */
+    if (window.INV97 && window.INV97.hasSavedSession() && !document.getElementById("bsSaved")) {
+      const card = rt && rt.parentElement;
+      if (card) {
+        const b = document.createElement("button");
+        b.id = "bsSaved";
+        b.style.cssText = "margin-top:10px;background:#eef1f6;color:#33415c;border:1px solid #c6cfdd;border-radius:10px;padding:10px 20px;font-size:13px;cursor:pointer;font-weight:600";
+        b.textContent = "👁 تصفح آخر نسخة محفوظة من المخزون";
+        b.addEventListener("click", () => { try { window.INV97.bootEnter(); } catch (e97b) { location.reload(); } });
+        card.appendChild(b);
+      }
+    }
+  } catch (e97) {}
 }
 function bootSplashReset() {
   const sp = $("#bsSpin"), ms = $("#bsMsg"), rt = $("#bsRetry");
@@ -3621,6 +3790,189 @@ document.addEventListener("visibilitychange", () => {
 });
 setTimeout(checkAppUpdate, 8000);     /* فحص أول بعد الإقلاع بقليل */
 
+</script>
+<script id="inv97js">
+/* ═══ ختم 97: تصفح المخزون بدون إنترنت ═══
+   المشكلة: أثناء المكالمة الهاتفية أو ضعف الشبكة ينقطع الاتصال بالخادم
+   فتعطُل شاشة المخزون رغم أن المستخدم لا يحتاج إلا إلى القراءة.
+   الحل: كل مرة يُحمَّل المخزون بنجاح تُحفظ نسخة محلية مقتصدة في الجهاز
+   (الأسماء والكميات والحدود والمواقع والأسعار — بلا صور ولا نصوص ثقيلة).
+   عند الانقطاع تعمل القائمة من آخر نسخة: بحث وتبويبات (الكل/منخفضة/
+   المحذوفة) للقراءة فقط، وشريط يوضّح عمر النسخة، وأي عملية تغيير تُرفض
+   برسالة واضحة، وعند عودة الاتصال يُحدَّث كل شيء تلقائياً.
+   بلا أي تغيير على الخادم ولا على عقد التكامل — واجهة محلية خالصة. */
+(function () {
+  "use strict";
+  const KEY = "ceram_inv97_snapshot";
+  const MAX_ROWS = 600;
+  let offline = false, banner = null;
+
+  const q97 = (s) => { try { return document.querySelector(s); } catch (e) { return null; } };
+  const esc97 = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function load() {
+    try { const r = JSON.parse(localStorage.getItem(KEY) || "null"); return (r && r.v === 1) ? r : null; }
+    catch (e) { return null; }
+  }
+  function persist(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  /* صيغة مقتصدة: مفاتيح قصيرة لتوفير المساحة — i معرف، n اسم، q كمية، m حد أدنى،
+     l منخفضة، u وحدة، lo موقع، pr سعر، a متوفر (للحسابات الخارجية بلا كميات) */
+  function compact(rows) {
+    return (rows || []).slice(0, MAX_ROWS).map((p) => ({
+      i: p.id, n: p.name, q: p.qty, m: p.min, l: p.low ? 1 : 0,
+      u: p.unit || "", lo: p.location || "", pr: p.price || "",
+      a: p.available ? 1 : 0
+    }));
+  }
+  /* بيانات الجلسة تُحفظ مع كل دخول ناجح — تصفح محفوظ يبقى باسمك وصلاحياتك
+     وحالة اشتراك الشركة كما كانت آخر مرة (شاشة إيقاف الشركة المحفوظة تبقى تحترم نفسها) */
+  function saveMe(me) {
+    try {
+      if (!me || !me.user) return;
+      const s = load() || { v: 1, t: 0, live: [], arch: [] };
+      s.me = { user: me.user, perms: me.perms || {}, theme: me.theme,
+               theme_mode: me.theme_mode, panel: me.panel || null };
+      persist(s);
+    } catch (e) {}
+  }
+  /* يلتقط كل تحميل ناجح من طبقة api() — بيت الخزن يتبدّل حسب المسار */
+  function note(path, d) {
+    try {
+      if (!d || !d.products || !d.products.length) return;
+      const s = load() || { v: 1, t: 0, live: [], arch: [] };
+      if (path.indexOf("/api/products?archived=1") === 0) {
+        s.arch = compact(d.products);
+      } else if (path.indexOf("/api/products") === 0) {
+        s.live = compact(d.products);
+        s.total = d.total || d.products.length;
+        s.t = Date.now();
+      } else return;
+      persist(s);
+    } catch (e) {}
+  }
+  function ageText(t) {
+    if (!t) return "غير معروف";
+    const d = new Date(t), now = new Date();
+    const hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    if (d.toDateString() === now.toDateString()) return "اليوم " + hm;
+    if (new Date(now.getTime() - 86400000).toDateString() === d.toDateString()) return "أمس " + hm;
+    return (d.getDate() + "/" + (d.getMonth() + 1)) + " " + hm;
+  }
+  /* فلترة محلية مطابقة لسلوك القائمة المتصلة: التبويب + البحث + فلتر الخيار */
+  function filterRows(rows, tab, srch) {
+    let out = rows || [];
+    if (tab === "low") out = out.filter((p) => (p.q == null ? false : (p.q || 0) <= (p.m || 0)));
+    const s = String(srch || "").toLowerCase();
+    if (s) out = out.filter((p) => String(p.n || "").toLowerCase().indexOf(s) >= 0);
+    try {
+      if (typeof S !== "undefined" && S.invType && S.invType !== "all"
+          && typeof typeOfName === "function")
+        out = out.filter((p) => typeOfName(p.n) === S.invType);
+    } catch (e) {}
+    return out;
+  }
+  function rowsHtml(rows, arch) {
+    return rows.map((p) => {
+      const unit = p.u ? " " + p.u : "";
+      let badge;
+      if (arch) badge = '<span class="badge mut">محذوفة</span>';
+      else if (p.q == null) badge = p.a ? '<span class="badge g">متوفر</span>' : '<span class="badge r">غير متوفر</span>';
+      else badge = p.l ? '<span class="badge r">' + (+p.q || 0) + unit + '</span>'
+                       : '<span class="badge g">' + (+p.q || 0) + unit + '</span>';
+      const sub = (p.lo ? esc97(p.lo) + (p.pr ? " — السعر: " + p.pr : "") : "التفاصيل تظهر عند عودة الاتصال");
+      return '<div class="row"><div class="info"><b>' + esc97(p.n) + '</b><span>' + sub + '</span></div>' + badge + '</div>';
+    }).join("");
+  }
+  function showBanner() {
+    const s = load();
+    if (!s || !s.me) return;
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "inv97Banner";
+      banner.style.cssText = "position:sticky;top:0;z-index:900;background:#eef1f6;border-bottom:1px solid #c6cfdd;color:#33415c;font-size:13px;padding:10px 16px;text-align:center;line-height:1.8";
+      const app = q97("#app");
+      if (app && app.firstChild) app.insertBefore(banner, app.firstChild);
+    }
+    if (banner) banner.textContent = "📴 أنت بدون إنترنت — تتصفح آخر نسخة محفوظة من المخزون (" + ageText(s.t) + "). التصفح للقراءة فقط وسيُحدَّث كل شيء تلقائياً عند عودة الاتصال.";
+  }
+  function hideBanner() { if (banner) { try { banner.remove(); } catch (e) {} banner = null; } }
+  function isOffline() { return offline || (typeof navigator !== "undefined" && navigator.onLine === false); }
+  function netFail() {
+    /* بلا بانر قبل الدخول — شاشة الإقلاع لها مسارها الخاص (زر النسخة المحفوظة) */
+    if (typeof S === "undefined" || !S.user) return;
+    if (!offline) { offline = true; showBanner(); }
+  }
+  function netOk() {
+    if (!offline) return;
+    offline = false; hideBanner();
+    try {
+      if (typeof apiCacheClear === "function") apiCacheClear();
+      const cur = q97(".view.on");
+      const L = { "v-inv": typeof loadInventory === "function" ? loadInventory : null,
+                  "v-home": typeof loadHome === "function" ? loadHome : null,
+                  "v-mov": typeof loadMovements === "function" ? loadMovements : null,
+                  "v-ord": typeof loadOrders === "function" ? loadOrders : null,
+                  "v-oil": typeof loadOil === "function" ? loadOil : null,
+                  "v-users": typeof loadUsers === "function" ? loadUsers : null,
+                  "v-set": typeof renderProfile === "function" ? renderProfile : null };
+      const fn = cur && L[cur.id];
+      if (fn && typeof toast === "function") toast("🔄 عاد الاتصال — جارِ تحديث الشاشة");
+      if (fn) fn();
+    } catch (e) {}
+  }
+  function blockWrite() { return isOffline(); }
+  /* يُستدعى من catch في loadInventory — يرسم النسخة المحفوظة إن وُجدت ويقول للسطر الاستدعائي «توقفي هنا» */
+  function fallback(box, err) {
+    const s = load();
+    if (!box || !s || !s.me) return false;
+    netFail();
+    const tab = (typeof S !== "undefined") ? (S.invTab || "all") : "all";
+    const arch = tab === "arch";
+    const rows = filterRows(arch ? s.arch : s.live, tab, (typeof S !== "undefined") ? S.invQ : "");
+    if (!rows.length) {
+      box.innerHTML = '<p class="empty">' + (arch
+        ? "لا توجد سلع محذوفة في النسخة المحفوظة."
+        : "لا نتائج في النسخة المحفوظة (حُفظت آخر مرة: " + ageText(s.t) + ").") + '</p>';
+      return true;
+    }
+    box.innerHTML = rowsHtml(rows, arch)
+      + '<p class="empty" style="font-size:12px;opacity:.85">📴 نسخة محفوظة بتاريخ ' + ageText(s.t) + ' — للقراءة فقط</p>';
+    try {
+      const __oc = document.getElementById("invCount"); if (__oc) __oc.remove();
+      const c = document.createElement("div");
+      c.id = "invCount";
+      c.style.cssText = "font-size:12.5px;color:var(--mut);margin:0 2px 8px";
+      c.textContent = ((typeof S !== "undefined" && S.invQ) ? "🔍 " + rows.length + " نتيجة عن «" + S.invQ + "»" : "📦 " + rows.length + " سلعة")
+        + " — نسخة محفوظة بدون إنترنت";
+      box.insertBefore(c, box.firstChild);
+    } catch (e) {}
+    return true;
+  }
+  function hasSavedSession() {
+    const s = load();
+    return !!(s && s.me && s.me.user);
+  }
+  /* زر سبلاش الإقلاع «تصفح المخزون المحفوظ» — يدخل التطبيق من اللقطة ثم فوراً لتبويب المخزون */
+  function bootEnter() {
+    const s = load();
+    if (!s || !s.me || !s.me.user) { location.reload(); return; }
+    offline = true;
+    try {
+      if (typeof showApp === "function") showApp(Object.assign({}, s.me, { user: s.me.user, perms: s.me.perms || {} }));
+      if (typeof invSetTab === "function") invSetTab("all", true);
+      if (typeof switchView === "function") switchView("v-inv");
+      if (typeof toast === "function") toast("📴 وضع بدون إنترنت — تتصفح آخر نسخة محفوظة");
+    } catch (e) { location.reload(); }
+  }
+  window.addEventListener("online", () => { try { netOk(); } catch (e) {} });
+  /* شبكة أمان: إن فات حدث online (خصائص WebView)، العودة إلى التطبيق تفحص وتحدّث */
+  document.addEventListener("visibilitychange", () => {
+    try { if (!document.hidden && navigator.onLine && offline) netOk(); } catch (e) {}
+  });
+  window.INV97 = { saveMe, note, netFail, netOk, blockWrite, fallback,
+                   hasSavedSession, bootEnter, isOffline, ageText, _load: load };
+})();
 </script>
 <script id="v93js">
 /* v93: نبض المخزون — بطاقة نشاط المخزون في الرئيسية (SVG مولّد محلياً بلا مكتبات) */
