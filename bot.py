@@ -1779,6 +1779,7 @@ CREATE TABLE IF NOT EXISTS bot_settings (
             try:
                 _catsizes_ensure(cur=cur)
                 _catsizes_seed_once(cur=cur)
+                _catsizes_v104_topup(cur=cur)
             except Exception as _v118_cats_err:
                 logging.warning("[DB][v118] كتلة قياسات الفئات تخطيت بأمان: "
                                 + str(_v118_cats_err)[:200])
@@ -5613,6 +5614,9 @@ def compose_product_name(ptype, raw, factory="", size=""):
     elif ptype == "parquet":
         if not low.startswith("parquet"):
             out = "parquet " + out
+    elif ptype == "pierre":
+        if not low.startswith("pierre"):
+            out = "pierre " + out
     size = " ".join(str(size or "").split())
     # v117: فئة 120/60 قياسها مثبت بالفئة نفسها — وسيط القياس يُتجاهل دفاعياً
     if size and ptype != "12060" and size.lower() not in out.lower().split():
@@ -5627,10 +5631,10 @@ async def ask_add_name(update, context):
     """Step 1: Ask product type (motif or other)."""
     # v114: نفس أسماء الفئات حرفياً — فواصل أنظف وترتيب يطابق بطاقات التطبيق وترقيم الخطوة
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🎨 موتيف — قطع pcs", callback_data="addtype_motif")],
-        [InlineKeyboardButton("🎨 120/60 — قطع pcs", callback_data="addtype_12060")],
-        [InlineKeyboardButton("🌿 plante — قطع pcs", callback_data="addtype_plante")],
-        [InlineKeyboardButton("📦 باقي السلع — كرتون crt", callback_data="addtype_other")],
+        [InlineKeyboardButton("🎨 موتيف", callback_data="addtype_motif")],
+        [InlineKeyboardButton("🎨 120/60", callback_data="addtype_12060")],
+        [InlineKeyboardButton("🌿 plante", callback_data="addtype_plante")],
+        [InlineKeyboardButton("📦 باقي السلع", callback_data="addtype_other")],
         [InlineKeyboardButton("❌ إلغاء", callback_data="addtype_cancel")],
     ])
     await update.message.reply_text(
@@ -5748,7 +5752,7 @@ async def callback_addtype_handler(update, context):
         if data == "addtype_motif":
             _set_state(context, STATE_ADD_NAME_MOTIF)
             await query.edit_message_text(
-                "🎨 موتيف — قطع pcs\n\n٢) أرسل اسم السلعة (بدون الفئة):",
+                "🎨 موتيف\n\n٢) أرسل اسم السلعة (بدون الفئة):",
             )
             await context.bot.send_message(
                 chat_id=query.message.chat_id,
@@ -5757,7 +5761,7 @@ async def callback_addtype_handler(update, context):
             )
         elif data == "addtype_12060":
             _set_state(context, STATE_ADD_NAME_12060)
-            await query.edit_message_text("🎨 120/60 — قطع pcs\n\n٢) أرسل اسم السلعة (بدون الفئة):")
+            await query.edit_message_text("🎨 120/60\n\n٢) أرسل اسم السلعة (بدون الفئة):")
             await context.bot.send_message(
                 chat_id=query.message.chat_id,
                 text="🎨 أرسل اسم السلعة (120/60):",
@@ -5765,7 +5769,7 @@ async def callback_addtype_handler(update, context):
             )
         elif data == "addtype_plante":
             _set_state(context, STATE_ADD_NAME_PLANTE)
-            await query.edit_message_text("🌿 plante — قطع pcs\n\n٢) أرسل اسم السلعة (بدون الفئة):")
+            await query.edit_message_text("🌿 plante\n\n٢) أرسل اسم السلعة (بدون الفئة):")
             await context.bot.send_message(
                 chat_id=query.message.chat_id,
                 text="🌿 أرسل اسم السلعة (plante):",
@@ -5774,7 +5778,7 @@ async def callback_addtype_handler(update, context):
         elif data == "addtype_other":
             _set_state(context, STATE_ADD_NAME)
             await query.edit_message_text(
-                "📦 باقي السلع — كرتون crt\n\n٢) أرسل اسم السلعة:",
+                "📦 باقي السلع\n\n٢) أرسل اسم السلعة:",
             )
             await context.bot.send_message(
                 chat_id=query.message.chat_id,
@@ -6522,19 +6526,22 @@ def _get_unit_code(product_name):
     """Return unit code: 'pcs' for motif/plante/120x60 products, 'crt' for others."""
     return "pcs" if _is_pcs_product(product_name) else "crt"
 
-def _is_box_only_name(name):
-    """ختم 102: فئات تُدار بالعلب فقط — بلا نظام Palette إطلاقاً
-    (motif وplante وparquet الجديدة) — التصنيف ببادئة الاسم."""
+def _is_pal_excluded_name(name):
+    """ختم 104: الفئات الخارجية عن نظام Palette — motif وplante فقط بقرار
+    المالك («فكرة palette لا تنطبق على motif وplante وفقط») وتُحسبان بالقطعة.
+    parquet وpierre و120/60 وباقي السلع كلها داخل نظام Palette."""
     if not name or not isinstance(name, str):
         return False
     n = name.strip().lower()
-    return n.startswith("motif") or n.startswith("plante") or n.startswith("parquet")
+    return n.startswith("motif") or n.startswith("plante")
 
 
 def _get_unit_ar(product_name):
     """Return Arabic unit label.
-    ختم 102: motif/plante/parquet تُعرض بالعلب — تُدار بالعلب فقط."""
-    if _is_box_only_name(product_name):
+    ختم 104: موتيف وplante و120/60 «قطعة»، parquet وpierre «علبة»،
+    الباقي «كرتون» — ولا كلمة وحدة داخل أسماء الفئات أصولاً."""
+    n = (product_name or "").strip().lower()
+    if n.startswith("parquet") or n.startswith("pierre"):
         return "علبة"
     return "قطعة" if _is_pcs_product(product_name) else "كرتون"
 
@@ -13461,7 +13468,7 @@ PWA_ALLOWED_ORIGINS = tuple(
     o.strip().rstrip("/") for o in os.getenv(
         "PWA_ALLOWED_ORIGINS", PWA_PAGES_URL).split(",") if o.strip())
 PWA_SESSION_HEADER = "X-Session-Token"
-PWA_VERSION = "103"  # v232 (ختم 103 — لوحة الترحيب الاحترافية + الهوية في كل مكان — بلا تغيير APK): بلاغ المالك: «الهوية الجديدة هي هوية التطبيق الخارجي وتظهر في لوحة الترحيب كصورة احترافية — ولم تظهر في التحديث الأخير بالكامل في أي مكان». الجذر المشخّص: APP_ICON_URI في pwa.html كانت data-URI عتيقة (2×2 بكسل) تُكتب فوق كل مواضع /icon.png عند الإقلاع فتقتل الهوية في كل الأجهزة. الجراحة: APP_ICON_URI صارت القصاصة النظيفة للهوية (التاج والرخام والصناديق بإطارها الذهبي على الكحلي الملكي — بلا خلفية رمادية محيطة وبلا PRODUIT) 192×192 مضمنة في الصفحة نفسها فتصل فوراً على كل خادم وكاش؛ ولوحة الترحيب bootSplash صارت بطاقة احترافية بصورة الهوية الكبيرة 158px بإطار ذهبي وظل ملكي وسطر LE ROI · DE LA CÉRAMIQUE — الصورة مضمنة data-URI فتظهر من أول بكسل بلا شبكة وبلا كاش؛ وسبلاش استعادة الجلسة v94 يعرض صورة الهوية بدل الإيموجي 📦؛ وأيقونة الخدمة /icon.png صارت القصاصة 512×512 (بيان PWA يعلن 512×512 فتطابق التحقق أصبح صحيحاً) وكل سقوطات الهوية وأيقونة صفحات GitHub Pages موحّدة عليها؛ وشعار شاشة الدخول 122px بإطار ذهبي ملكي. + السابق v228 (ختم 99 — بلا تغيير APK): ميزة Palette لتسجيل توريد الشاحنات — وحدة إدخال ثانية بجانب العلبة: «علبة» (السلوك الحالي كما هو تماماً) أو «Palette» (مكتوبة بالإنجليزية كما هي): حقل رقمي يدوي لأي عدد صحيح موجب + اختيارات سريعة 1/2/3، ومعاينة فورية للعلب الناتجة قبل التأكيد. قاعدة البيانات: عمود واحد جديد palette_boxes INTEGER على products بترحيل IF NOT EXISTS الآمن — NULL = بلا معامل محفوظ فلا يُخمّن ولا يُفترض 36، ويُطلب تسجيله قبل أول إضافة بـ Palette؛ المعامل مرتبط بمعرّف السلعة نفسها (مصنعان بسلعتين متشابهتين = معاملان مستقلان، ولا نقل تلقائي بينهما). الخادم مصدر الحقيقة: يقرأ معامل السلعة من القاعدة لحظة العملية ويحسب العلب بنفسه (لا ثقة بالعميل)، ويقبل Palette للإضافة فقط. سجل العمليات يوثّق: المستخدم/السلعة/وحدة الإدخال Palette/العدد/المعامل وقت العملية/الناتج بالعلب/الوقت — والمعامل يُحفظ نصاً في سبب كل حركة فلا يعيد تعديله حساب الحركات القديمة، وتعديل المعامل عبر نفس بوابة تعديل السلع (admin + edit_product). العرض بقي بالعلب وحدةً وحيدة في كل الشاشات (المخزون/البحث/البيع/الفواتير/الجرد/ النواقص/الإحصائيات) وصفر تغيير في أي حساب. التزامن وقفل الصف FOR UPDATE ومنع التكرار v146 والنسخ الاحتياطي كما هي حرفياً. الواجهة: نافذة الإضافة تضيف اختيار وحدة الإدخال + معاينة حية، ونموذجا الإنشاء والتعديل يضيفان حقل المعامل، والوضع بدون إنترنت (ختم 97) كما هو. اختبار: بطارية ختم 99 (15 حالة مطلوبة + التحويل النقي 36/40/48 + انحدار ختم 97 و95/96 كاملاً). السابق v227 (ختم 97 — بلا تغيير APK): تصفح المخزون بدون إنترنت. الختم 100 (v229 — بلا تغيير APK): تحديث ميزة Palette بطلب المالك — عند حفظ عدد العلب في Palette يسأل التطبيق: هل ينطبق هذا المعامل على سلع أخرى من نفس القياس أو نفس المصنع أم لا؟ ورقة اختيار تعرض السلع مقترحةً مجمعة (نفس المصنع من جدول المصانع v115 / نفس القياس من الاسم) مع بحث وتحديد مجموعة، ولا شيء يُطبَّق إلا على ما يحدده المستخدم ويؤكده صراحة (بلا نقل تلقائي أبداً — يبقى قراره ساعياً) عبر نقطة جديدة POST /api/products/palette_apply بنفس بوابتا تعديل السلع (admin + edit_product) وتدقيق صارم (1 إلى 200 سلعة موجودة غير محذوفة) وسجل تدقيق palette_bulk_apply يوثّق المعامل وعدد السلع وأسماءها والوقت — التعديل للعمليات المستقبلية فقط ولا يمس الكميات ولا الحركات. + ختم إضافي: إشعار نظام «تحديث جديد» في قشرة أندرويد أُطفئ نهائياً بطلب المالك — الفحص عند الفتح صامت (مصدر القشرة بلا notifyAvailable) والخادم يخدم بيان النسخة versionCode=900 (أدنى من كل الهواتف 9xx فلا يظهر إشعار أبداً) والنسخة متاحة يدوياً من الإعدادات أو بجانب bot.py — ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة. الختم 101 (v230 — بلا تغيير APK): إعادة تصميم تدفق Palette بطلب المالك — قائمتان واضحتان: «غير المسجلة» (تُقترح في ورقة التطبيق مجمعةً بنفس المصنع أو نفس القياس وبحث وتحديد مجموعة) و«المكتملة» (سلع لها معامل محفوظ — لا تُقترح مجدداً إطلاقاً وتظهر في قسم مطوي يحفظ بياناتها المسجلة)، وبعد أي تطبيق ناجح تُعاد بنية الورقة من الخادم مباشرة فتنتقل السلع المطبَّقة حياً من المقترحات إلى المكتملة؛ وعند تعديل معامل سلعة مسجلة مسبقاً لا يُطبَّق أي شيء تلقائياً بل يُسأل المستخدم صراحة: هذه السلعة فقط أم تعميم التحديث على جميع سلع المصنع؟ — مع معاينة السلع المتأثرة (معاملها القديم ← الجديد) وتأكيد صريح قبل التعميم، والبديل نفس القياس إن لم يُعرف المصنع من الاسم، والسؤال لا يظهر أصلاً إذا لم تتغير القيمة، وسقف التطبيق الجماعي ارتقى من 200 إلى 500 سلعة لتشمل تعميمات المصانع الكبيرة. + إشعار «تحديث جديد» في قشرة أندرويد: الهاتف الذي أبلغ المالك كان نسخته المثبتة أدنى من 900 فما زال يرى إشعار v900 — بيان النسخة على الخادم صار versionCode=1 أدنى من أي قشرة مثبتة مهما كان إصدارها: صمت مضمون دائماً، والتحديث يبقى يدوياً من الإعدادات أو ملف app_latest.apk، ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة. الختم 102 (v231 — بلا تغيير APK): هوية بصرية شاملة لتطبيق المخزون الأصلي لشركة Le Roi de la Céramique بطلب المالك — أيقونة الهوية الجديدة (التاج الذهبي والرخام وصناديق التخزين على الكحلي الملكي) تصبح الشعار المضمّن الذي يسبق كل شيء (شاشة الدخول والهيدر وبيان PWA وشارات الإشعارات) وتُحدَّث فوراً على كل الأجهزة بلا كاش، وملف icon.jpg الجديد يرفع مع حزمة Pages؛ والألوان على نهج الهوية في كل الواجهة: الكحلي الملكي للهيدر والأزرار والعلامة والذهبي لللمسات والخطوط الذهبية بدل البنفسجي المؤقت. + فئات العلب فقط: motif وplante (وparquet الجديدة) تُدار بالعلب ولا تدخل نظام Palette إطلاقاً — خيار Palette يختفي من نافذة الكمية لسلعها، وحقلا المعامل في الإضافة والتعديل يخفيان حيّاً مع الاسم، وورقة المقترحات والتعميم يستبعدنها كلياً، والخادم يرفض تسجيل معامل أو تطبيقاً جماعياً عليها بأسمائها، والوحدة المعروضة لها «علبة». + فئة جديدة parquet (الأرضيات الخشبية) تُضاف يدوياً من المخزون الشامل: شريحة 🪵 parquet في فلتر المخزون ونوع جديد في نافذة الإضافة ببادئة parquet ووحدة علب — السلع تُنشأ باسمها أو تُنقل إليها بإعادة التسمية من تعديل السلعة، وتُحفظ وتُعرض بالعلب فقط
+PWA_VERSION = "104"  # v233 (ختم 104 — أسماء الفئات نظيفة بلا وحدات + فئة pierre + نطاق Palette — بلا تغيير APK): بلاغ المالك: «راك فسدتها بالكامل — أضفت عبارة علب وكرتون في أسماء الفئات وهذا خاطئ، أرجعها مثلما كانت من قبل» + توضيح القواعد: «فئات motif و120/60 وplante تحسب بالقطعة ولا داعي لكتابة الوحدة مع اسم الفئة، وباقي المخزون وparquet تحسب بالعلبة، وفكرة palette لا تنطبق على motif وplante وفقط». الجراحة: (أ) إرجاع كل أسماء الفئات نظيفة بلا أي كلمة وحدة — شرائح فلتر المخزون، شرائح نافذة الإضافة، بطاقات المعالج، أزرار البوت ونصوص خطواته؛ (ب) الوحدات المعروضة: موتيف وplante و120/60 «قطعة» (ختم 102 كان يعرضها «علبة» خطأً)، parquet وpierre «علبة»، الباقي «كرتون» — عرض فقط بلا أي تغيير في تخزين الكميات أو الحسابات أو الفواتير؛ (ج) نطاق Palette: فئتا motif وplante فقط خارج النظام — parquet عادت إليه كاملاً (خيار وحدة Palette في نافذة الكمية، حقل المعامل في الإضافة والتعديل، القائمتان والتعميم)، والحراس الثلاثة في الخادم (إنشاء/تعديل/تطبيق جماعي) يرفضون motif وplante فقط برسائل جديدة؛ (د) فئة جديدة pierre (الرخام): شريحة 🪨 pierre في فلتر المخزون ونوع جديد في الإضافة ببادئة pierre تلقائية ووحدة علب ودخول كامل في Palette والقائمتين والتعميم وقوائم القياسات؛ (هـ) تزويد قواعد القياسات القديمة بقائمة parquet (20/75) وpierre بmarker مستقل لا يمس ما حذفه المدير؛ (و) وحدة نافذة الكمية تعرض «قطعة» لسلع القطع بدل «علبة». + السابق v232 (ختم 103 — لوحة الترحيب الاحترافية + الهوية في كل مكان — بلا تغيير APK): بلاغ المالك: «الهوية الجديدة هي هوية التطبيق الخارجي وتظهر في لوحة الترحيب كصورة احترافية — ولم تظهر في التحديث الأخير بالكامل في أي مكان». الجذر المشخّص: APP_ICON_URI في pwa.html كانت data-URI عتيقة (2×2 بكسل) تُكتب فوق كل مواضع /icon.png عند الإقلاع فتقتل الهوية في كل الأجهزة. الجراحة: APP_ICON_URI صارت القصاصة النظيفة للهوية (التاج والرخام والصناديق بإطارها الذهبي على الكحلي الملكي — بلا خلفية رمادية محيطة وبلا PRODUIT) 192×192 مضمنة في الصفحة نفسها فتصل فوراً على كل خادم وكاش؛ ولوحة الترحيب bootSplash صارت بطاقة احترافية بصورة الهوية الكبيرة 158px بإطار ذهبي وظل ملكي وسطر LE ROI · DE LA CÉRAMIQUE — الصورة مضمنة data-URI فتظهر من أول بكسل بلا شبكة وبلا كاش؛ وسبلاش استعادة الجلسة v94 يعرض صورة الهوية بدل الإيموجي 📦؛ وأيقونة الخدمة /icon.png صارت القصاصة 512×512 (بيان PWA يعلن 512×512 فتطابق التحقق أصبح صحيحاً) وكل سقوطات الهوية وأيقونة صفحات GitHub Pages موحّدة عليها؛ وشعار شاشة الدخول 122px بإطار ذهبي ملكي. + السابق v228 (ختم 99 — بلا تغيير APK): ميزة Palette لتسجيل توريد الشاحنات — وحدة إدخال ثانية بجانب العلبة: «علبة» (السلوك الحالي كما هو تماماً) أو «Palette» (مكتوبة بالإنجليزية كما هي): حقل رقمي يدوي لأي عدد صحيح موجب + اختيارات سريعة 1/2/3، ومعاينة فورية للعلب الناتجة قبل التأكيد. قاعدة البيانات: عمود واحد جديد palette_boxes INTEGER على products بترحيل IF NOT EXISTS الآمن — NULL = بلا معامل محفوظ فلا يُخمّن ولا يُفترض 36، ويُطلب تسجيله قبل أول إضافة بـ Palette؛ المعامل مرتبط بمعرّف السلعة نفسها (مصنعان بسلعتين متشابهتين = معاملان مستقلان، ولا نقل تلقائي بينهما). الخادم مصدر الحقيقة: يقرأ معامل السلعة من القاعدة لحظة العملية ويحسب العلب بنفسه (لا ثقة بالعميل)، ويقبل Palette للإضافة فقط. سجل العمليات يوثّق: المستخدم/السلعة/وحدة الإدخال Palette/العدد/المعامل وقت العملية/الناتج بالعلب/الوقت — والمعامل يُحفظ نصاً في سبب كل حركة فلا يعيد تعديله حساب الحركات القديمة، وتعديل المعامل عبر نفس بوابة تعديل السلع (admin + edit_product). العرض بقي بالعلب وحدةً وحيدة في كل الشاشات (المخزون/البحث/البيع/الفواتير/الجرد/ النواقص/الإحصائيات) وصفر تغيير في أي حساب. التزامن وقفل الصف FOR UPDATE ومنع التكرار v146 والنسخ الاحتياطي كما هي حرفياً. الواجهة: نافذة الإضافة تضيف اختيار وحدة الإدخال + معاينة حية، ونموذجا الإنشاء والتعديل يضيفان حقل المعامل، والوضع بدون إنترنت (ختم 97) كما هو. اختبار: بطارية ختم 99 (15 حالة مطلوبة + التحويل النقي 36/40/48 + انحدار ختم 97 و95/96 كاملاً). السابق v227 (ختم 97 — بلا تغيير APK): تصفح المخزون بدون إنترنت. الختم 100 (v229 — بلا تغيير APK): تحديث ميزة Palette بطلب المالك — عند حفظ عدد العلب في Palette يسأل التطبيق: هل ينطبق هذا المعامل على سلع أخرى من نفس القياس أو نفس المصنع أم لا؟ ورقة اختيار تعرض السلع مقترحةً مجمعة (نفس المصنع من جدول المصانع v115 / نفس القياس من الاسم) مع بحث وتحديد مجموعة، ولا شيء يُطبَّق إلا على ما يحدده المستخدم ويؤكده صراحة (بلا نقل تلقائي أبداً — يبقى قراره ساعياً) عبر نقطة جديدة POST /api/products/palette_apply بنفس بوابتا تعديل السلع (admin + edit_product) وتدقيق صارم (1 إلى 200 سلعة موجودة غير محذوفة) وسجل تدقيق palette_bulk_apply يوثّق المعامل وعدد السلع وأسماءها والوقت — التعديل للعمليات المستقبلية فقط ولا يمس الكميات ولا الحركات. + ختم إضافي: إشعار نظام «تحديث جديد» في قشرة أندرويد أُطفئ نهائياً بطلب المالك — الفحص عند الفتح صامت (مصدر القشرة بلا notifyAvailable) والخادم يخدم بيان النسخة versionCode=900 (أدنى من كل الهواتف 9xx فلا يظهر إشعار أبداً) والنسخة متاحة يدوياً من الإعدادات أو بجانب bot.py — ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة. الختم 101 (v230 — بلا تغيير APK): إعادة تصميم تدفق Palette بطلب المالك — قائمتان واضحتان: «غير المسجلة» (تُقترح في ورقة التطبيق مجمعةً بنفس المصنع أو نفس القياس وبحث وتحديد مجموعة) و«المكتملة» (سلع لها معامل محفوظ — لا تُقترح مجدداً إطلاقاً وتظهر في قسم مطوي يحفظ بياناتها المسجلة)، وبعد أي تطبيق ناجح تُعاد بنية الورقة من الخادم مباشرة فتنتقل السلع المطبَّقة حياً من المقترحات إلى المكتملة؛ وعند تعديل معامل سلعة مسجلة مسبقاً لا يُطبَّق أي شيء تلقائياً بل يُسأل المستخدم صراحة: هذه السلعة فقط أم تعميم التحديث على جميع سلع المصنع؟ — مع معاينة السلع المتأثرة (معاملها القديم ← الجديد) وتأكيد صريح قبل التعميم، والبديل نفس القياس إن لم يُعرف المصنع من الاسم، والسؤال لا يظهر أصلاً إذا لم تتغير القيمة، وسقف التطبيق الجماعي ارتقى من 200 إلى 500 سلعة لتشمل تعميمات المصانع الكبيرة. + إشعار «تحديث جديد» في قشرة أندرويد: الهاتف الذي أبلغ المالك كان نسخته المثبتة أدنى من 900 فما زال يرى إشعار v900 — بيان النسخة على الخادم صار versionCode=1 أدنى من أي قشرة مثبتة مهما كان إصدارها: صمت مضمون دائماً، والتحديث يبقى يدوياً من الإعدادات أو ملف app_latest.apk، ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة. الختم 102 (v231 — بلا تغيير APK): هوية بصرية شاملة لتطبيق المخزون الأصلي لشركة Le Roi de la Céramique بطلب المالك — أيقونة الهوية الجديدة (التاج الذهبي والرخام وصناديق التخزين على الكحلي الملكي) تصبح الشعار المضمّن الذي يسبق كل شيء (شاشة الدخول والهيدر وبيان PWA وشارات الإشعارات) وتُحدَّث فوراً على كل الأجهزة بلا كاش، وملف icon.jpg الجديد يرفع مع حزمة Pages؛ والألوان على نهج الهوية في كل الواجهة: الكحلي الملكي للهيدر والأزرار والعلامة والذهبي لللمسات والخطوط الذهبية بدل البنفسجي المؤقت. + فئات العلب فقط: motif وplante (وparquet الجديدة) تُدار بالعلب ولا تدخل نظام Palette إطلاقاً — خيار Palette يختفي من نافذة الكمية لسلعها، وحقلا المعامل في الإضافة والتعديل يخفيان حيّاً مع الاسم، وورقة المقترحات والتعميم يستبعدنها كلياً، والخادم يرفض تسجيل معامل أو تطبيقاً جماعياً عليها بأسمائها، والوحدة المعروضة لها «علبة». + فئة جديدة parquet (الأرضيات الخشبية) تُضاف يدوياً من المخزون الشامل: شريحة 🪵 parquet في فلتر المخزون ونوع جديد في نافذة الإضافة ببادئة parquet ووحدة علب — السلع تُنشأ باسمها أو تُنقل إليها بإعادة التسمية من تعديل السلعة، وتُحفظ وتُعرض بالعلب فقط
 # (v172 = تصحيح بلاغا المالك: إلغاء تبويب «المعلقة» الثاني (كان زراً مكرراً لنفس الخدمة) — الاكتفاء ببطاقة «الطلبات المعلقة» الأصلية المثبتة منذ v170 ولا تختفي حتى بصفر طلبات + كبت دائم لحوار «تحديث جديد» عبر localStorage بدل الكبت الجلسي + إسكات إشعار «تحديث 56» المتكرر بضبط app_version.json إلى 55 (الحزمة متاحة يدوياً). السجل في CHANGELOG.md
 # (v171 = «تبويب «⏳ المعلقة» ثابت في صف التبويبات مثل الرئيسية/المخزون/الطلبات/المستخدمين (يفتح شاشة الطلبات على مقطع المعلقة مباشرة، وبصلاحية admin/pending/supply_order، وتمييز إضاءة مستقل عن تبويب الطلبات) + قياسات ومصانع إضافة السلعة متقابلة: شبكة 2-3 بالسطر على الهاتف و4-5 على السطح بدل القائمة العمودية الطويلة» — السجل في CHANGELOG.md
 # (v170 = «عودة تفاصيل السلعة من سجل الحركة + بطاقة الطلبات المعلقة ذاتية الشفاء (نهاية اختفائها دقائق ثم عودتها: مراقب DOM يعيدها فوراً وتثبيت أزرار الطلبات للمالك حتى مع خريطة صلاحيات ناقصة لحظياً) + قمع النقرة التي تلي الضغطة المطوّلة (الإلغاء يبقى للمطوّلة وحدها) + فحص إصدار الخادم عند كل عودة للتطبيق — التحديثات القادمة كلها مباشرة دون نسخة APK» — السجل في CHANGELOG.md
@@ -17293,10 +17300,10 @@ _PWA_V114_DLG_OLD = r'''<dialog id="dlgNew">
   <div class="db">
     <div class="fld"><label>نوع السلعة — مثل البوت</label>
       <div class="rchips" id="nTypeChips" style="display:flex;flex-wrap:wrap;gap:6px">
-        <button type="button" class="rchip" data-t="motif">🎨 موتيف (قطع)</button>
-        <button type="button" class="rchip" data-t="12060">🎨 120/60 (قطع)</button>
-        <button type="button" class="rchip" data-t="plante">🌿 plante (قطع)</button>
-        <button type="button" class="rchip on" data-t="other">📦 باقي السلع (كرتون)</button>
+        <button type="button" class="rchip" data-t="motif">🎨 موتيف</button>
+        <button type="button" class="rchip" data-t="12060">🎨 120/60</button>
+        <button type="button" class="rchip" data-t="plante">🌿 plante</button>
+        <button type="button" class="rchip on" data-t="other">📦 باقي السلع</button>
       </div></div>
     <div class="fld"><label>اسم السلعة (كامل وواضح)</label>
       <input id="nName" placeholder="مثال: hexa ceram decor beige 30/90"></div>
@@ -17320,15 +17327,19 @@ _PWA_V114_DLG_NEW = r'''<dialog id="dlgNew">
       <button type="button" class="rchip" data-t="motif">موتيف</button>
       <button type="button" class="rchip" data-t="12060">120/60</button>
       <button type="button" class="rchip" data-t="plante">plante</button>
+      <button type="button" class="rchip" data-t="parquet">parquet</button>
+      <button type="button" class="rchip" data-t="pierre">pierre</button>
       <button type="button" class="rchip on" data-t="other">باقي السلع</button>
     </div>
     <div id="wizS1">
       <div class="wizStep">١) اختر فئة السلعة</div>
       <div class="wizCats">
-        <button type="button" class="wizCat" data-t="motif"><span class="wic">🎨</span><span class="wtx"><b>موتيف</b><i>قطع pcs</i></span></button>
-        <button type="button" class="wizCat" data-t="12060"><span class="wic">🎨</span><span class="wtx"><b>120/60</b><i>قطع pcs</i></span></button>
-        <button type="button" class="wizCat" data-t="plante"><span class="wic">🌿</span><span class="wtx"><b>plante</b><i>قطع pcs</i></span></button>
-        <button type="button" class="wizCat" data-t="other"><span class="wic">📦</span><span class="wtx"><b>باقي السلع</b><i>كرتون crt</i></span></button>
+        <button type="button" class="wizCat" data-t="motif"><span class="wic">🎨</span><span class="wtx"><b>موتيف</b></span></button>
+        <button type="button" class="wizCat" data-t="12060"><span class="wic">🎨</span><span class="wtx"><b>120/60</b></span></button>
+        <button type="button" class="wizCat" data-t="plante"><span class="wic">🌿</span><span class="wtx"><b>plante</b></span></button>
+        <button type="button" class="wizCat" data-t="parquet"><span class="wic">🪵</span><span class="wtx"><b>parquet</b></span></button>
+        <button type="button" class="wizCat" data-t="pierre"><span class="wic">🪨</span><span class="wtx"><b>pierre</b></span></button>
+        <button type="button" class="wizCat" data-t="other"><span class="wic">📦</span><span class="wtx"><b>باقي السلع</b></span></button>
       </div>
     </div>
     <div id="wizS2" style="display:none">
@@ -17397,10 +17408,11 @@ _PWA_V114_JS = r'''/* v114: معالج إضافة السلع — خطوتان (�
    وبعد الحفظ تمييز السلعة الجديدة في قائمة المخزون عبر window.__wizAdded. */
 (function () {
   function $(s) { return document.querySelector(s); }
-  var WNAMES = { motif: "موتيف", "12060": "120/60", plante: "plante", other: "باقي السلع" };
-  var WICONS = { motif: "🎨", "12060": "🎨", plante: "🌿", other: "📦" };
+  var WNAMES = { motif: "موتيف", "12060": "120/60", plante: "plante", parquet: "parquet", pierre: "pierre", other: "باقي السلع" };
+  var WICONS = { motif: "🎨", "12060": "🎨", plante: "🌿", parquet: "🪵", pierre: "🪨", other: "📦" };
   var WPH = { motif: "مثال: decor beige 60x60", "12060": "مثال: loire gris",
-              plante: "مثال: blanche 30/60", other: "مثال: hexa ceram decor beige 30/90" };
+              plante: "مثال: blanche 30/60", parquet: "مثال: parquet oak 20/75",
+              pierre: "مثال: pierre beige 30/60", other: "مثال: hexa ceram decor beige 30/90" };
   function wizShow1() {
     var a = $("#wizS1"), b = $("#wizS2");
     if (a) a.style.display = "";
@@ -27578,10 +27590,10 @@ def _pwa_api_add_product(user, name, qty, min_stock, price, location, palette=No
         return False, "السعر غير صحيح."
     if price < 0:
         return False, "السعر لا يقبل قيماً سالبة."
-    # ختم 102: فئات العلب فقط (motif/plante/parquet) — بلا معامل Palette
-    if _is_box_only_name(name) and palette is not None and str(palette).strip() != "":
-        return False, ("فئات العلب فقط (motif/plante/parquet) تُدار بالعلب "
-                       "ولا تُسجَّل في Palette — أترك حقل Palette فارغاً.")
+    # ختم 104: فئتا motif وplante فقط خارج نظام Palette (تحسبان بالقطعة)
+    if _is_pal_excluded_name(name) and palette is not None and str(palette).strip() != "":
+        return False, ("فئتا motif وplante تُحسبان بالقطعة وخارج نظام "
+                       "Palette — أترك حقل Palette فارغاً.")
     location = str(location or "").strip()[:200]
     pal_v = None
     if palette is not None and str(palette).strip() != "":
@@ -27654,13 +27666,12 @@ def _pwa_api_product_edit(user, product_id, name, location=None, price=None,
                 if cur.fetchone():
                     conn.rollback()
                     return False, None, "توجد سلعة أخرى بنفس الاسم."
-            # ختم 102: فئات العلب فقط (motif/plante/parquet) — بلا معامل Palette
-            if _is_box_only_name(name) and palette is not None \
+            # ختم 104: فئتا motif وplante فقط خارج نظام Palette (تحسبان بالقطعة)
+            if _is_pal_excluded_name(name) and palette is not None \
                     and str(palette).strip() != "":
                 conn.rollback()
-                return False, None, ("فئات العلب فقط (motif/plante/parquet) تُدار "
-                                     "بالعلب ولا تُسجَّل في Palette — أترك حقل "
-                                     "Palette فارغاً.")
+                return False, None, ("فئتا motif وplante تُحسبان بالقطعة وخارج "
+                                     "نظام Palette — أترك حقل Palette فارغاً.")
             sets = ["name = %s"]
             params = [name]
             if location is not None:
@@ -35295,12 +35306,12 @@ def _pwa_api_palette_apply(user, factor, ids):
                 conn.rollback()
                 return False, None, ("بعض السلع المختارة غير موجودة أو محذوفة: "
                                      + ", ".join("#" + str(i) for i in missing[:8]))
-            # ختم 102: فئات العلب فقط لا تدخل نظام Palette — رفض بأسمائها
-            _bo = [found[i] for i in clean if _is_box_only_name(found[i])]
+            # ختم 104: فئتا motif وplante فقط لا تدخلان نظام Palette — رفض بأسمائهما
+            _bo = [found[i] for i in clean if _is_pal_excluded_name(found[i])]
             if _bo:
                 conn.rollback()
-                return False, None, ("فئات motif/plante/parquet تُدار بالعلب فقط "
-                                     "ولا تُطبَّق عليها Palette: "
+                return False, None, ("فئتا motif وplante تُحسبان بالقطعة ولا "
+                                     "تُطبَّق عليهما Palette: "
                                      + "؛ ".join(_bo[:6]))
             cur.execute("UPDATE products SET palette_boxes = %s WHERE id = ANY(%s)",
                         (f, clean))
@@ -36297,7 +36308,7 @@ def _sizes_lazy_ready():
 # ═══ v118: قياسات لكل فئة — plante محصورة بقياساتها + حذف القياس للإدارة ═══
 # طلب يوسف: «4 فئات اجعل فئة plante محصورة بين قياسات 08/45 ،08/33،08/60
 # واضف خيار حذف قياس ما من الفئات».
-_CAT_SIZE_TYPES = ("12060", "plante", "motif", "other")
+_CAT_SIZE_TYPES = ("12060", "plante", "motif", "parquet", "pierre", "other")
 
 # plante تُزرع بقياساتها المحصورة حرفياً كما حددها يوسف — بلا وراثة من القائمة
 # العامة. موتيف وباقي السلع يبدآن بما هو مضاف في القائمة العامة (أو الافتراضي)
@@ -36307,11 +36318,13 @@ _CAT_SIZES_SEED = {
     "plante": ("08/45", "08/33", "08/60"),
     "motif": ("120/60", "30/90", "8/45", "25kg"),
     "other": ("120/60", "30/90", "8/45", "25kg"),
+    "parquet": ("20/75",),   # ختم 104: أغلب سلع parquet بقياس 20/75 — بقرار المالك
+    "pierre": (),            # ختم 104: قائمة pierre تبدأ فارغة ويشكّلها المدير
     "12060": ("120/60",),
 }
 
-_CATSIZE_LABELS = {"12060": "120/60", "plante": "plante",
-                   "motif": "موتيف", "other": "باقي السلع"}
+_CATSIZE_LABELS = {"12060": "120/60", "plante": "plante", "parquet": "parquet",
+                   "pierre": "pierre", "motif": "موتيف", "other": "باقي السلع"}
 
 _CATSIZES_MARKER = "catsizes_seeded_v118"
 _CATSIZES_READY = False
@@ -36429,7 +36442,7 @@ def _catsizes_seed_once(conn=None, cur=None):
                 if row and int(row[0] or 0) > 0:
                     continue
                 names = list(_CAT_SIZES_SEED.get(cat) or ())
-                if cat in ("motif", "other") and inherit:
+                if cat in ("motif", "other", "pierre") and inherit:
                     names = inherit
                 for nm in names:
                     try:
@@ -36487,6 +36500,95 @@ def _catsizes_seed_once(conn=None, cur=None):
                 pass
 
 
+_CATSIZES_V104_MARKER = "catsizes_topup_v104"
+
+
+def _catsizes_v104_topup(conn=None, cur=None):
+    """ختم 104: تزويد فئتي parquet وpierre بقوائم قياساتهما في القواعد القديمة
+    التي زُرعت قبل إضافتهما — parquet بقياس 20/75 (أغلب سلعه بقرار المالك)
+    وpierre بالوراثة من القائمة العامة، وفقط إن كانت قائمة الفئة فارغة أصلاً.
+    marker مستقل فلا يعيد أي قياس حذفه المدير عمداً، وكل عبارة داخل SAVEPOINT."""
+    if cur is None and conn is None:
+        return
+    own_cur = cur is None
+    if own_cur:
+        try:
+            cur = conn.cursor()
+        except Exception:
+            return
+    try:
+        try:
+            cur.execute("SELECT value FROM bot_settings WHERE key = %s",
+                        (_CATSIZES_V104_MARKER,))
+            row = cur.fetchone()
+            if row and str(row[0] or "").strip() == "1":
+                return
+        except Exception as mk_err:
+            logging.warning("[DB][v104] قراءة marker التزويد تخطيت: "
+                            + str(mk_err)[:160])
+        legacy = _catsizes_legacy_names(cur)
+        inherit = legacy or list(_CAT_SIZES_SEED["other"])
+        for cat in ("parquet", "pierre"):
+            try:
+                cur.execute("SELECT COUNT(*) FROM category_sizes WHERE category = %s",
+                            (cat,))
+                row = cur.fetchone()
+                if row and int(row[0] or 0) > 0:
+                    continue
+                names = list(_CAT_SIZES_SEED.get(cat) or ())
+                if cat == "pierre" and inherit:
+                    names = inherit
+                for nm in names:
+                    try:
+                        cur.execute("SAVEPOINT siz104seed")
+                    except Exception:
+                        pass
+                    try:
+                        cur.execute(
+                            "INSERT INTO category_sizes (category, name, created_by) "
+                            "SELECT %s, %s, NULL WHERE NOT EXISTS "
+                            "(SELECT 1 FROM category_sizes WHERE category = %s "
+                            "AND lower(btrim(name)) = lower(%s))",
+                            (cat, nm, cat, nm))
+                        try:
+                            cur.execute("RELEASE SAVEPOINT siz104seed")
+                        except Exception:
+                            pass
+                    except Exception as one_err:
+                        try:
+                            cur.execute("ROLLBACK TO SAVEPOINT siz104seed")
+                        except Exception:
+                            pass
+                        logging.warning("[DB][v104] تزويد قياس " + cat + "/" + str(nm)
+                                        + ": " + str(one_err)[:160])
+            except Exception as cat_err:
+                logging.warning("[DB][v104] تزويد فئة " + cat + ": " + str(cat_err)[:160])
+        try:
+            cur.execute("SAVEPOINT siz104mark")
+        except Exception:
+            pass
+        try:
+            cur.execute("INSERT INTO bot_settings (key, value) VALUES (%s, %s) "
+                        "ON CONFLICT (key) DO NOTHING", (_CATSIZES_V104_MARKER, "1"))
+            try:
+                cur.execute("RELEASE SAVEPOINT siz104mark")
+            except Exception:
+                pass
+        except Exception as mark_err:
+            try:
+                cur.execute("ROLLBACK TO SAVEPOINT siz104mark")
+            except Exception:
+                pass
+            logging.warning("[DB][v104] كتابة marker التزويد فشلت: "
+                            + str(mark_err)[:160])
+    finally:
+        if own_cur:
+            try:
+                cur.close()
+            except Exception:
+                pass
+
+
 def _catsizes_lazy_ready():
     """زرع قياسات الفئات عند أول طلب في حياة العملية — True إذا كانت جاهزة."""
     global _CATSIZES_READY
@@ -36504,6 +36606,11 @@ def _catsizes_lazy_ready():
                 except Exception as seed_err:
                     logging.warning("[DB][v118] زرع قياسات الفئات تخطي: "
                                     + str(seed_err)[:160])
+                try:
+                    _catsizes_v104_topup(conn=conn)
+                except Exception as _v104_topup_err:
+                    logging.warning("[DB][v104] تزويد قياسات parquet/pierre تخطي: "
+                                    + str(_v104_topup_err)[:160])
             try:
                 conn.commit()
             except Exception:

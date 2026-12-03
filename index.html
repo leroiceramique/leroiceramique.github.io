@@ -1014,6 +1014,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
         <button type="button" class="fchip" data-t="12060">🎨 120/60</button>
         <button type="button" class="fchip" data-t="plante">🌿 plante</button>
         <button type="button" class="fchip" data-t="parquet">🪵 parquet</button>
+        <button type="button" class="fchip" data-t="pierre">🪨 pierre</button>
         <button type="button" class="fchip" data-t="other">📦 باقي السلع</button>
       </div>
       <div class="seg" id="invSeg">
@@ -2188,11 +2189,12 @@ img{-webkit-user-drag:none;user-select:none}</style>
   <div class="db">
     <div class="fld"><label>نوع السلعة — مثل البوت</label>
       <div class="rchips" id="nTypeChips" style="display:flex;flex-wrap:wrap;gap:6px">
-        <button type="button" class="rchip" data-t="motif">🎨 موتيف (علب)</button>
-        <button type="button" class="rchip" data-t="12060">🎨 120/60 (قطع)</button>
-        <button type="button" class="rchip" data-t="plante">🌿 plante (علب)</button>
-        <button type="button" class="rchip" data-t="parquet">🪵 parquet (علب)</button>
-        <button type="button" class="rchip on" data-t="other">📦 باقي السلع (كرتون)</button>
+        <button type="button" class="rchip" data-t="motif">🎨 موتيف</button>
+        <button type="button" class="rchip" data-t="12060">🎨 120/60</button>
+        <button type="button" class="rchip" data-t="plante">🌿 plante</button>
+        <button type="button" class="rchip" data-t="parquet">🪵 parquet</button>
+        <button type="button" class="rchip" data-t="pierre">🪨 pierre</button>
+        <button type="button" class="rchip on" data-t="other">📦 باقي السلع</button>
       </div></div>
     <div class="fld"><label>اسم السلعة (كامل وواضح)</label>
       <input id="nName" placeholder="مثال: hexa ceram decor beige 30/90"></div>
@@ -3045,17 +3047,18 @@ $("#segArch").addEventListener("click", () => invSetTab("arch"));
 /* v46: وحدة القياس من اسم السلعة — نفس منطق السيرفر (_get_unit_ar) */
 function unitOf(name) {
   const n = String(name || "").trim().toLowerCase();
-  if (n.startsWith("motif") || n.startsWith("plante") || n.startsWith("parquet")) return "علبة";   /* ختم 102: فئات العلب فقط */
-  return (n.startsWith("120/60") || n.startsWith("120x60") || n.startsWith("120×60"))
-    ? "قطعة" : "كرتون";
+  if (n.startsWith("parquet") || n.startsWith("pierre")) return "علبة";   /* ختم 104: parquet وpierre بالعلبة */
+  if (n.startsWith("motif") || n.startsWith("plante")) return "قطعة";   /* ختم 104: موتيف وplante بالقطعة */
+  return /(^|\s)(120\/60|120x60|120×60)(?=\s|$)/.test(n) ? "قطعة" : "كرتون";   /* ختم 104: رمز القياس في أي موضع — مطابق للسيرفر */
 }
 /* ── v139: فلتر الخيار — اعرض سلع خيار واحد فقط بطلب يوسف — التصنيف مطابق للخادم:
    بادئة motif/plante + رمز 120/60 في أي موضع من الاسم، وإلا فهو «باقي السلع» —
    الفلتر يبقى مفعّلاً حتى مع تغييره أثناء الجلسة ويُحفظ محلياً فيجلس معه المستخدم يوماً كاملاً ── */
-const TYPE_LABEL = { all: "الكل", motif: "موتيف", "12060": "120/60", plante: "plante", parquet: "parquet", other: "باقي السلع" };
+const TYPE_LABEL = { all: "الكل", motif: "موتيف", "12060": "120/60", plante: "plante", parquet: "parquet", pierre: "pierre", other: "باقي السلع" };
 function typeOfName(name) {
   const n = String(name || "").trim().toLowerCase();
-  if (n.startsWith("parquet")) return "parquet";   /* ختم 102: الفئة أسبق من رمز القياس */
+  if (n.startsWith("parquet")) return "parquet";   /* ختم 104: الفئة أسبق من رمز القياس */
+  if (n.startsWith("pierre")) return "pierre";   /* ختم 104: الفئة أسبق من رمز القياس */
   if (/(^|\s)(120\/60|120x60|120×60)(?=\s|$)/.test(n)) return "12060";
   if (n.startsWith("motif")) return "motif";
   if (n.startsWith("plante")) return "plante";
@@ -3064,7 +3067,7 @@ function typeOfName(name) {
 S.invType = "all";
 try {
   const __st = localStorage.getItem("ceramInvType");
-  if (__st && ["all", "motif", "12060", "plante", "parquet", "other"].indexOf(__st) >= 0) S.invType = __st;
+  if (__st && ["all", "motif", "12060", "plante", "parquet", "pierre", "other"].indexOf(__st) >= 0) S.invType = __st;
 } catch (_stE) {}
 (function () {
   const tbox = document.getElementById("typeChips"); if (!tbox) return;
@@ -3256,10 +3259,10 @@ async function invEdit(id) {
   $("#dlgEdit").showModal();
 }
 $("#dlgEditCancel").addEventListener("click", () => $("#dlgEdit").close());
-/* ختم 102: حقل Palette في التعديل يخفى حيّاً مع اسم فئات العلب فقط */
+/* ختم 104: حقل Palette في التعديل يخفى حيّاً مع اسمي motif وplante فقط */
 function _palFldSyncEdit() {
   const f = $("#ePalFld"); if (!f) return;
-  f.style.display = _isBoxOnlyName($("#eName").value) ? "none" : "";
+  f.style.display = _isPalExcludedName($("#eName").value) ? "none" : "";
 }
 $("#eName").addEventListener("input", _palFldSyncEdit);
 $("#dlgEditGo").addEventListener("click", async () => {
@@ -3319,9 +3322,12 @@ function openQty(act, id, name, cur, unit) {
   $("#dlgTitle").textContent = TITLES[act] || act;
   $("#dlgProd").textContent = name;
   $("#dlgQty").value = ""; $("#dlgReason").value = "";
-  /* ختم 102: فئات العلب فقط (motif/plante/parquet) — خيار Palette مخفي */
+  /* ختم 104: فئتا motif وplante فقط خارج Palette — خيارهما مخفي،
+     وشريحة وحدة الإدخال تعرض «قطعة» لسلع القطع بدل «علبة» */
   const __palChip = $("#dlgUnitChips").querySelector('[data-u="palette"]');
-  if (__palChip) __palChip.style.display = _isBoxOnlyName(name) ? "none" : "";
+  if (__palChip) __palChip.style.display = _isPalExcludedName(name) ? "none" : "";
+  const __boxChip = $("#dlgUnitChips").querySelector('[data-u="box"]');
+  if (__boxChip) __boxChip.textContent = (unitOf(name) === "قطعة") ? "📦 قطعة" : "📦 علبة";
   /* v123: وضع الضبط — إظهار الكمية المسجّلة + تعليمة الإدخال + تصفير المعاينة */
   const isRec = act === "reconcile", curEl = $("#dlgCur"), diffEl = $("#dlgDiff");
   if (isRec && S.dlg.cur != null) {
@@ -3396,10 +3402,11 @@ function _palPrev() {
   el.textContent = "الكمية التي ستضاف: " + (n * d.pal) + " علبة (" + n + " Palette × " + d.pal + ")";
 }
 /* ── ختم 100: هل ينطبق المعامل على سلع أخرى؟ — قرار المستخدم صراحة ── */
-/* ختم 102: فئات العلب فقط — motif/plante/parquet بلا نظام Palette إطلاقاً */
-function _isBoxOnlyName(n) {
+/* ختم 104: الفئات الخارجية عن Palette — motif وplante فقط (تحسبان بالقطعة).
+   parquet وpierre و120/60 وباقي السلع كلها داخل نظام Palette. */
+function _isPalExcludedName(n) {
   const s = String(n || "").toLowerCase();
-  return s.startsWith("motif") || s.startsWith("plante") || s.startsWith("parquet");
+  return s.startsWith("motif") || s.startsWith("plante");
 }
 function _palNameParts(name, factories) {
   /* تركيب الاسم v115-v117: الفئة + الاسم + القياس + المصنع.
@@ -3435,7 +3442,7 @@ function _palBuildApplyGroups(rows, curId, curName, factories) {
   const cur = _palNameParts(curName, factories);
   const g = { fac: [], size: [], rest: [] }, done = [];
   (rows || []).forEach((p) => {
-    if (!p || p.id === curId || p.archived || _isBoxOnlyName(p.name)) return;   /* ختم 102 */
+    if (!p || p.id === curId || p.archived || _isPalExcludedName(p.name)) return;   /* ختم 102 */
     if (p.pal != null && +p.pal >= 1) { done.push(p); return; }
     const pt = _palNameParts(p.name, factories);
     if (cur.factory && pt.factory && pt.factory === cur.factory) g.fac.push(p);
@@ -3450,7 +3457,7 @@ function _palSameScopeRows(rows, curId, curName, factories) {
   const cur = _palNameParts(curName, factories);
   const facR = [], sizeR = [];
   (rows || []).forEach((p) => {
-    if (!p || p.id === curId || p.archived || _isBoxOnlyName(p.name)) return;   /* ختم 102 */
+    if (!p || p.id === curId || p.archived || _isPalExcludedName(p.name)) return;   /* ختم 102 */
     const pt = _palNameParts(p.name, factories);
     if (cur.factory && pt.factory && pt.factory === cur.factory) facR.push(p);
     else if (cur.size && pt.size && pt.size === cur.size) sizeR.push(p);
@@ -4489,10 +4496,11 @@ $("#dlgPhotoClose").addEventListener("click", () => $("#dlgPhoto").close());
 /* ─── إضافة سلعة جديدة (مدراء) ─── */
 S.newType = "other";
 const TYPE_META = {
-  motif:  { prefix: "motif",   unit: "علبة",  ph: "مثال: motif decor beige 60x60" },
+  motif:  { prefix: "motif",   unit: "قطعة",  ph: "مثال: motif decor beige 60x60" },   /* ختم 104: بالقطعة */
   "12060":{ prefix: "120/60",  unit: "قطعة",  ph: "مثال: 120/60 loire gris" },
-  plante: { prefix: "plante",  unit: "علبة",  ph: "مثال: plante blanche 30/60" },
-  parquet:{ prefix: "parquet", unit: "علبة",  ph: "مثال: parquet oak naturel 120/60" },
+  plante: { prefix: "plante",  unit: "قطعة",  ph: "مثال: plante blanche 30/60" },   /* ختم 104: بالقطعة */
+  parquet:{ prefix: "parquet", unit: "علبة",  ph: "مثال: parquet oak 20/75" },   /* ختم 104: القياس الأشيع 20/75 بقرار المالك */
+  pierre: { prefix: "pierre",  unit: "علبة",  ph: "مثال: pierre beige 30/60" },   /* ختم 104: فئة جديدة */
   other:  { prefix: "",        unit: "كرتون", ph: "مثال: hexa ceram decor beige 30/90" }
 };
 $("#nTypeChips").querySelectorAll(".rchip").forEach((b) =>
@@ -4502,12 +4510,12 @@ $("#nTypeChips").querySelectorAll(".rchip").forEach((b) =>
     S.newType = b.dataset.t;
     $("#nQtyLbl").textContent = "الكمية الأولية (" + TYPE_META[S.newType].unit + ")";
     $("#nName").placeholder = TYPE_META[S.newType].ph;
-    $("#nPalFld").style.display = _isBoxOnlyName(TYPE_META[S.newType].prefix) ? "none" : "";   /* ختم 102 */
+    $("#nPalFld").style.display = _isPalExcludedName(TYPE_META[S.newType].prefix) ? "none" : "";   /* ختم 102 */
   }));
 $("#btnAddProd").addEventListener("click", () => {
   $("#nName").value = ""; $("#nQty").value = 0; $("#nMin").value = 5;
   $("#nPrice").value = ""; $("#nLoc").value = ""; $("#nPal").value = "";
-  $("#nPalFld").style.display = _isBoxOnlyName(TYPE_META[S.newType].prefix) ? "none" : "";   /* ختم 102 */
+  $("#nPalFld").style.display = _isPalExcludedName(TYPE_META[S.newType].prefix) ? "none" : "";   /* ختم 102 */
   $("#dlgNew").showModal();
 });
 $("#dlgNewCancel").addEventListener("click", () => $("#dlgNew").close());
