@@ -1188,6 +1188,19 @@ img{-webkit-user-drag:none;user-select:none}</style>
   </div>
 </dialog>
 
+<!-- ختم 100: تطبيق معامل Palette على سلع أخرى (نفس القياس/نفس المصنع) -->
+<dialog id="dlgPalApply">
+  <div class="dh">⚙️ تطبيق معامل Palette على سلع أخرى</div>
+  <div class="db">
+    <p id="paHead" style="margin:0 0 6px;font-weight:800;font-size:14px"></p>
+    <p style="margin:0 0 10px;font-size:13px;color:var(--mut)">هل ينطبق عدد العلب هذا على سلع أخرى من نفس القياس أو نفس المصنع؟ حدّدها بنفسك ثم أكّد — لا يُطبَّق أي شيء تلقائياً، ولا يتغير أي مخزون.</p>
+    <input id="paSearch" placeholder="🔍 بحث بالاسم…" style="width:100%;margin-bottom:8px">
+    <div id="paList" style="max-height:42vh;overflow:auto"></div>
+    <button class="btn" id="paGo" disabled>تطبيق على (0) سلعة</button>
+    <button class="btn gray" id="paSkip" style="margin-top:8px">لا — لهذه السلعة فقط</button>
+  </div>
+</dialog>
+
 <!-- v41: تغيير اسم الدخول -->
 <dialog id="dlgUser">
   <div class="dh">🔑 تغيير اسم الدخول</div>
@@ -2157,6 +2170,8 @@ $("#dlgEditGo").addEventListener("click", async () => {
     });
     $("#dlgEdit").close(); toast(d.message || "تم الحفظ.");
     loadInventory(); pollNotifs();
+    const _pv = $("#ePal").value.trim();   /* ختم 100: سؤال التطبيق على سلع أخرى */
+    if (_pv && +_pv >= 1) _palAskApply(parseInt(_pv, 10), id);
   } catch (e) { toast(e.message, true); }
   finally { btn.disabled = false; }
 });
@@ -2270,6 +2285,136 @@ function _palPrev() {
   if (!(d.pal >= 1)) { el.textContent = ""; return; }
   el.textContent = "الكمية التي ستضاف: " + (n * d.pal) + " علبة (" + n + " Palette × " + d.pal + ")";
 }
+/* ── ختم 100: هل ينطبق المعامل على سلع أخرى؟ — قرار المستخدم صراحة ── */
+function _palNameParts(name, factories) {
+  /* تركيب الاسم v115-v117: الفئة + الاسم + القياس + المصنع.
+     القياس = آخر نمط رقم/رقم (30/90 أو 60x60)، والمصنع = اسم مصنع معروف
+     من جدول المصانع يظهر في الاسم (الأطول أولاً) وإلا فالكلمات بعد القياس. */
+  const low = String(name || "").toLowerCase();
+  const szRe = /(\d+(?:[.,]\d+)?)\s*[\/x×]\s*(\d+(?:[.,]\d+)?)/gi;
+  let m, size = null, lastEnd = -1;
+  while ((m = szRe.exec(low)) !== null) {
+    size = m[1] + "/" + m[2];
+    lastEnd = m.index + m[0].length;
+  }
+  let factory = null, fPos = -1;
+  (factories || []).forEach((f) => {
+    const fn = (typeof f === "string" ? f : (f && f.name) || "").toLowerCase().trim();
+    if (fn && fn.length >= 2 && low.includes(fn)) {
+      const pos = low.lastIndexOf(fn);
+      if (factory === null || fn.length > factory.length
+          || (fn.length === factory.length && pos > fPos)) {
+        factory = fn; fPos = pos;
+      }
+    }
+  });
+  if (!factory && lastEnd >= 0) {
+    const tail = low.slice(lastEnd).trim();
+    if (tail) factory = tail;
+  }
+  return { size: size, factory: factory };
+}
+function _palBuildApplyGroups(rows, curId, curName, factories) {
+  const cur = _palNameParts(curName, factories);
+  const g = { fac: [], size: [], rest: [] };
+  (rows || []).forEach((p) => {
+    if (!p || p.id === curId || p.archived) return;
+    const pt = _palNameParts(p.name, factories);
+    if (cur.factory && pt.factory && pt.factory === cur.factory) g.fac.push(p);
+    else if (cur.size && pt.size && pt.size === cur.size) g.size.push(p);
+    else g.rest.push(p);
+  });
+  return { cur: cur, groups: g };
+}
+S.palApply = null;
+async function _palAskApply(factor, fromId) {
+  let rows = (S.invData || []).filter((x) => x && x.id !== fromId);
+  if (!rows.length) {
+    try {
+      const d = await api("/api/products", { noCache: true });
+      rows = ((d && d.products) || []).filter((x) => x && x.id !== fromId);
+    } catch (e) { rows = []; }
+  }
+  let factories = [];
+  try {
+    const f = await api("/api/factories", { noCache: true });
+    factories = (f && f.factories) || [];
+  } catch (e) { factories = []; }
+  const _curp = (S.invData || []).find((x) => x.id === fromId);
+  const b = _palBuildApplyGroups(rows, fromId, (_curp && _curp.name) || "", factories);
+  S.palApply = { factor: +factor, groups: b.groups, cur: b.cur, sel: {} };
+  $("#paHead").textContent = "المعامل المطبَّق: " + factor + " علبة في Palette — يُطبَّق فقط على ما تحدده:";
+  $("#paSearch").value = "";
+  _palRenderApply();
+  const dlg = $("#dlgPalApply");
+  if (!dlg.open) { try { dlg.showModal(); } catch (e) {} }
+}
+function _palRowHtml(p, checked) {
+  const cur = (p.pal != null && +p.pal >= 1) ? ("معاملها الحالي: " + p.pal) : "بلا معامل محفوظ";
+  return '<label style="display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--bg)">'
+    + '<input type="checkbox" data-aid="' + p.id + '"' + (checked ? " checked" : "")
+    + ' style="width:18px;height:18px;flex:0 0 auto">'
+    + '<span style="flex:1;min-width:0"><b>' + esc(p.name || "") + '</b>'
+    + '<br><span style="font-size:11.5px;color:var(--mut)">' + cur + '</span></span></label>';
+}
+function _palRenderApply() {
+  const A = S.palApply; if (!A) return;
+  const q = $("#paSearch").value.trim().toLowerCase();
+  const vis = (arr) => arr.filter((p) => !q || String(p.name || "").toLowerCase().includes(q));
+  let h = "";
+  const grp = (title, arr, key) => {
+    const list = vis(arr);
+    if (!list.length) return;
+    h += '<div style="margin:8px 0 2px;font-weight:800;font-size:12.5px">' + title
+       + ' (' + list.length + ') <button type="button" class="rchip" data-grpkey="' + key
+       + '" style="font-size:11px;padding:2px 8px">تحديد المجموعة</button></div>';
+    h += list.map((p) => _palRowHtml(p, !!A.sel[p.id])).join("");
+  };
+  grp("🏭 نفس المصنع: " + (A.cur.factory || "—"), A.groups.fac, "fac");
+  grp("📐 نفس القياس: " + (A.cur.size || "—"), A.groups.size, "size");
+  grp("📦 سلع أخرى", A.groups.rest, "rest");
+  $("#paList").innerHTML = h || '<p style="color:var(--mut);font-size:13px">لا توجد سلع أخرى.</p>';
+  $("#paList").querySelectorAll("input[data-aid]").forEach((c) =>
+    c.addEventListener("change", () => { A.sel[c.dataset.aid] = c.checked; _palCountApply(); }));
+  $("#paList").querySelectorAll("[data-grpkey]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const arr = A.groups[b.dataset.grpkey] || [];
+      const list = vis(arr);
+      const on = !list.every((p) => A.sel[p.id]);
+      list.forEach((p) => { A.sel[p.id] = on; });
+      _palRenderApply(); _palCountApply();
+    }));
+  _palCountApply();
+}
+function _palCountApply() {
+  const A = S.palApply; if (!A) return;
+  const n = Object.keys(A.sel).filter((k) => A.sel[k]).length;
+  $("#paGo").textContent = "تطبيق " + A.factor + " على (" + n + ") سلعة";
+  $("#paGo").disabled = n === 0;
+}
+$("#paSkip").addEventListener("click", () => {
+  S.palApply = null;
+  try { $("#dlgPalApply").close(); } catch (e) {}
+});
+$("#paSearch").addEventListener("input", _palRenderApply);
+$("#paGo").addEventListener("click", async () => {
+  const A = S.palApply; if (!A) return;
+  const ids = Object.keys(A.sel).filter((k) => A.sel[k]).map(Number);
+  if (!ids.length) return;
+  const unlock = lockBtn($("#paGo"), "جارٍ التطبيق…");
+  if (!unlock) return;
+  try {
+    const d = await api("/api/products/palette_apply", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ factor: A.factor, ids: ids })
+    });
+    S.palApply = null;
+    try { $("#dlgPalApply").close(); } catch (e) {}
+    toast((d && d.message) || "تم التطبيق ✅");
+    loadInventory(); pollNotifs();
+  } catch (e) { toast(e.message, true); }
+  finally { unlock(); }
+});
 $("#dlgUnitChips").querySelectorAll(".rchip").forEach((b) =>
   b.addEventListener("click", () => {
     if (!S.dlg) return;
@@ -2297,6 +2442,7 @@ $("#dlgPalSave").addEventListener("click", async () => {
     d.pal = n;
     toast("تم حفظ المعامل ✅ — تابع الإضافة بـ Palette.");
     _palShow();
+    _palAskApply(n, d.id);   /* ختم 100: هل ينطبق المعامل على سلع أخرى؟ */
   } catch (e) { toast(e.message, true); }
   finally { unlock(); }
 });

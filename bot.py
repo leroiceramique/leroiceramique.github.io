@@ -13446,7 +13446,7 @@ PWA_ALLOWED_ORIGINS = tuple(
     o.strip().rstrip("/") for o in os.getenv(
         "PWA_ALLOWED_ORIGINS", PWA_PAGES_URL).split(",") if o.strip())
 PWA_SESSION_HEADER = "X-Session-Token"
-PWA_VERSION = "99"  # v228 (ختم 99 — بلا تغيير APK): ميزة Palette لتسجيل توريد الشاحنات — وحدة إدخال ثانية بجانب العلبة: «علبة» (السلوك الحالي كما هو تماماً) أو «Palette» (مكتوبة بالإنجليزية كما هي): حقل رقمي يدوي لأي عدد صحيح موجب + اختيارات سريعة 1/2/3، ومعاينة فورية للعلب الناتجة قبل التأكيد. قاعدة البيانات: عمود واحد جديد palette_boxes INTEGER على products بترحيل IF NOT EXISTS الآمن — NULL = بلا معامل محفوظ فلا يُخمّن ولا يُفترض 36، ويُطلب تسجيله قبل أول إضافة بـ Palette؛ المعامل مرتبط بمعرّف السلعة نفسها (مصنعان بسلعتين متشابهتين = معاملان مستقلان، ولا نقل تلقائي بينهما). الخادم مصدر الحقيقة: يقرأ معامل السلعة من القاعدة لحظة العملية ويحسب العلب بنفسه (لا ثقة بالعميل)، ويقبل Palette للإضافة فقط. سجل العمليات يوثّق: المستخدم/السلعة/وحدة الإدخال Palette/العدد/المعامل وقت العملية/الناتج بالعلب/الوقت — والمعامل يُحفظ نصاً في سبب كل حركة فلا يعيد تعديله حساب الحركات القديمة، وتعديل المعامل عبر نفس بوابة تعديل السلع (admin + edit_product). العرض بقي بالعلب وحدةً وحيدة في كل الشاشات (المخزون/البحث/البيع/الفواتير/الجرد/ النواقص/الإحصائيات) وصفر تغيير في أي حساب. التزامن وقفل الصف FOR UPDATE ومنع التكرار v146 والنسخ الاحتياطي كما هي حرفياً. الواجهة: نافذة الإضافة تضيف اختيار وحدة الإدخال + معاينة حية، ونموذجا الإنشاء والتعديل يضيفان حقل المعامل، والوضع بدون إنترنت (ختم 97) كما هو. اختبار: بطارية ختم 99 (15 حالة مطلوبة + التحويل النقي 36/40/48 + انحدار ختم 97 و95/96 كاملاً). السابق v227 (ختم 97 — بلا تغيير APK): تصفح المخزون بدون إنترنت
+PWA_VERSION = "100"  # v228 (ختم 99 — بلا تغيير APK): ميزة Palette لتسجيل توريد الشاحنات — وحدة إدخال ثانية بجانب العلبة: «علبة» (السلوك الحالي كما هو تماماً) أو «Palette» (مكتوبة بالإنجليزية كما هي): حقل رقمي يدوي لأي عدد صحيح موجب + اختيارات سريعة 1/2/3، ومعاينة فورية للعلب الناتجة قبل التأكيد. قاعدة البيانات: عمود واحد جديد palette_boxes INTEGER على products بترحيل IF NOT EXISTS الآمن — NULL = بلا معامل محفوظ فلا يُخمّن ولا يُفترض 36، ويُطلب تسجيله قبل أول إضافة بـ Palette؛ المعامل مرتبط بمعرّف السلعة نفسها (مصنعان بسلعتين متشابهتين = معاملان مستقلان، ولا نقل تلقائي بينهما). الخادم مصدر الحقيقة: يقرأ معامل السلعة من القاعدة لحظة العملية ويحسب العلب بنفسه (لا ثقة بالعميل)، ويقبل Palette للإضافة فقط. سجل العمليات يوثّق: المستخدم/السلعة/وحدة الإدخال Palette/العدد/المعامل وقت العملية/الناتج بالعلب/الوقت — والمعامل يُحفظ نصاً في سبب كل حركة فلا يعيد تعديله حساب الحركات القديمة، وتعديل المعامل عبر نفس بوابة تعديل السلع (admin + edit_product). العرض بقي بالعلب وحدةً وحيدة في كل الشاشات (المخزون/البحث/البيع/الفواتير/الجرد/ النواقص/الإحصائيات) وصفر تغيير في أي حساب. التزامن وقفل الصف FOR UPDATE ومنع التكرار v146 والنسخ الاحتياطي كما هي حرفياً. الواجهة: نافذة الإضافة تضيف اختيار وحدة الإدخال + معاينة حية، ونموذجا الإنشاء والتعديل يضيفان حقل المعامل، والوضع بدون إنترنت (ختم 97) كما هو. اختبار: بطارية ختم 99 (15 حالة مطلوبة + التحويل النقي 36/40/48 + انحدار ختم 97 و95/96 كاملاً). السابق v227 (ختم 97 — بلا تغيير APK): تصفح المخزون بدون إنترنت. الختم 100 (v229 — بلا تغيير APK): تحديث ميزة Palette بطلب المالك — عند حفظ عدد العلب في Palette يسأل التطبيق: هل ينطبق هذا المعامل على سلع أخرى من نفس القياس أو نفس المصنع أم لا؟ ورقة اختيار تعرض السلع مقترحةً مجمعة (نفس المصنع من جدول المصانع v115 / نفس القياس من الاسم) مع بحث وتحديد مجموعة، ولا شيء يُطبَّق إلا على ما يحدده المستخدم ويؤكده صراحة (بلا نقل تلقائي أبداً — يبقى قراره ساعياً) عبر نقطة جديدة POST /api/products/palette_apply بنفس بوابتا تعديل السلع (admin + edit_product) وتدقيق صارم (1 إلى 200 سلعة موجودة غير محذوفة) وسجل تدقيق palette_bulk_apply يوثّق المعامل وعدد السلع وأسماءها والوقت — التعديل للعمليات المستقبلية فقط ولا يمس الكميات ولا الحركات. + ختم إضافي: إشعار نظام «تحديث جديد» في قشرة أندرويد أُطفئ نهائياً بطلب المالك — الفحص عند الفتح صامت (مصدر القشرة بلا notifyAvailable) والخادم يخدم بيان النسخة versionCode=900 (أدنى من كل الهواتف 9xx فلا يظهر إشعار أبداً) والنسخة متاحة يدوياً من الإعدادات أو بجانب bot.py — ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة
 # (v172 = تصحيح بلاغا المالك: إلغاء تبويب «المعلقة» الثاني (كان زراً مكرراً لنفس الخدمة) — الاكتفاء ببطاقة «الطلبات المعلقة» الأصلية المثبتة منذ v170 ولا تختفي حتى بصفر طلبات + كبت دائم لحوار «تحديث جديد» عبر localStorage بدل الكبت الجلسي + إسكات إشعار «تحديث 56» المتكرر بضبط app_version.json إلى 55 (الحزمة متاحة يدوياً). السجل في CHANGELOG.md
 # (v171 = «تبويب «⏳ المعلقة» ثابت في صف التبويبات مثل الرئيسية/المخزون/الطلبات/المستخدمين (يفتح شاشة الطلبات على مقطع المعلقة مباشرة، وبصلاحية admin/pending/supply_order، وتمييز إضاءة مستقل عن تبويب الطلبات) + قياسات ومصانع إضافة السلعة متقابلة: شبكة 2-3 بالسطر على الهاتف و4-5 على السطح بدل القائمة العمودية الطويلة» — السجل في CHANGELOG.md
 # (v170 = «عودة تفاصيل السلعة من سجل الحركة + بطاقة الطلبات المعلقة ذاتية الشفاء (نهاية اختفائها دقائق ثم عودتها: مراقب DOM يعيدها فوراً وتثبيت أزرار الطلبات للمالك حتى مع خريطة صلاحيات ناقصة لحظياً) + قمع النقرة التي تلي الضغطة المطوّلة (الإلغاء يبقى للمطوّلة وحدها) + فحص إصدار الخادم عند كل عودة للتطبيق — التحديثات القادمة كلها مباشرة دون نسخة APK» — السجل في CHANGELOG.md
@@ -30598,6 +30598,7 @@ _PANEL_FEATURE_ROUTES = [   # الأدق أولاً — أول تطابق يحس
     ("/api/products/photo", "photo_upload"),
     ("/api/products/create", "inventory_write"),
     ("/api/products/edit", "inventory_write"),
+    ("/api/products/palette_apply", "inventory_write"),   # ختم 100: تطبيق المعامل على عدة سلع
     ("/api/products/archive", "inventory_write"),
     ("/api/products/purge", "inventory_write"),
     ("/api/qty", "inventory_write"),
@@ -34016,6 +34017,85 @@ async def pwa_products_create_handler(request):
     except Exception:
         pass
     return _pwa_jr({"ok": True, "message": msg, "id": npid})
+
+
+def _pwa_api_palette_apply(user, factor, ids):
+    """ختم 100: تطبيق معامل Palette على عدة سلع اختارها المستخدم صراحة
+    (مقترحات: نفس القياس أو نفس المصنع) — بلا نقل تلقائي أبداً: القائمة
+    تأتي من الواجهة بقرار المستخدم وتأكيده. نفس بوابة تعديل السلع،
+    والتعديل لا يمس الكميات ولا الحركات — للعمليات المستقبلية فقط."""
+    if not _pwa_perm_map(user)["edit_product"]:
+        return False, None, "ليست لديك صلاحية تعديل السلع."
+    try:
+        f = int(factor)
+    except (TypeError, ValueError):
+        return False, None, "عدد العلب في Palette غير صحيح — أدخل عددًا صحيحًا موجبًا."
+    if f < 1:
+        return False, None, "عدد العلب في Palette يجب أن يكون عددًا صحيحًا موجبًا."
+    if not isinstance(ids, (list, tuple)):
+        return False, None, "قائمة السلع غير صحيحة."
+    clean = []
+    for x in ids[:500]:
+        try:
+            v = int(x)
+        except (TypeError, ValueError):
+            return False, None, "قائمة السلع تحتوي معرّفًا غير صحيح."
+        if v >= 1 and v not in clean:
+            clean.append(v)
+    if not clean or len(clean) > 200:
+        return False, None, "اختر من سلعة إلى 200 سلعة كحد أقصى."
+    conn = get_connection()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT id, name FROM products WHERE id = ANY(%s) "
+                        "AND NOT archived FOR UPDATE", (clean,))
+            rows = cur.fetchall()
+            found = {r["id"]: r["name"] for r in rows}
+            missing = [i for i in clean if i not in found]
+            if missing:
+                conn.rollback()
+                return False, None, ("بعض السلع المختارة غير موجودة أو محذوفة: "
+                                     + ", ".join("#" + str(i) for i in missing[:8]))
+            cur.execute("UPDATE products SET palette_boxes = %s WHERE id = ANY(%s)",
+                        (f, clean))
+        conn.commit()
+        names = [found[i] for i in clean]
+        return True, {"applied": len(clean), "factor": f, "names": names}, None
+    except Exception as e:
+        conn.rollback()
+        logging.error("[PWA] palette bulk apply failed: " + str(e))
+        return False, None, "فشل التطبيق، أعد المحاولة."
+    finally:
+        release_connection(conn)
+
+
+async def pwa_products_palette_apply_handler(request):
+    """ختم 100: POST /api/products/palette_apply — تطبيق معامل Palette
+    على عدة سلع مختارة صراحة (نفس القياس/نفس المصنع) — مدراء تعديل السلع."""
+    user, err = _pwa_guard(await _pwa_auth_user(request), None)
+    if err:
+        return err
+    if not _pwa_perm_map(user)["admin"]:
+        return _pwa_err(403, "تعديل السلع للمدراء فقط.")
+    try:
+        body = await request.json()
+    except Exception:
+        return _pwa_err(400, "طلب غير صالح.")
+    ok, info, emsg = await _pwa_run(
+        _pwa_api_palette_apply, user, body.get("factor"), body.get("ids"))
+    if not ok:
+        return _pwa_err(400, emsg)
+    _names = list((info or {}).get("names") or [])
+    await _pwa_run(_audit_log, "palette_bulk_apply", user,
+                   details=("معامل Palette: " + str((info or {}).get("factor"))
+                            + " — على " + str((info or {}).get("applied")) + " سلعة: "
+                            + "؛ ".join(_names[:12])
+                            + (" … وغيرها" if len(_names) > 12 else "")),
+                   ip=request.remote or "؟")
+    return _pwa_jr({"ok": True, "applied": (info or {}).get("applied"),
+                    "factor": (info or {}).get("factor"),
+                    "message": ("تم تطبيق المعامل " + str((info or {}).get("factor"))
+                                + " على " + str((info or {}).get("applied")) + " سلعة ✅")})
 
 
 async def pwa_products_edit_handler(request):
@@ -39501,6 +39581,7 @@ def register_pwa_routes(app):
     app.router.add_post("/api/user/{tid}/perms", pwa_user_perms_set_handler)   # v107: ضبط صلاحية/إعادة ضبط
     app.router.add_post("/api/admin/selfpass", pwa_admin_selfpass_handler)     # v90: رقم سر جديد للمدير (نسيان)
     app.router.add_post("/api/products/edit", pwa_products_edit_handler)        # v41: تعديل سلعة
+    app.router.add_post("/api/products/palette_apply", pwa_products_palette_apply_handler)  # ختم 100: المعامل على عدة سلع
     app.router.add_post("/api/products/archive", pwa_products_archive_handler)  # v41: حذف/استعادة ناعمة
     app.router.add_post("/api/profile", pwa_profile_handler)                    # v41: الاسم + الصورة
     app.router.add_post("/api/profile/tgavatar", pwa_profile_tgavatar_handler)  # v199: صورة تلجرام
