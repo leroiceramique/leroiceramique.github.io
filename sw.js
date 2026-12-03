@@ -1,6 +1,6 @@
 // Service Worker — نسخة GitHub Pages (leroiceramique.github.io)
 // مولَّد آلياً من نسخة الخادم عبر scripts/build_pages.py — لا تعدّله يدوياً
-const CACHE = "ceram-pwa-gp-v103";  /* v168: ديناميكي — يُستبدل بالإصدار وقت التقديم فيتجدد الكاش تلقائياً مع كل نشر (كان مجمداً على v43 منذ v158) */   /*  v158: انسحاب بوابة «هل بعت ما بحثت عنه؟» نهائياً — تجديد الكاش */
+const CACHE = "ceram-pwa-gp-v105";  /* v168: ديناميكي — يُستبدل بالإصدار وقت التقديم فيتجدد الكاش تلقائياً مع كل نشر (كان مجمداً على v43 منذ v158) */   /*  v158: انسحاب بوابة «هل بعت ما بحثت عنه؟» نهائياً — تجديد الكاش */
 const SHELL = ["/", "/icon.jpg", "/manifest.webmanifest"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

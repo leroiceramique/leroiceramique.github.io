@@ -2184,32 +2184,82 @@ img{-webkit-user-drag:none;user-select:none}</style>
   </div>
 </dialog>
 
+<!-- ختم 105: إرجاع معالج الإضافة بخطوتيه كما كان (طبقات v114-v118) —
+     بطاقات الفئات الست أولاً (خيار الفئة الصريح بطلب المالك)، ثم الاسم
+     والكمية مع منتقي القياس 📏 ومنتقي المصنع 🏭 — كانا محذوفين خطأً،
+     وحقل معامل Palette في مكانه بالخطوة الثانية. -->
 <dialog id="dlgNew">
   <div class="dh">＋ إضافة سلعة جديدة</div>
   <div class="db">
-    <div class="fld"><label>نوع السلعة — مثل البوت</label>
-      <div class="rchips" id="nTypeChips" style="display:flex;flex-wrap:wrap;gap:6px">
-        <button type="button" class="rchip" data-t="motif">🎨 موتيف</button>
-        <button type="button" class="rchip" data-t="12060">🎨 120/60</button>
-        <button type="button" class="rchip" data-t="plante">🌿 plante</button>
-        <button type="button" class="rchip" data-t="parquet">🪵 parquet</button>
-        <button type="button" class="rchip" data-t="pierre">🪨 pierre</button>
-        <button type="button" class="rchip on" data-t="other">📦 باقي السلع</button>
-      </div></div>
-    <div class="fld"><label>اسم السلعة (كامل وواضح)</label>
-      <input id="nName" placeholder="مثال: hexa ceram decor beige 30/90"></div>
-    <div class="fld"><label id="nQtyLbl">الكمية الأولية (كرتون)</label>
-      <input id="nQty" type="number" inputmode="numeric" min="0" value="0"></div>
-    <div class="fld"><label>الحد الأدنى للتنبيه</label>
-      <input id="nMin" type="number" inputmode="numeric" min="0" value="5"></div>
-    <div class="fld"><label>السعر (اختياري)</label>
-      <input id="nPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
-    <div class="fld"><label>الموقع (اختياري)</label>
-      <input id="nLoc" placeholder="مثال: الرف A1"></div>
-    <div class="fld" id="nPalFld"><label>عدد العلب في Palette (اختياري — من المصنع)</label>
-      <input id="nPal" type="number" inputmode="numeric" min="1" placeholder="مثال: 36"></div>
-    <button class="btn" id="dlgNewGo">إضافة</button>
-    <button class="btn gray" id="dlgNewCancel" style="margin-top:8px">إلغاء</button>
+    <div id="nTypeChips" style="display:none" aria-hidden="true">
+      <button type="button" class="rchip" data-t="motif">موتيف</button>
+      <button type="button" class="rchip" data-t="12060">120/60</button>
+      <button type="button" class="rchip" data-t="plante">plante</button>
+      <button type="button" class="rchip" data-t="parquet">parquet</button>
+      <button type="button" class="rchip" data-t="pierre">pierre</button>
+      <button type="button" class="rchip on" data-t="other">باقي السلع</button>
+    </div>
+    <div id="wizS1">
+      <div class="wizStep">١) اختر فئة السلعة</div>
+      <div class="wizCats">
+        <button type="button" class="wizCat" data-t="motif"><span class="wic">🎨</span><span class="wtx"><b>موتيف</b></span></button>
+        <button type="button" class="wizCat" data-t="12060"><span class="wic">🎨</span><span class="wtx"><b>120/60</b></span></button>
+        <button type="button" class="wizCat" data-t="plante"><span class="wic">🌿</span><span class="wtx"><b>plante</b></span></button>
+        <button type="button" class="wizCat" data-t="parquet"><span class="wic">🪵</span><span class="wtx"><b>parquet</b></span></button>
+        <button type="button" class="wizCat" data-t="pierre"><span class="wic">🪨</span><span class="wtx"><b>pierre</b></span></button>
+        <button type="button" class="wizCat" data-t="other"><span class="wic">📦</span><span class="wtx"><b>باقي السلع</b></span></button>
+      </div>
+    </div>
+    <div id="wizS2" style="display:none">
+      <div class="wizBadge"><span id="wizBdIc">📦</span><b id="wizBdNm">باقي السلع</b><span class="wfix">الفئة اختيارك — تُحفظ مع السلعة</span></div>
+      <div class="fld"><label>اسم السلعة — بدون الفئة</label>
+        <input id="nName" autocomplete="off"></div>
+      <div class="wizPrev" id="wizPrev" style="display:none"></div>
+      <div class="fld" id="wizSizeFld"><label>القياس — اضغط للاختيار (اختياري)</label>
+        <button type="button" class="wizFac" id="wizSizeBtn"><span class="wfic">📏</span><span class="wftx" id="wizSizeTxt">بدون قياس</span><span class="wfchg">اختيار</span></button></div>
+      <div class="fld"><label id="nQtyLbl">الكمية الأولية (كرتون)</label>
+        <input id="nQty" type="number" inputmode="numeric" min="0" value="0"></div>
+      <div class="fld" id="nPalFld"><label>عدد العلب في Palette (اختياري — من المصنع)</label>
+        <input id="nPal" type="number" inputmode="numeric" min="1" placeholder="مثال: 36"></div>
+      <div class="fld"><label>اسم المصنع — اضغط للاختيار (اختياري)</label>
+        <button type="button" class="wizFac" id="wizFacBtn"><span class="wfic">🏭</span><span class="wftx" id="wizFacTxt">بدون مصنع</span><span class="wfchg">اختيار</span></button></div>
+      <details class="wizMore">
+        <summary>خيارات إضافية — اختياري (حد التنبيه، السعر، الموقع)</summary>
+        <div class="fld"><label>الحد الأدنى للتنبيه</label>
+          <input id="nMin" type="number" inputmode="numeric" min="0" value="5"></div>
+        <div class="fld"><label>السعر (اختياري)</label>
+          <input id="nPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
+        <div class="fld"><label>الموقع (اختياري)</label>
+          <input id="nLoc" placeholder="مثال: الرف A1"></div>
+      </details>
+      <button class="btn" id="dlgNewGo">إضافة</button>
+      <div class="wizRow">
+        <button type="button" class="btn gray" id="wizBack">← تغيير الفئة</button>
+        <button class="btn gray" id="dlgNewCancel">إلغاء</button>
+      </div>
+    </div>
+    <div id="wizFacView" style="display:none">
+      <div class="wizStep">🏭 اختر اسم المصنع — يُضاف في نهاية اسم السلعة</div>
+      <div id="facList" class="facList"></div>
+      <div id="facEmpty" class="facEmpty" style="display:none">لا توجد مصانع مضافة بعد — تُضاف من طرف المدير.</div>
+      <div id="facAddBox" style="display:none">
+        <div class="fld"><label>إضافة مصنع جديد إلى القائمة</label>
+          <input id="facNewName" autocomplete="off" maxlength="60" placeholder="مثال: techno ceram"></div>
+        <button class="btn" id="facAddGo">➕ إضافة المصنع واختياره</button>
+      </div>
+      <div class="wizRow"><button type="button" class="btn gray" id="wizFacBack">← رجوع</button></div>
+    </div>
+    <div id="wizSizeView" style="display:none">
+      <div class="wizStep">📏 اختر القياس — يُضاف بعد اسم السلعة</div>
+      <div id="sizeList" class="facList"></div>
+      <div id="sizeEmpty" class="facEmpty" style="display:none">لا توجد قياسات مضافة بعد — تُضاف من طرف المدير.</div>
+      <div id="sizeAddBox" style="display:none">
+        <div class="fld"><label>إضافة قياس جديد إلى قائمة هذه الفئة</label>
+          <input id="sizeNewName" autocomplete="off" maxlength="60" placeholder="مثال: 30/90"></div>
+        <button class="btn" id="sizeAddGo">➕ إضافة القياس واختياره</button>
+      </div>
+      <div class="wizRow"><button type="button" class="btn gray" id="wizSizeBack">← رجوع</button></div>
+    </div>
   </div>
 </dialog>
 
@@ -2230,6 +2280,27 @@ img{-webkit-user-drag:none;user-select:none}</style>
       <input id="ePal" type="number" inputmode="numeric" min="1" placeholder="مثال: 40"></div>
     <button class="btn" id="dlgEditGo">حفظ التعديلات</button>
     <button class="btn gray" id="dlgEditCancel" style="margin-top:8px">إلغاء</button>
+  </div>
+</dialog>
+
+<!-- ختم 105: نقل سلعة إلى فئة أخرى — قرار المستخدم الصريح، حقل الفئة فقط -->
+<dialog id="dlgMoveCat">
+  <div class="dh">🏷️ تغيير فئة السلعة</div>
+  <div class="db">
+    <p id="mcName" style="margin:0 0 4px;font-weight:800;font-size:14px"></p>
+    <p id="mcCur" style="margin:0 0 10px;font-size:12.5px;color:var(--mut)"></p>
+    <div class="fld"><label>الفئة الجديدة — اخترها بنفسك</label>
+      <div class="rchips" id="mcChips" style="display:flex;flex-wrap:wrap;gap:6px">
+        <button type="button" class="rchip" data-t="motif">🎨 موتيف</button>
+        <button type="button" class="rchip" data-t="12060">🎨 120/60</button>
+        <button type="button" class="rchip" data-t="plante">🌿 plante</button>
+        <button type="button" class="rchip" data-t="parquet">🪵 parquet</button>
+        <button type="button" class="rchip" data-t="pierre">🪨 pierre</button>
+        <button type="button" class="rchip" data-t="other">📦 باقي السلع</button>
+      </div></div>
+    <p style="margin:0 0 10px;font-size:12.5px;color:var(--mut)">النقل يغيّر حقل الفئة فقط — الكمية ومعامل Palette وكل السجلات كما هي، والسلعة تظهر في الفئة الجديدة وتختفي من القديمة بلا أي نسخة مكررة. لا يتحرك أي شيء تلقائياً أبداً.</p>
+    <button class="btn" id="dlgMoveCatGo" disabled>نقل السلعة</button>
+    <button class="btn gray" id="dlgMoveCatCancel" style="margin-top:8px">إلغاء</button>
   </div>
 </dialog>
 
@@ -3064,6 +3135,14 @@ function typeOfName(name) {
   if (n.startsWith("plante")) return "plante";
   return "other";
 }
+/* ختم 105: فئة السلعة الفعلية — الحقل المخزن من الخادم أولاً (قرار المستخدم
+   المحفوظ، ولا استنتاج من الاسم)، والاستنتاج من الاسم للسلع القديمة فقط
+   المسجلة قبل الختم بلا فئة مخزنة. لا يُعاد تصنيف أي شيء تلقائياً. */
+const CAT_KEYS = ["motif", "12060", "plante", "parquet", "pierre", "other"];
+function typeOfRow(p) {
+  const c = String((p && p.category) || "").trim().toLowerCase();
+  return CAT_KEYS.indexOf(c) >= 0 ? c : typeOfName(p.name);
+}
 S.invType = "all";
 try {
   const __st = localStorage.getItem("ceramInvType");
@@ -3098,7 +3177,9 @@ async function loadInventory() {
         rows = rows.filter((p) => !hidden[p.id]);
       } catch (e2) {}
       d = { products: rows.map((p) => ({ id: p.id, name: p.name, qty: p.qty, min: p.min,
-        low: true, unit: p.unit || unitOf(p.name), location: null, price: null })) };
+        low: true, unit: p.unit || (TYPE_META[p.category] && TYPE_META[p.category].unit) || unitOf(p.name),
+        location: null, price: null,
+        category: p.category || "" })) };   /* ختم 105: الفئة والوحدة منها مع المنخفضة */
     } else {
       const qp = [];
       if (S.invQ) qp.push("q=" + encodeURIComponent(S.invQ));
@@ -3110,7 +3191,7 @@ async function loadInventory() {
     if (!fresh()) return;
     /* v139: فلتر الخيار — القائمة تُقص على سلع الخيار المختار فقط (شامل البحث والمنخفضة والمحذوفة) */
     if (S.invType && S.invType !== "all") {
-      const __trows = (d.products || []).filter((p) => typeOfName(p.name) === S.invType);
+      const __trows = (d.products || []).filter((p) => typeOfRow(p) === S.invType);   /* ختم 105: الفئة المخزنة أولاً */
       d = Object.assign({}, d, { products: __trows, total: __trows.length });
     }
     S.invData = d.products || [];
@@ -3214,6 +3295,7 @@ function openRowMenu(id, n, q, u) {   /* v123: q/u = الكمية والوحدة
       /* v123: عاد الجرد بصيغة أذكى — تكتب العدد الفعلي والخادم يحسب الفارق بنفسه */
       h += mk("reconcile", "⚖️ ضبط الكمية الفعلية", "soft-g");
       h += mk("edit", "✏️ تعديل البيانات", "soft-e");
+      h += mk("movecat", "🏷️ تغيير الفئة", "soft-e");   /* ختم 105: نقل صريح — قرار المستخدم وحده */
       h += mk("del", "🗑 حذف (أرشفة)", "red");
     }
   }
@@ -3227,6 +3309,7 @@ function openRowMenu(id, n, q, u) {   /* v123: q/u = الكمية والوحدة
       if (act === "add" || act === "remove" || act === "reconcile")
         openQty(act, mid, mn, (q != null && q !== "" && !isNaN(+q)) ? +q : null, u);
       else if (act === "edit") invEdit(mid);
+      else if (act === "movecat") invMoveCat(mid, mn);   /* ختم 105 */
       else if (act === "del") invDelete(mid, mn);
       else if (act === "restore") invRestore(mid, mn);
       else if (act === "purge" && window.invPurge) window.invPurge(mid, mn);
@@ -3254,15 +3337,21 @@ async function invEdit(id) {
   $("#ePal").placeholder = (p.pal != null && +p.pal >= 1)
     ? "الحالي: " + p.pal + " — اتركه فارغاً ليبقى" : "غير مسجل — مثال: 36";
   S.palEditOld = (p.pal != null && +p.pal >= 1) ? +p.pal : null;   /* ختم 101: المعامل قبل التعديل */
+  $("dlgEdit").dataset.cat = String(p.category || "");   /* ختم 105: الفئة المخزنة مع النافذة */
   _palFldSyncEdit();   /* ختم 102 */
   $("#dlgEdit").dataset.pid = String(id);
   $("#dlgEdit").showModal();
 }
 $("#dlgEditCancel").addEventListener("click", () => $("#dlgEdit").close());
-/* ختم 104: حقل Palette في التعديل يخفى حيّاً مع اسمي motif وplante فقط */
+/* ختم 105: حقل Palette في التعديل يخفى حيّاً مع فئتي motif وplante —
+   الفئة المخزنة أولاً، وقراءة الاسم للسلع القديمة بلا فئة مخزنة */
 function _palFldSyncEdit() {
   const f = $("#ePalFld"); if (!f) return;
-  f.style.display = _isPalExcludedName($("#eName").value) ? "none" : "";
+  const cat = String($("#dlgEdit").dataset.cat || "");
+  const excluded = (CAT_KEYS.indexOf(cat) >= 0)
+    ? (cat === "motif" || cat === "plante")
+    : _isPalExcludedName($("#eName").value);
+  f.style.display = excluded ? "none" : "";
 }
 $("#eName").addEventListener("input", _palFldSyncEdit);
 $("#dlgEditGo").addEventListener("click", async () => {
@@ -4432,6 +4521,7 @@ function invEditFrom(p) {
   $("#ePal").placeholder = (p.pal != null && +p.pal >= 1)
     ? "الحالي: " + p.pal + " — اتركه فارغاً ليبقى" : "غير مسجل — مثال: 36";
   S.palEditOld = (p.pal != null && +p.pal >= 1) ? +p.pal : null;   /* ختم 101: المعامل قبل التعديل */
+  $("dlgEdit").dataset.cat = String(p.category || "");   /* ختم 105: الفئة المخزنة مع النافذة */
   _palFldSyncEdit();   /* ختم 102 */
   $("#dlgEdit").dataset.pid = String(p.id);
   $("#dlgEdit").showModal();
@@ -4541,7 +4631,7 @@ $("#dlgNewGo").addEventListener("click", async () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, quantity: qty, minimum_stock: min,
         price: $("#nPrice").value || 0, location: $("#nLoc").value.trim(),
-        palette: $("#nPal").value })
+        palette: $("#nPal").value, category: S.newType })   /* ختم 105: الفئة الصريحة تُخزَّن — لا استنتاج من الاسم */
     });
     $("#dlgNew").close(); toast(d.message || "تمت الإضافة."); try { window.__wizAdded && window.__wizAdded(name); } catch (_e) {} loadInventory();
     pollNotifs();
@@ -5300,7 +5390,7 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "103";
+const APP_VER = "105";   /* ختم 105: مطابق لـ PWA_VERSION في الخادم وختم sw.js */
 S.updDismissed = (function(){try{return localStorage.getItem("pwa_upd_seen")||""}catch(e){return ""}})();
 /* ─── v168: التحديث الذاتي — الإصلاح الدائم لتعارض «الإصدار قديم/الخادم جديد» ───
    نسخة Pages ملفها ثابت لا يتغير إلا بإعادة النشر اليدوي؛ لذا عند اكتشاف إصدار
@@ -8041,10 +8131,12 @@ details.wizMore .fld{margin-bottom:9px}
    وبعد الحفظ تمييز السلعة الجديدة في قائمة المخزون عبر window.__wizAdded. */
 (function () {
   function $(s) { return document.querySelector(s); }
-  var WNAMES = { motif: "موتيف", "12060": "120/60", plante: "plante", other: "باقي السلع" };
-  var WICONS = { motif: "🎨", "12060": "🎨", plante: "🌿", other: "📦" };
+  var WNAMES = { motif: "موتيف", "12060": "120/60", plante: "plante",
+                 parquet: "parquet", pierre: "pierre", other: "باقي السلع" };   /* ختم 105: الفئتان الجديدتان في المعالج */
+  var WICONS = { motif: "🎨", "12060": "🎨", plante: "🌿", parquet: "🪵", pierre: "🪨", other: "📦" };
   var WPH = { motif: "مثال: decor beige 60x60", "12060": "مثال: loire gris",
-              plante: "مثال: blanche 30/60", other: "مثال: hexa ceram decor beige 30/90" };
+              plante: "مثال: blanche 30/60", parquet: "مثال: oak 20/75",
+              pierre: "مثال: beige 30/60", other: "مثال: hexa ceram decor beige 30/90" };
   function wizShow1() {
     var a = $("#wizS1"), b = $("#wizS2");
     if (a) a.style.display = "";
@@ -12226,6 +12318,71 @@ document.addEventListener("click", function (ev) {
   };
 })();
 
+</script>
+<script id="stamp105js">
+/* ═══ ختم 105: نقل سلعة بين الفئات — قرار المستخدم الصريح حصراً ═══
+   بلاغ المالك: «فكرة اضافة سلعة من فئة باقي السلع الى فئة اخرى لم تتحقق
+   ولا يمكن حذف سلعة من فئة ما». هذا الزر هو الطريق الوحيد للنقل: يختار
+   المستخدم الفئة الهدف بنفسه ويؤكد، والخادم يغيّر حقل الفئة فقط — لا
+   اسم ولا كمية ولا معامل Palette ولا سجلات، ولا نسخة مكررة، ولا يتحرك
+   أي شيء تلقائياً أبداً. إعادة السلعة إلى «باقي السلع» = إخراجها من
+   فئتها الحالية. */
+(function () {
+  "use strict";
+  if (window.__stamp105always) return;
+  window.__stamp105always = 1;
+  var CAT_LABEL = { motif: "موتيف", "12060": "120/60", plante: "plante",
+                    parquet: "parquet", pierre: "pierre", other: "باقي السلع" };
+  var CAT_ICON = { motif: "🎨", "12060": "🎨", plante: "🌿", parquet: "🪵", pierre: "🪨", other: "📦" };
+  function $(s) { return document.querySelector(s); }
+  var mcId = 0, mcCat = "", mcCur = "";
+
+  window.invMoveCat = function (id, name) {
+    var p = null;
+    try { p = ((typeof S !== "undefined" && S.invData) || []).find(function (x) { return x.id === id; }) || null; } catch (e) {}
+    mcId = id; mcCat = "";
+    mcCur = (p && typeof typeOfRow === "function" ? typeOfRow(p) : "") || "other";
+    var nm = $("#mcName"), cu = $("#mcCur");
+    if (nm) nm.textContent = (CAT_ICON[mcCur] || "📦") + " " + (name || (p && p.name) || "");
+    if (cu) cu.textContent = "الفئة الحالية: " + (CAT_LABEL[mcCur] || mcCur)
+      + " — اختر الفئة الجديدة ثم اضغط «نقل السلعة».";
+    var chips = $("#mcChips");
+    if (chips) chips.querySelectorAll(".rchip").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.t === mcCur);
+      b.disabled = (b.dataset.t === mcCur);   /* الفئة نفسها = لا معنى للنقل */
+    });
+    var gb = $("#dlgMoveCatGo"); if (gb) gb.disabled = true;
+    var dlg = $("#dlgMoveCat");
+    if (dlg && !dlg.open) { try { dlg.showModal(); } catch (e2) {} }
+  };
+
+  var box = $("#mcChips");
+  if (box) box.querySelectorAll(".rchip").forEach(function (b) {
+    b.addEventListener("click", function () {
+      mcCat = b.dataset.t || "";
+      box.querySelectorAll(".rchip").forEach(function (x) { x.classList.toggle("on", x === b); });
+      var gb = $("#dlgMoveCatGo"); if (gb) gb.disabled = (!mcCat || mcCat === mcCur);
+    });
+  });
+
+  var go = $("#dlgMoveCatGo");
+  if (go) go.addEventListener("click", async function () {
+    if (!mcId || !mcCat || mcCat === mcCur) return;
+    var btn = go; btn.disabled = true;
+    try {
+      var d = await api("/api/products/set_category", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: mcId, category: mcCat })
+      });
+      try { $("#dlgMoveCat").close(); } catch (e1) {}
+      toast(d.message || "تم النقل.");
+      if (typeof loadInventory === "function") loadInventory();
+    } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; }
+  });
+  var cx = $("#dlgMoveCatCancel");
+  if (cx) cx.addEventListener("click", function () { try { $("#dlgMoveCat").close(); } catch (e) {} });
+})();
 </script>
 </body>
 </html>
