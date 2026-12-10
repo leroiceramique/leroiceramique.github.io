@@ -1372,8 +1372,16 @@ async function api(path, opts) {
     return p;
   }
   if (m !== "GET") {
-    if (window.INV97 && window.INV97.blockWrite())
-      throw new Error("📴 أنت بدون إنترنت — التغييرات تتطلب اتصالاً؛ التصفح الآن للقراءة فقط وسيتوفر التغيير تلقائياً عند عودة الاتصال.");
+    if (window.INV97 && window.INV97.blockWrite()) {
+      /* ختم 98: حالتان — بلا شبكة فعلاً (navigator.onLine=false) يُرفض فوراً كما في ختم 97؛
+         أما الالتصاق بعد مهلة/انقطاع عابر فقد عاد الاتصال غالباً فيُقاس بمسبار حقيقي سريع:
+         نجاحه يمحو العلم ويُكمل التغيير فوراً وفشله يعيد رسالة القراءة فقط — لا مزيد حصر في وضع ميت */
+      if (window.INV97.hardOffline())
+        throw new Error("📴 أنت بدون إنترنت — التغييرات تتطلب اتصالاً؛ التصفح الآن للقراءة فقط وسيتوفر التغيير تلقائياً عند عودة الاتصال.");
+      const __probeOk = await window.INV97.probeNow();
+      if (!__probeOk)
+        throw new Error("📴 لا يوجد اتصال بالخادم الآن — التصفح للقراءة فقط، وسيتوفر التغيير تلقائياً عند عودة الاتصال.");
+    }
     apiCacheClear();
   }
   return _apiRaw(path, opts);
@@ -1383,7 +1391,9 @@ async function _apiRaw(path, opts) {
   const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, opts.timeout || API_TIMEOUT) : null;
   let res;
-  if (window.INV97 && window.INV97.isOffline())   /* ختم 97: لا انتظار مهلة على شبكة مقطوعة — النسخة المحفوظة فوراً */
+  if (window.INV97 && window.INV97.hardOffline())   /* ختم 97+98: الإسقاط الفوري عند غياب الشبكة فعلاً فقط؛
+       الالتصاق وحده (مهلة/انقطاع عابر) يُجرَّب على الشبكة الحقيقية — نجاح أول طلب يمحو العلم
+       فينكسر حصر وضع القراءة فقط القديم الذي كان يجعل الاسترداد مستحيلاً بلا حدث نظام */
     throw new Error("لا يوجد اتصال بالخادم — تحقق من الشبكة.");
   try {
     res = await fetch(path, Object.assign({ credentials: "same-origin" }, opts, ctrl ? { signal: ctrl.signal } : {}));
@@ -1400,6 +1410,7 @@ async function _apiRaw(path, opts) {
     throw new Error((data && data.error) || (res.status >= 500 ? "خطأ في الخادم — حاول بعد قليل." : "خطأ غير متوقع."));
   }
   if (bad && res.status !== 204) throw new Error("استجابة غير صالحة من الخادم — أعد المحاولة.");
+  if (res.ok && window.INV97) { try { window.INV97.netOk(); } catch (_e98) {} }   /* ختم 98: أي نجاح يمحو الالتصاق فوراً — شفاء ذاتي من كل الطرق */
   return data;
 }
 /* جلب ملف (صورة الوصل) بنفس المهلة — رسائل عربية */
@@ -4111,7 +4122,18 @@ setTimeout(checkAppUpdate, 8000);     /* فحص أول بعد الإقلاع ب�
    عند الانقطاع تعمل القائمة من آخر نسخة: بحث وتبويبات (الكل/منخفضة/
    المحذوفة) للقراءة فقط، وشريط يوضّح عمر النسخة، وأي عملية تغيير تُرفض
    برسالة واضحة، وعند عودة الاتصال يُحدَّث كل شيء تلقائياً.
-   بلا أي تغيير على الخادم ولا على عقد التكامل — واجهة محلية خالصة. */
+   بلا أي تغيير على الخادم ولا على عقد التكامل — واجهة محلية خالصة.
+   ── ختم 98: شفاء الوضع العالق ──
+   البلاغ: التطبيق يظل «بدون إنترنت — قراءة فقط» بعد عودة الشبكة رغم أن
+   الاتصال يعمل (فئة مضافة تظهر فارغة على لقطة قديمة وكل تغيير مرفوض).
+   الجذر: العلم يلصق عند أول فشل (انقطاع عابر أو مهلة طلب 25ث على استضافة
+   توقظ) والاسترداد كان محصوراً بحدثي online/visibilitychange من النظام
+   (والقشرة لا تطلقهما موثوقاً) بينما كل الطلبات تُسقط قبل أي محاولة
+   فاستحيل نجاح يمحو العلم — حصر كامل. الحل: (1) الإسقاط الفوري فقط عند
+   غياب الشبكة فعلاً (2) مسبار استرداد حقيقي على /api/status بلا طبقة api
+   ولا كاش ولا تكرار متوازٍ (3) أي طلب ناجح يمحو العلم فوراً (4) زر
+   «حاول مجدداً الآن» على البانر + مسبار خلفي كل 45 ث عند ظهور الصفحة.
+   ضمانات ختم 97 كما هي: لا كتابة تُنفَّذ ولا طابور إرسال أثناء الانقطاع. */
 (function () {
   "use strict";
   const KEY = "ceram_inv97_snapshot";
@@ -4205,10 +4227,20 @@ setTimeout(checkAppUpdate, 8000);     /* فحص أول بعد الإقلاع ب�
       const app = q97("#app");
       if (app && app.firstChild) app.insertBefore(banner, app.firstChild);
     }
-    if (banner) banner.textContent = "📴 أنت بدون إنترنت — تتصفح آخر نسخة محفوظة من المخزون (" + ageText(s.t) + "). التصفح للقراءة فقط وسيُحدَّث كل شيء تلقائياً عند عودة الاتصال.";
+    if (banner) banner.innerHTML = "📴 أنت بدون إنترنت — تتصفح آخر نسخة محفوظة من المخزون (" + ageText(s.t)
+      + "). التصفح للقراءة فقط وسيُحدَّث كل شيء تلقائياً عند عودة الاتصال. "
+      + '<a href="#" id="inv97Retry" style="color:#1f4fd8;font-weight:700;text-decoration:none;white-space:nowrap">🔄 حاول مجدداً الآن</a>';
+    /* ختم 98: زر استرداد يدوي — مخرج مضمون حتى لو لم يُطلق النظام حدث online أبداً */
+    const __r = q97("#inv97Retry");
+    if (__r) __r.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      if (typeof toast === "function") toast("🔄 جارِ قياس الاتصال…");
+      probe();
+    });
   }
   function hideBanner() { if (banner) { try { banner.remove(); } catch (e) {} banner = null; } }
-  function isOffline() { return offline || (typeof navigator !== "undefined" && navigator.onLine === false); }
+  function hardOffline() { return typeof navigator !== "undefined" && navigator.onLine === false; }
+  function isOffline() { return offline || hardOffline(); }
   function netFail() {
     /* بلا بانر قبل الدخول — شاشة الإقلاع لها مسارها الخاص (زر النسخة المحفوظة) */
     if (typeof S === "undefined" || !S.user) return;
@@ -4232,6 +4264,29 @@ setTimeout(checkAppUpdate, 8000);     /* فحص أول بعد الإقلاع ب�
       if (fn) fn();
     } catch (e) {}
   }
+  /* ختم 98: مسبار استرداد حقيقي — يلمس الخادم مباشرة (بلا طبقة api ولا كاش ولا
+     تسجيل netFail عند فشله) وبلا تكرار متوازٍ؛ نجاحه يمحو العلم ويحدّث الشاشة */
+  let _probeInflight = null;
+  function probe() {
+    if (_probeInflight) return _probeInflight;
+    const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 8000) : null;
+    _probeInflight = fetch("/api/status?probe=" + Date.now(),
+                           { credentials: "same-origin", cache: "no-store",
+                             signal: ctrl ? ctrl.signal : undefined })
+      .then((r) => {
+        if (t) clearTimeout(t); _probeInflight = null;
+        if (r && r.ok) { netOk(); return true; }
+        return false;
+      })
+      .catch(() => { if (t) clearTimeout(t); _probeInflight = null; return false; });
+    return _probeInflight;
+  }
+  function probeNow() { return probe(); }
+  /* ختم 98: مسبار خلفي كل 45 ثانية عند ظهور الصفحة — الشفاء الذاتي حتى بلا تفاعل */
+  setInterval(() => {
+    try { if (!document.hidden && !hardOffline() && offline) probe(); } catch (e) {}
+  }, 45000);
   function blockWrite() { return isOffline(); }
   /* يُستدعى من catch في loadInventory — يرسم النسخة المحفوظة إن وُجدت ويقول للسطر الاستدعائي «توقفي هنا» */
   function fallback(box, err) {
@@ -4282,7 +4337,8 @@ setTimeout(checkAppUpdate, 8000);     /* فحص أول بعد الإقلاع ب�
     try { if (!document.hidden && navigator.onLine && offline) netOk(); } catch (e) {}
   });
   window.INV97 = { saveMe, note, netFail, netOk, blockWrite, fallback,
-                   hasSavedSession, bootEnter, isOffline, ageText, _load: load };
+                   hasSavedSession, bootEnter, isOffline, hardOffline, probe, probeNow,
+                   ageText, _load: load };
 })();
 </script>
 <script id="v93js">
