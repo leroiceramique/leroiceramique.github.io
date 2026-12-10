@@ -874,7 +874,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
         <div class="stat" id="cardLow" title="اضغط لعرض السلع المنخفضة"><b id="sLow">—</b><span>منخفض</span></div>
         <div class="stat" id="cardToday" title="اضغط لعرض حركة اليوم"><b id="sToday">—</b><span>حركة اليوم</span></div>
       </div>
-      <div id="homeOrd"></div>
+      <div id="homeOrd"><div class="row" id="homeOrdRow" style="cursor:pointer"><div class="info"><b>الطلبات</b><span>⏳ جارٍ تحديث عدد الطلبات…</span></div><span class="badge">عرض ←</span></div></div>
       <div id="homeOil"></div>
       <div id="installBox"></div>
       <p class="hint" style="margin-top:16px;opacity:.65">الإصدار __PWA_VER__</p>
@@ -1385,7 +1385,10 @@ async function api(path, opts) {
     return p;
   }
   if (m !== "GET") {
-    if (window.INV97 && window.INV97.blockWrite())
+    /* ختم 111: رفض الكتابة عند غياب الشبكة فعلاً فقط — العلم اللاصق لا يمنع
+       محاولة النجاح التي تكسر حصر «القراءة فقط» العابر عبر netOk */
+    if (window.INV97 && window.INV97.blockWrite()
+        && typeof navigator !== "undefined" && navigator.onLine === false)
       throw new Error("📴 أنت بدون إنترنت — التغييرات تتطلب اتصالاً؛ التصفح الآن للقراءة فقط وسيتوفر التغيير تلقائياً عند عودة الاتصال.");
     apiCacheClear();
   }
@@ -1396,7 +1399,8 @@ async function _apiRaw(path, opts) {
   const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, opts.timeout || API_TIMEOUT) : null;
   let res;
-  if (window.INV97 && window.INV97.isOffline())   /* ختم 97: لا انتظار مهلة على شبكة مقطوعة — النسخة المحفوظة فوراً */
+  if (window.INV97 && window.INV97.isOffline()
+      && typeof navigator !== "undefined" && navigator.onLine === false)   /* ختم 111: الإسقاط عند غياب الشبكة فعلاً فقط — الحصر العابر يُجرَّب على الشبكة فينكسر */
     throw new Error("لا يوجد اتصال بالخادم — تحقق من الشبكة.");
   try {
     res = await fetch(path, Object.assign({ credentials: "same-origin" }, opts, ctrl ? { signal: ctrl.signal } : {}));
@@ -1794,10 +1798,17 @@ function showApp(me) {
   if (S.user.role === "pending") { showGoogleWait(); return; }
   /* v178: الثيم الشخصي يصل مع /api/me — ثيم حسابك أنت فقط؛ ومن بلا ثيم شخصي يعود للافتراضي (بلا ثيم مدير عالمي)
      v179: وضع العرض أيضاً يتبع الحساب (نهاري/ليلي/حسب النظام) — يُطبَّق فوراً ويُخزَّن كاشاً بالجهاز */
+  /* ختم 111: اختيارك المحلي الأخير للثيم هو السيد — إن وُجد اختيار محفوظ بهذا
+     الجهاز (ceram_theme) يُطبَّق كما هو بلا أي كتابة فوقه، وقيمة الحساب
+     (theme_mode) تُستخدم فقط لأول جهاز بلا اختيار — فلا يعود الثيم تلقائياً
+     إلى ثيم معين عند كل فتح ولا بين التحديثات */
   try {
+    var _localThemeMode = null;
+    try { _localThemeMode = localStorage.getItem("ceram_theme"); } catch (_eLT) {}
+    if (_localThemeMode) applyTheme(_localThemeMode, false);
+    else applyTheme(typeof me.theme_mode === "string" && me.theme_mode ? me.theme_mode : "system", true);
     if (me.theme && ORG_THEMES[me.theme]) applyOrgTheme(me.theme);
     else if (S.orgTheme && S.orgTheme !== "discord") applyOrgTheme("discord");
-    applyTheme(typeof me.theme_mode === "string" && me.theme_mode ? me.theme_mode : "system", true);
   } catch (e120) {}
   $("#login").style.display = "none"; $("#app").style.display = "flex";
   applyPerms();
@@ -1942,15 +1953,19 @@ async function loadHome() {
     $("#sLow").textContent = d.stats.low;
     $("#sToday").textContent = d.stats.today;
     const np = d.stats.pending || 0, ni = d.stats.incoming || 0;
+    /* ختم 111: بطاقة الطلبات المعلقة مثبتة دائماً على الرئيسية — من أول فتح (⏳)
+       ثم العدّ الحي، ولا تُفرَّغ أبداً حتى بصفر طلبات ولا عند فشل الشبكة —
+       نفس الثبات كأزرار الرئيسية والمخزون والفاتورة والمستخدمين */
     const ordBox = $("#homeOrd");
-    if (np || ni) {
+    if (ordBox) {
       ordBox.innerHTML = '<div class="row" style="cursor:pointer" id="homeOrdRow"><div class="info"><b>الطلبات</b>'
-        + '<span>' + (np ? "🔴 " + np + " معلق" : "") + (np && ni ? " • " : "")
-        + (ni ? "🚚 " + ni + " توريد" : "") + '</span></div>'
+        + '<span>' + (np || ni
+          ? (np ? "🔴 " + np + " معلق" : "") + (np && ni ? " • " : "") + (ni ? "🚚 " + ni + " توريد" : "")
+          : "✅ لا توجد طلبات معلقة الآن") + '</span></div>'
         + '<span class="badge">عرض ←</span></div>';
-    } else { ordBox.innerHTML = ""; }
-    const hr = $("#homeOrdRow");
-    if (hr) hr.addEventListener("click", () => switchView("v-ord"));
+      const hr = $("#homeOrdRow");
+      if (hr) hr.addEventListener("click", () => switchView("v-ord"));
+    }
     const oil = $("#homeOil");
     if (d.oil) {
       const pct = Math.max(0, Math.min(100, Math.round((d.oil.since / d.oil.limit) * 100)));
