@@ -1193,6 +1193,19 @@ img{-webkit-user-drag:none;user-select:none}</style>
   </div>
 </dialog>
 
+<!-- ختم 110: تغيير الفئة — نقل السلعة إلى فئة ختم 104 بنقرة من قائمة ⋮ -->
+<dialog id="dlgCat">
+  <div class="dh">🏷️ تغيير الفئة</div>
+  <div class="db">
+    <p id="dlgCatTitle" style="margin:0 0 6px;font-weight:800;font-size:14px"></p>
+    <p id="dlgCatCur" style="margin:0 0 12px;font-size:13px;color:var(--mut)"></p>
+    <div class="rchips" id="dlgCatChips" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+    <p style="margin:10px 0 0;font-size:12.5px;color:var(--mut)">النقل بإعادة تسمية آمنة: بادئة الفئة تُركَّب على اسم السلعة مع حفظ القياس والمصنع — الكمية وسجل الحركة لا يمسان إطلاقاً.</p>
+    <button class="btn" id="dlgCatGo">حفظ الفئة الجديدة</button>
+    <button class="btn gray" id="dlgCatCancel" style="margin-top:8px">إلغاء</button>
+  </div>
+</dialog>
+
 <!-- ختم 100: تطبيق معامل Palette على سلع أخرى (نفس القياس/نفس المصنع) -->
 <dialog id="dlgPalApply">
   <div class="dh">⚙️ تطبيق معامل Palette على سلع أخرى</div>
@@ -2135,6 +2148,7 @@ function openRowMenu(id, n, q, u) {   /* v123: q/u = الكمية والوحدة
       /* v123: عاد الجرد بصيغة أذكى — تكتب العدد الفعلي والخادم يحسب الفارق بنفسه */
       h += mk("reconcile", "⚖️ ضبط الكمية الفعلية", "soft-g");
       h += mk("edit", "✏️ تعديل البيانات", "soft-e");
+      h += mk("cat", "🏷️ تغيير الفئة", "soft-e");   /* ختم 110 */
       h += mk("del", "🗑 حذف (أرشفة)", "red");
     }
   }
@@ -2148,6 +2162,7 @@ function openRowMenu(id, n, q, u) {   /* v123: q/u = الكمية والوحدة
       if (act === "add" || act === "remove" || act === "reconcile")
         openQty(act, mid, mn, (q != null && q !== "" && !isNaN(+q)) ? +q : null, u);
       else if (act === "edit") invEdit(mid);
+      else if (act === "cat") invChangeCat(mid);   /* ختم 110 */
       else if (act === "del") invDelete(mid, mn);
       else if (act === "restore") invRestore(mid, mn);
     }));
@@ -2203,6 +2218,65 @@ $("#dlgEditGo").addEventListener("click", async () => {
     const _pn = (_pv && +_pv >= 1) ? parseInt(_pv, 10) : null;
     if (_pn && _pn !== S.palEditOld) _palAskApply(_pn, id, S.palEditOld);
   } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; }
+});
+/* ── ختم 110: تغيير الفئة — زر في قائمة ⋮ ينقل السلعة لفئة ختم 104 بإعادة تسمية آمنة ── */
+function _catStripPrefix(name) {
+  return String(name || "").replace(/^(motif|plante|parquet|pierre|120\/60|120x60|120×60)\s+/i, "").trim();
+}
+function _catComposeName(name, t) {
+  const base = _catStripPrefix(name);
+  const meta = TYPE_META[t];
+  const prefix = meta ? meta.prefix : "";
+  return (prefix ? prefix + " " + base : base).replace(/\s+/g, " ").trim();
+}
+async function invChangeCat(id) {
+  let p = (S.invData || []).find((x) => x.id === id);
+  if (!p) { toast("أعد تحميل القائمة أولاً.", true); return; }
+  if (p.location == null) {   /* v46: سطر من /api/low — اجلب البيانات كاملة قبل التعديل */
+    try {
+      const d = await api("/api/product/" + id);
+      if (d && d.product && !d.product.limited) p = { ...p, ...d.product };
+    } catch (e) {}
+  }
+  const cur = typeOfName(p.name || "");
+  $("#dlgCatTitle").textContent = "🏷️ تغيير الفئة — " + (p.name || "");
+  $("#dlgCatCur").textContent = "الفئة الحالية: " + (TYPE_LABEL[cur] || cur) + " — اختر الفئة الجديدة:";
+  const bx = $("#dlgCatChips");
+  bx.innerHTML = ["motif", "12060", "plante", "parquet", "pierre", "other"].map((t) =>
+    '<button type="button" class="rchip' + (t === cur ? " on" : "") + '" data-t="' + t + '">' + (TYPE_LABEL[t] || t) + '</button>').join("");
+  bx.querySelectorAll(".rchip").forEach((b) => b.addEventListener("click", () => {
+    bx.querySelectorAll(".rchip").forEach((x) => x.classList.remove("on"));
+    b.classList.add("on");
+  }));
+  $("#dlgCat").dataset.pid = String(id);
+  const dlg = $("#dlgCat");
+  if (!dlg.open) { try { dlg.showModal(); } catch (e) {} }
+}
+$("#dlgCatCancel").addEventListener("click", () => { try { $("#dlgCat").close(); } catch (e) {} });
+$("#dlgCatGo").addEventListener("click", async () => {
+  const id = +($("#dlgCat").dataset.pid || 0);
+  const p = (S.invData || []).find((x) => x.id === id);
+  if (!p) { try { $("#dlgCat").close(); } catch (e) {} return; }
+  const sel = $("#dlgCatChips").querySelector(".rchip.on");
+  if (!sel) { toast("اختر الفئة الجديدة أولاً.", true); return; }
+  const t = sel.dataset.t;
+  const newName = _catComposeName(p.name, t);
+  if (newName.length < 2) { toast("تعذّر تركيب الاسم الجديد — عدّل الاسم من تعديل البيانات.", true); return; }
+  if (newName === String(p.name || "").trim()) { toast("السلعة في هذه الفئة أصلاً."); try { $("#dlgCat").close(); } catch (e) {} return; }
+  const btn = $("#dlgCatGo"); btn.disabled = true;
+  try {
+    const d = await api("/api/products/edit", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, name: newName,
+        location: p.location || "",
+        price: p.price ? String(p.price) : "",
+        minimum_stock: p.min != null ? String(p.min) : "5",
+        palette: "" })
+    });
+    $("#dlgCat").close(); toast("✅ الفئة الآن: " + (TYPE_LABEL[t] || t) + " — " + newName);
+    loadInventory(); pollNotifs();
+  } catch (e) { toast(e.message || "تعذر الحفظ.", true); }
   finally { btn.disabled = false; }
 });
 /* ── v41: حذف ناعم + استعادة ── */
