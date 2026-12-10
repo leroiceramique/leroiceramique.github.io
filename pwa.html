@@ -4214,7 +4214,7 @@ setTimeout(checkAppUpdate, 8000);     /* فحص أول بعد الإقلاع ب�
       else badge = p.l ? '<span class="badge r">' + (+p.q || 0) + unit + '</span>'
                        : '<span class="badge g">' + (+p.q || 0) + unit + '</span>';
       const sub = (p.lo ? esc97(p.lo) + (p.pr ? " — السعر: " + p.pr : "") : "التفاصيل تظهر عند عودة الاتصال");
-      return '<div class="row"><div class="info"><b>' + esc97(p.n) + '</b><span>' + sub + '</span></div>' + badge + '</div>';
+      return '<div class="row" data-inv97row="1"><div class="info"><b>' + esc97(p.n) + '</b><span>' + sub + '</span></div>' + badge + '</div>';
     }).join("");
   }
   function showBanner() {
@@ -4297,13 +4297,25 @@ setTimeout(checkAppUpdate, 8000);     /* فحص أول بعد الإقلاع ب�
     const arch = tab === "arch";
     const rows = filterRows(arch ? s.arch : s.live, tab, (typeof S !== "undefined") ? S.invQ : "");
     if (!rows.length) {
+      /* ختم 109: رسالة الفئة الفارغة تشرح نفسها — الفئة المضافة حديثاً أحدث من اللقطة المحفوظة */
+      const __tName = (typeof S !== "undefined" && S.invType && S.invType !== "all"
+        && typeof TYPE_LABEL !== "undefined") ? (TYPE_LABEL[S.invType] || S.invType) : "";
       box.innerHTML = '<p class="empty">' + (arch
         ? "لا توجد سلع محذوفة في النسخة المحفوظة."
-        : "لا نتائج في النسخة المحفوظة (حُفظت آخر مرة: " + ageText(s.t) + ").") + '</p>';
+        : "لا نتائج في النسخة المحفوظة (حُفظت آخر مرة: " + ageText(s.t) + ")."
+          + (__tName ? " فئة «" + esc97(__tName) + "» قد تكون أحدث من هذه النسخة — سلعها تظهر تلقائياً عند عودة الاتصال." : "")) + '</p>';
       return true;
     }
     box.innerHTML = rowsHtml(rows, arch)
-      + '<p class="empty" style="font-size:12px;opacity:.85">📴 نسخة محفوظة بتاريخ ' + ageText(s.t) + ' — للقراءة فقط</p>';
+      + '<p class="empty" style="font-size:12px;opacity:.85">📴 نسخة محفوظة بتاريخ ' + ageText(s.t) + ' — للقراءة فقط'
+      + (typeof APP_VER !== "undefined" ? " (الإصدار " + APP_VER + ")" : "") + '</p>';
+    /* ختم 109: سطور النسخة المحفوظة تتفاعل بالنقر برسالة واضحة — لا مزيد «اختفاء» صامت للخيارات */
+    try {
+      box.querySelectorAll("[data-inv97row]").forEach((el) => el.addEventListener("click", () => {
+        if (typeof toast === "function")
+          toast("📴 نسخة محفوظة للقراءة فقط — عند عودة الاتصال تُفتح السلعة بخياراتها الكاملة ويصبح تغيير الفئة متاحاً");
+      }));
+    } catch (e) {}
     try {
       const __oc = document.getElementById("invCount"); if (__oc) __oc.remove();
       const c = document.createElement("div");
