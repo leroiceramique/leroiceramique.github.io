@@ -1160,6 +1160,25 @@ img{-webkit-user-drag:none;user-select:none}</style>
         <button type="button" class="rchip" data-t="pierre">🪨 pierre</button>
         <button type="button" class="rchip on" data-t="other">📦 باقي السلع</button>
       </div></div>
+    <div class="fld" data-lr="fixed"><label>📏 القياس (المقاس)</label>
+      <select id="lrSizeSel">
+        <option value="">بدون — القياس مكتوب في الاسم</option>
+        <option>120/60</option>
+        <option>60/60</option>
+        <option>30/60</option>
+        <option>08/60</option>
+        <option>30/90</option>
+        <option>80/60</option>
+        <option>20/75</option>
+        <option>18/60</option>
+        <option>08/45</option>
+        <option>08/33</option>
+        <option>108/60</option>
+        <option value="__manual">آخر — سأكتبه في الاسم بنفسي</option>
+      </select></div>
+    <div class="fld" data-lr="fixed"><label>🏭 المصنع (يُكتب في بداية اسم السلعة)</label>
+      <input id="lrFactIn" list="lrFactList" placeholder="اسم المصنع — اتركه فارغاً إن كان مكتوباً في الاسم">
+      <datalist id="lrFactList"></datalist></div>
     <div class="fld"><label>اسم السلعة (كامل وواضح)</label>
       <input id="nName" placeholder="مثال: hexa ceram decor beige 30/90"></div>
     <div class="fld"><label id="nQtyLbl">الكمية الأولية (كرتون)</label>
@@ -4888,4 +4907,89 @@ html[data-theme="dark"] nav.tabs button.on{color:var(--gold)}
 
 </style>
 <!--v112-b: حارس نهاية الطبقة — بلا أي منطق ولا عناصر؛ يبقى خارج كل مراسي الخادم -->
+
+<!-- ═══ حقلا القياس والمصنع الثابتان + الحماية الذاتية — v112-e ═══ -->
+<style id="lr-wiz-css">#dlgNew #lrSizeSel,#dlgNew #lrFactIn{width:100%}
+#dlgNew #lrSizeSel:focus,#dlgNew #lrFactIn:focus{outline:none;border-color:var(--gold, var(--brand, #888))}
+</style>
+<script id="lr-wiz-js">
+(function () {
+  "use strict";
+  /* ═══ حقلا القياس والمصنع الثابتان — حماية ذاتية (v112-e) ═══
+     المالك: «عودة خيارات المقاس والمصنع لواجهة اضافة السلعة الجديدة وتثبيتها
+     وحمايتها من اي مساس». هذه الطبقة جزء من الملف: لا يحقنها الخادم ولا يجرّدها
+     أي مرساة (ذيل المستند بعد </html>)، وأي إعادة بناء للنافذة تعيد بناء
+     الحقلين فوراً، والتكوين عند الحفظ يسبق معالج الأساس (مرحلة الالتقاط). */
+  var FLD = `<div class="fld" data-lr="fixed"><label>📏 القياس (المقاس)</label>  <select id="lrSizeSel">    <option value="">بدون — القياس مكتوب في الاسم</option>    <option>120/60</option>    <option>60/60</option>    <option>30/60</option>    <option>08/60</option>    <option>30/90</option>    <option>80/60</option>    <option>20/75</option>    <option>18/60</option>    <option>08/45</option>    <option>08/33</option>    <option>108/60</option>    <option value="__manual">آخر — سأكتبه في الاسم بنفسي</option>  </select></div><div class="fld" data-lr="fixed"><label>🏭 المصنع (يُكتب في بداية اسم السلعة)</label>  <input id="lrFactIn" list="lrFactList" placeholder="اسم المصنع — اتركه فارغاً إن كان مكتوباً في الاسم">  <datalist id="lrFactList"></datalist></div>`;
+  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function ensure() {
+    try {
+      var dlg = document.getElementById("dlgNew");
+      if (!dlg) return;
+      if (!document.getElementById("lrSizeSel")) {
+        var nm = dlg.querySelector("#nName");
+        var anchor = nm ? nm.closest(".fld") : null;
+        if (!anchor) return;
+        anchor.insertAdjacentHTML("beforebegin", FLD);
+      }
+      fillFactories();
+    } catch (e) {}
+  }
+  function fillFactories() {
+    try {
+      var dl = document.getElementById("lrFactList");
+      if (!dl || dl.children.length) return;
+      if (typeof api !== "function") return;   /* ثابت بلا خادم: كتابة حرة */
+      api("/api/factories").then(function (d) {
+        var fs = (d && d.factories) || [];
+        fs.forEach(function (f) {
+          var nm = (typeof f === "string") ? f : (f && (f.name || f.nom));
+          if (!nm) return;
+          var o = document.createElement("option");
+          o.value = nm; dl.appendChild(o);
+        });
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  function compose() {
+    try {
+      var nameEl = document.getElementById("nName");
+      var sizeEl = document.getElementById("lrSizeSel");
+      var factEl = document.getElementById("lrFactIn");
+      if (!nameEl || !sizeEl) return;
+      var name = nameEl.value.trim();
+      if (!name) return;                  /* فحص الاسم الأدنى لمعالج الأساس */
+      var fac = factEl ? factEl.value.trim() : "";
+      if (fac && name.toLowerCase().indexOf(fac.toLowerCase()) === -1)
+        name = fac + " " + name;          /* المصنع يُسبق الاسم — منع التكرار */
+      var sz = sizeEl.value;
+      if (sz && sz !== "__manual") {
+        var skip = (typeof S !== "undefined" && S.newType === "12060" && sz === "120/60");
+        var p = sz.split("/"), hit = false;
+        if (p.length === 2) {
+          var re1 = new RegExp("(^|\\s)" + esc(p[0]) + "\\s*[\\/x\u00d7]\\s*" + esc(p[1]) + "(\\s|$)", "i");
+          var re2 = new RegExp("(^|\\s)" + esc(p[1]) + "\\s*[\\/x\u00d7]\\s*" + esc(p[0]) + "(\\s|$)", "i");
+          hit = re1.test(name) || re2.test(name);   /* بالاتجاهين وبصيغتي x و× */
+        } else hit = name.toLowerCase().indexOf(sz.toLowerCase()) !== -1;
+        if (!skip && !hit) name = name + " " + sz;  /* القياس آخر الاسم */
+      }
+      nameEl.value = name;
+    } catch (e) {}
+  }
+  ensure();
+  var dlg = document.getElementById("dlgNew");
+  if (dlg && !dlg.__lrWizWatch) {
+    dlg.__lrWizWatch = true;
+    try {
+      new MutationObserver(function () { ensure(); })
+        .observe(dlg, { childList: true, subtree: true, attributes: true });
+    } catch (e) {}
+  }
+  document.addEventListener("click", function (e) {
+    try {
+      if (e.target && e.target.closest && e.target.closest("#dlgNewGo")) compose();
+    } catch (err) {}
+  }, true);   /* التقاط على document → يسبق معالج #dlgNewGo ويكوّن الاسم قبله */
+})();
+</script>
 
