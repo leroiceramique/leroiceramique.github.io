@@ -1151,48 +1151,49 @@ img{-webkit-user-drag:none;user-select:none}</style>
 <dialog id="dlgNew">
   <div class="dh">＋ إضافة سلعة جديدة</div>
   <div class="db">
-    <div class="fld"><label>نوع السلعة — مثل البوت</label>
-      <div class="rchips" id="nTypeChips" style="display:flex;flex-wrap:wrap;gap:6px">
-        <button type="button" class="rchip" data-t="motif">🎨 موتيف</button>
-        <button type="button" class="rchip" data-t="12060">🎨 120/60</button>
-        <button type="button" class="rchip" data-t="plante">🌿 plante</button>
-        <button type="button" class="rchip" data-t="parquet">🪵 parquet</button>
-        <button type="button" class="rchip" data-t="pierre">🪨 pierre</button>
-        <button type="button" class="rchip on" data-t="other">📦 باقي السلع</button>
-      </div></div>
-    <div class="fld" data-lr="fixed"><label>📏 القياس (المقاس)</label>
-      <select id="lrSizeSel">
-        <option value="">بدون — القياس مكتوب في الاسم</option>
-        <option>120/60</option>
-        <option>60/60</option>
-        <option>30/60</option>
-        <option>08/60</option>
-        <option>30/90</option>
-        <option>80/60</option>
-        <option>20/75</option>
-        <option>18/60</option>
-        <option>08/45</option>
-        <option>08/33</option>
-        <option>108/60</option>
-        <option value="__manual">آخر — سأكتبه في الاسم بنفسي</option>
-      </select></div>
-    <div class="fld" data-lr="fixed"><label>🏭 المصنع (يُكتب في بداية اسم السلعة)</label>
-      <input id="lrFactIn" list="lrFactList" placeholder="اسم المصنع — اتركه فارغاً إن كان مكتوباً في الاسم">
-      <datalist id="lrFactList"></datalist></div>
-    <div class="fld"><label>اسم السلعة (كامل وواضح)</label>
-      <input id="nName" placeholder="مثال: hexa ceram decor beige 30/90"></div>
-    <div class="fld"><label id="nQtyLbl">الكمية الأولية (كرتون)</label>
-      <input id="nQty" type="number" inputmode="numeric" min="0" value="0"></div>
-    <div class="fld"><label>الحد الأدنى للتنبيه</label>
-      <input id="nMin" type="number" inputmode="numeric" min="0" value="5"></div>
-    <div class="fld"><label>السعر (اختياري)</label>
-      <input id="nPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
-    <div class="fld"><label>الموقع (اختياري)</label>
-      <input id="nLoc" placeholder="مثال: الرف A1"></div>
-    <div class="fld" id="nPalFld"><label>عدد العلب في Palette (اختياري — من المصنع)</label>
+    <div id="nTypeChips" style="display:none" aria-hidden="true">
+      <button type="button" class="rchip" data-t="motif">موتيف</button>
+      <button type="button" class="rchip" data-t="12060">120/60</button>
+      <button type="button" class="rchip" data-t="plante">plante</button>
+      <button type="button" class="rchip" data-t="parquet">parquet</button>
+      <button type="button" class="rchip" data-t="pierre">pierre</button>
+      <button type="button" class="rchip on" data-t="other">باقي السلع</button>
+    </div>
+    <div id="wizS1">
+      <div class="wizStep">١) اختر فئة السلعة</div>
+      <div class="wizCats">
+        <button type="button" class="wizCat" data-t="motif"><span class="wic">🎨</span><span class="wtx"><b>موتيف</b></span></button>
+        <button type="button" class="wizCat" data-t="12060"><span class="wic">🎨</span><span class="wtx"><b>120/60</b></span></button>
+        <button type="button" class="wizCat" data-t="plante"><span class="wic">🌿</span><span class="wtx"><b>plante</b></span></button>
+        <button type="button" class="wizCat" data-t="parquet"><span class="wic">🪵</span><span class="wtx"><b>parquet</b></span></button>
+        <button type="button" class="wizCat" data-t="pierre"><span class="wic">🪨</span><span class="wtx"><b>pierre</b></span></button>
+        <button type="button" class="wizCat" data-t="other"><span class="wic">📦</span><span class="wtx"><b>باقي السلع</b></span></button>
+      </div>
+    </div>
+    <div id="wizS2" style="display:none">
+      <div class="wizBadge"><span id="wizBdIc">📦</span><b id="wizBdNm">باقي السلع</b><span class="wfix">الفئة مثبتة تلقائياً</span></div>
+      <div class="fld"><label>اسم السلعة — بدون الفئة</label>
+        <input id="nName" autocomplete="off"></div>
+      <div class="wizPrev" id="wizPrev" style="display:none"></div>
+      <div class="fld"><label id="nQtyLbl">الكمية الأولية (كرتون)</label>
+        <input id="nQty" type="number" inputmode="numeric" min="0" value="0"></div>
+      <details class="wizMore">
+        <summary>خيارات إضافية — اختياري (حد التنبيه، السعر، الموقع)</summary>
+        <div class="fld"><label>الحد الأدنى للتنبيه</label>
+          <input id="nMin" type="number" inputmode="numeric" min="0" value="5"></div>
+        <div class="fld"><label>السعر (اختياري)</label>
+          <input id="nPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
+        <div class="fld"><label>الموقع (اختياري)</label>
+          <input id="nLoc" placeholder="مثال: الرف A1"></div>
+        <div class="fld" id="nPalFld"><label>عدد العلب في Palette (اختياري — من المصنع)</label>
       <input id="nPal" type="number" inputmode="numeric" min="1" placeholder="مثال: 36"></div>
-    <button class="btn" id="dlgNewGo">إضافة</button>
-    <button class="btn gray" id="dlgNewCancel" style="margin-top:8px">إلغاء</button>
+      </details>
+      <button class="btn" id="dlgNewGo">إضافة</button>
+      <div class="wizRow">
+        <button type="button" class="btn gray" id="wizBack">← تغيير الفئة</button>
+        <button class="btn gray" id="dlgNewCancel">إلغاء</button>
+      </div>
+    </div>
   </div>
 </dialog>
 
@@ -4908,88 +4909,594 @@ html[data-theme="dark"] nav.tabs button.on{color:var(--gold)}
 </style>
 <!--v112-b: حارس نهاية الطبقة — بلا أي منطق ولا عناصر؛ يبقى خارج كل مراسي الخادم -->
 
-<!-- ═══ حقلا القياس والمصنع الثابتان + الحماية الذاتية — v112-e ═══ -->
-<style id="lr-wiz-css">#dlgNew #lrSizeSel,#dlgNew #lrFactIn{width:100%}
-#dlgNew #lrSizeSel:focus,#dlgNew #lrFactIn:focus{outline:none;border-color:var(--gold, var(--brand, #888))}
-</style>
-<script id="lr-wiz-js">
-(function () {
+<!-- ═══ استعادة المعالج القديم (القياس والمصنع) — v112-w1 ═══ -->
+<style id="lr-v114-css">/* ═══ v114: معالج إضافة السلع — بطاقات فئات + خطوة الاسم والكمية + تمييز الجديد ═══ */
+#wizS1 .wizStep{font-size:13px;color:var(--mut);font-weight:800;margin:2px 2px 10px}
+.wizCats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:4px}
+.wizCat{display:flex;flex-direction:column;align-items:center;gap:6px;
+  border:1.5px solid var(--line);background:var(--bg);border-radius:14px;
+  padding:14px 8px 11px;cursor:pointer;font-family:inherit;
+  transition:transform .12s,border-color .12s}
+.wizCat:active{transform:scale(.95);border-color:var(--brand)}
+.wizCat .wic{font-size:26px;line-height:1}
+.wizCat .wtx{display:flex;flex-direction:column;align-items:center;gap:2px}
+.wizCat .wtx b{font-size:14px;color:var(--ink)}
+.wizCat .wtx i{font-style:normal;font-size:11px;color:var(--mut)}
+#wizS2 .wizBadge{display:flex;align-items:center;gap:8px;background:var(--brandsoft);
+  border:1px solid var(--goldline);border-radius:12px;padding:9px 12px;margin:0 0 10px}
+#wizS2 .wizBadge b{font-size:14.5px;color:var(--brand)}
+#wizS2 .wizBadge .wfix{margin-inline-start:auto;font-size:10.5px;color:var(--mut);
+  background:var(--card);border-radius:8px;padding:3px 7px;border:1px dashed var(--goldline);
+  white-space:nowrap}
+.wizPrev{background:var(--goldsoft);border:1px dashed var(--goldline);color:var(--mut);
+  border-radius:10px;padding:8px 11px;font-size:12px;margin:0 0 9px;line-height:1.7}
+.wizPrev b{color:var(--brand);font-size:12.5px;word-break:break-all}
+details.wizMore{border:1.5px dashed var(--line);border-radius:12px;padding:0 11px;
+  margin:0 0 11px;background:var(--bg)}
+details.wizMore summary{cursor:pointer;font-size:12.5px;color:var(--mut);font-weight:700;
+  padding:10px 0}
+details.wizMore[open] summary{border-bottom:1px dashed var(--line);margin-bottom:9px}
+details.wizMore .fld{margin-bottom:9px}
+.wizRow{display:flex;gap:8px;margin-top:8px}
+.wizRow .btn{flex:1}
+#invList .row.wizhl{animation:wizhl 1.1s ease-in-out 5;background:var(--goldsoft);
+  outline:2px solid var(--goldline);border-radius:12px}
+@keyframes wizhl{0%,100%{background:var(--goldsoft)}50%{background:var(--card)}}
+@media (prefers-reduced-motion: reduce){#invList .row.wizhl{animation:none}}</style>
+<style id="lr-v115-css">/* ═══ v115: اسم المصنع — حقل المعالج وواجهة الاختيار ═══ */
+button.wizFac{display:flex;align-items:center;gap:8px;width:100%;
+  border:1.5px solid var(--line);background:var(--bg);border-radius:12px;
+  padding:11px 12px;cursor:pointer;font-family:inherit;text-align:start;
+  transition:border-color .12s,transform .12s}
+button.wizFac:active{transform:scale(.98)}
+button.wizFac.on{border-color:var(--brand);background:var(--brandsoft)}
+button.wizFac .wfic{font-size:15px}
+button.wizFac .wftx{flex:1;font-size:13px;font-weight:700;color:var(--ink);
+  word-break:break-all;white-space:normal}
+button.wizFac .wfchg{font-size:10.5px;color:var(--mut);background:var(--card);
+  border:1px dashed var(--goldline);border-radius:8px;padding:3px 7px;white-space:nowrap}
+#wizFacView .wizStep{font-size:13px;color:var(--mut);font-weight:800;margin:2px 2px 10px}
+.facList{display:flex;flex-direction:column;gap:7px;margin:0 0 10px;
+  max-height:44vh;overflow:auto}
+.facRow{display:flex;align-items:center;gap:9px;border:1.5px solid var(--line);
+  background:var(--card);border-radius:12px;padding:11px 12px;cursor:pointer;
+  font-family:inherit;text-align:start;transition:border-color .12s,transform .12s}
+.facRow:active{transform:scale(.98);border-color:var(--brand)}
+.facRow.on{border-color:var(--brand);background:var(--brandsoft)}
+.facRow span{font-size:14px}
+.facRow b{flex:1;font-size:13px;color:var(--ink);word-break:break-all}
+.facNone{border-style:dashed}
+.facLoad,.facEmpty{font-size:12px;color:var(--mut);padding:10px 4px;text-align:center}
+#facAddBox{border:1.5px dashed var(--line);border-radius:12px;
+  padding:2px 11px 11px;margin:0 0 10px;background:var(--bg)}
+#facAddBox .fld{margin:9px 0}</style>
+<style id="lr-v117-css">/* ═══ v117: القياس — حقل المعالج وواجهة الاختيار (نفس هوية المصنع v115) ═══ */
+#wizSizeView .wizStep{font-size:13px;color:var(--mut);font-weight:800;margin:2px 2px 10px}
+#sizeAddBox{border:1.5px dashed var(--line);border-radius:12px;
+  padding:2px 11px 11px;margin:0 0 10px;background:var(--bg)}
+#sizeAddBox .fld{margin:9px 0}</style>
+<script id="lr-wiz-restore">(function () {
   "use strict";
-  /* ═══ حقلا القياس والمصنع الثابتان — حماية ذاتية (v112-e) ═══
-     المالك: «عودة خيارات المقاس والمصنع لواجهة اضافة السلعة الجديدة وتثبيتها
-     وحمايتها من اي مساس». هذه الطبقة جزء من الملف: لا يحقنها الخادم ولا يجرّدها
-     أي مرساة (ذيل المستند بعد </html>)، وأي إعادة بناء للنافذة تعيد بناء
-     الحقلين فوراً، والتكوين عند الحفظ يسبق معالج الأساس (مرحلة الالتقاط). */
-  var FLD = `<div class="fld" data-lr="fixed"><label>📏 القياس (المقاس)</label>  <select id="lrSizeSel">    <option value="">بدون — القياس مكتوب في الاسم</option>    <option>120/60</option>    <option>60/60</option>    <option>30/60</option>    <option>08/60</option>    <option>30/90</option>    <option>80/60</option>    <option>20/75</option>    <option>18/60</option>    <option>08/45</option>    <option>08/33</option>    <option>108/60</option>    <option value="__manual">آخر — سأكتبه في الاسم بنفسي</option>  </select></div><div class="fld" data-lr="fixed"><label>🏭 المصنع (يُكتب في بداية اسم السلعة)</label>  <input id="lrFactIn" list="lrFactList" placeholder="اسم المصنع — اتركه فارغاً إن كان مكتوباً في الاسم">  <datalist id="lrFactList"></datalist></div>`;
-  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
-  function ensure() {
+  /* ═══ استعادة المعالج القديم ثابتاً (v112-w1) — طلب المالك: النسخة القديمة
+     للقياس والمصنع أفضل وأُرجعت للتطبيق. تطبّق على الملف الثابت نفس رقع الخادم
+     الأربع حرفياً وتنسحب إن وجدت العناصر (مُقدَّم من الخادم) فلا ازدواج أبداً. */
+  var SIZE_ROW = "\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0066\u006c\u0064\u0022\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0053\u0069\u007a\u0065\u0046\u006c\u0064\u0022\u003e\u003c\u006c\u0061\u0062\u0065\u006c\u003e\u0627\u0644\u0642\u064a\u0627\u0633\u0020\u2014\u0020\u0627\u0636\u063a\u0637\u0020\u0644\u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0020\u0028\u0627\u062e\u062a\u064a\u0627\u0631\u064a\u0029\u003c\u002f\u006c\u0061\u0062\u0065\u006c\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0062\u0075\u0074\u0074\u006f\u006e\u0020\u0074\u0079\u0070\u0065\u003d\u0022\u0062\u0075\u0074\u0074\u006f\u006e\u0022\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0069\u007a\u0046\u0061\u0063\u0022\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0053\u0069\u007a\u0065\u0042\u0074\u006e\u0022\u003e\u003c\u0073\u0070\u0061\u006e\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0066\u0069\u0063\u0022\u003e\u1f4cf\u003c\u002f\u0073\u0070\u0061\u006e\u003e\u003c\u0073\u0070\u0061\u006e\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0066\u0074\u0078\u0022\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0053\u0069\u007a\u0065\u0054\u0078\u0074\u0022\u003e\u0628\u062f\u0648\u0646\u0020\u0642\u064a\u0627\u0633\u003c\u002f\u0073\u0070\u0061\u006e\u003e\u003c\u0073\u0070\u0061\u006e\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0066\u0063\u0068\u0067\u0022\u003e\u0627\u062e\u062a\u064a\u0627\u0631\u003c\u002f\u0073\u0070\u0061\u006e\u003e\u003c\u002f\u0062\u0075\u0074\u0074\u006f\u006e\u003e\u003c\u002f\u0064\u0069\u0076\u003e";
+  var FAC_ROW = "\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0066\u006c\u0064\u0022\u003e\u003c\u006c\u0061\u0062\u0065\u006c\u003e\u0627\u0633\u0645\u0020\u0627\u0644\u0645\u0635\u0646\u0639\u0020\u2014\u0020\u0627\u0636\u063a\u0637\u0020\u0644\u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0020\u0028\u0627\u062e\u062a\u064a\u0627\u0631\u064a\u0029\u003c\u002f\u006c\u0061\u0062\u0065\u006c\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0062\u0075\u0074\u0074\u006f\u006e\u0020\u0074\u0079\u0070\u0065\u003d\u0022\u0062\u0075\u0074\u0074\u006f\u006e\u0022\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0069\u007a\u0046\u0061\u0063\u0022\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0046\u0061\u0063\u0042\u0074\u006e\u0022\u003e\u003c\u0073\u0070\u0061\u006e\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0066\u0069\u0063\u0022\u003e\u1f3ed\u003c\u002f\u0073\u0070\u0061\u006e\u003e\u003c\u0073\u0070\u0061\u006e\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0066\u0074\u0078\u0022\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0046\u0061\u0063\u0054\u0078\u0074\u0022\u003e\u0628\u062f\u0648\u0646\u0020\u0645\u0635\u0646\u0639\u003c\u002f\u0073\u0070\u0061\u006e\u003e\u003c\u0073\u0070\u0061\u006e\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0066\u0063\u0068\u0067\u0022\u003e\u0627\u062e\u062a\u064a\u0627\u0631\u003c\u002f\u0073\u0070\u0061\u006e\u003e\u003c\u002f\u0062\u0075\u0074\u0074\u006f\u006e\u003e\u003c\u002f\u0064\u0069\u0076\u003e";
+  var VIEWS = "\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0046\u0061\u0063\u0056\u0069\u0065\u0077\u0022\u0020\u0073\u0074\u0079\u006c\u0065\u003d\u0022\u0064\u0069\u0073\u0070\u006c\u0061\u0079\u003a\u006e\u006f\u006e\u0065\u0022\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0069\u007a\u0053\u0074\u0065\u0070\u0022\u003e\u1f3ed\u0020\u0627\u062e\u062a\u0631\u0020\u0627\u0633\u0645\u0020\u0627\u0644\u0645\u0635\u0646\u0639\u0020\u2014\u0020\u064a\u064f\u0636\u0627\u0641\u0020\u0641\u064a\u0020\u0646\u0647\u0627\u064a\u0629\u0020\u0627\u0633\u0645\u0020\u0627\u0644\u0633\u0644\u0639\u0629\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0069\u0064\u003d\u0022\u0066\u0061\u0063\u004c\u0069\u0073\u0074\u0022\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0066\u0061\u0063\u004c\u0069\u0073\u0074\u0022\u003e\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0069\u0064\u003d\u0022\u0066\u0061\u0063\u0045\u006d\u0070\u0074\u0079\u0022\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0066\u0061\u0063\u0045\u006d\u0070\u0074\u0079\u0022\u0020\u0073\u0074\u0079\u006c\u0065\u003d\u0022\u0064\u0069\u0073\u0070\u006c\u0061\u0079\u003a\u006e\u006f\u006e\u0065\u0022\u003e\u0644\u0627\u0020\u062a\u0648\u062c\u062f\u0020\u0645\u0635\u0627\u0646\u0639\u0020\u0645\u0636\u0627\u0641\u0629\u0020\u0628\u0639\u062f\u0020\u2014\u0020\u062a\u064f\u0636\u0627\u0641\u0020\u0645\u0646\u0020\u0637\u0631\u0641\u0020\u0627\u0644\u0645\u062f\u064a\u0631\u002e\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0069\u0064\u003d\u0022\u0066\u0061\u0063\u0041\u0064\u0064\u0042\u006f\u0078\u0022\u0020\u0073\u0074\u0079\u006c\u0065\u003d\u0022\u0064\u0069\u0073\u0070\u006c\u0061\u0079\u003a\u006e\u006f\u006e\u0065\u0022\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0066\u006c\u0064\u0022\u003e\u003c\u006c\u0061\u0062\u0065\u006c\u003e\u0625\u0636\u0627\u0641\u0629\u0020\u0645\u0635\u0646\u0639\u0020\u062c\u062f\u064a\u062f\u0020\u0625\u0644\u0649\u0020\u0627\u0644\u0642\u0627\u0626\u0645\u0629\u003c\u002f\u006c\u0061\u0062\u0065\u006c\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0069\u006e\u0070\u0075\u0074\u0020\u0069\u0064\u003d\u0022\u0066\u0061\u0063\u004e\u0065\u0077\u004e\u0061\u006d\u0065\u0022\u0020\u0061\u0075\u0074\u006f\u0063\u006f\u006d\u0070\u006c\u0065\u0074\u0065\u003d\u0022\u006f\u0066\u0066\u0022\u0020\u006d\u0061\u0078\u006c\u0065\u006e\u0067\u0074\u0068\u003d\u0022\u0036\u0030\u0022\u0020\u0070\u006c\u0061\u0063\u0065\u0068\u006f\u006c\u0064\u0065\u0072\u003d\u0022\u0645\u062b\u0627\u0644\u003a\u0020\u0074\u0065\u0063\u0068\u006e\u006f\u0020\u0063\u0065\u0072\u0061\u006d\u0022\u003e\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0062\u0075\u0074\u0074\u006f\u006e\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0062\u0074\u006e\u0022\u0020\u0069\u0064\u003d\u0022\u0066\u0061\u0063\u0041\u0064\u0064\u0047\u006f\u0022\u003e\u2795\u0020\u0625\u0636\u0627\u0641\u0629\u0020\u0627\u0644\u0645\u0635\u0646\u0639\u0020\u0648\u0627\u062e\u062a\u064a\u0627\u0631\u0647\u003c\u002f\u0062\u0075\u0074\u0074\u006f\u006e\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0069\u007a\u0052\u006f\u0077\u0022\u003e\u003c\u0062\u0075\u0074\u0074\u006f\u006e\u0020\u0074\u0079\u0070\u0065\u003d\u0022\u0062\u0075\u0074\u0074\u006f\u006e\u0022\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0062\u0074\u006e\u0020\u0067\u0072\u0061\u0079\u0022\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0046\u0061\u0063\u0042\u0061\u0063\u006b\u0022\u003e\u2190\u0020\u0631\u062c\u0648\u0639\u003c\u002f\u0062\u0075\u0074\u0074\u006f\u006e\u003e\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0053\u0069\u007a\u0065\u0056\u0069\u0065\u0077\u0022\u0020\u0073\u0074\u0079\u006c\u0065\u003d\u0022\u0064\u0069\u0073\u0070\u006c\u0061\u0079\u003a\u006e\u006f\u006e\u0065\u0022\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0069\u007a\u0053\u0074\u0065\u0070\u0022\u003e\u1f4cf\u0020\u0627\u062e\u062a\u0631\u0020\u0627\u0644\u0642\u064a\u0627\u0633\u0020\u2014\u0020\u064a\u064f\u0636\u0627\u0641\u0020\u0628\u0639\u062f\u0020\u0627\u0633\u0645\u0020\u0627\u0644\u0633\u0644\u0639\u0629\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0069\u0064\u003d\u0022\u0073\u0069\u007a\u0065\u004c\u0069\u0073\u0074\u0022\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0066\u0061\u0063\u004c\u0069\u0073\u0074\u0022\u003e\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0069\u0064\u003d\u0022\u0073\u0069\u007a\u0065\u0045\u006d\u0070\u0074\u0079\u0022\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0066\u0061\u0063\u0045\u006d\u0070\u0074\u0079\u0022\u0020\u0073\u0074\u0079\u006c\u0065\u003d\u0022\u0064\u0069\u0073\u0070\u006c\u0061\u0079\u003a\u006e\u006f\u006e\u0065\u0022\u003e\u0644\u0627\u0020\u062a\u0648\u062c\u062f\u0020\u0642\u064a\u0627\u0633\u0627\u062a\u0020\u0645\u0636\u0627\u0641\u0629\u0020\u0628\u0639\u062f\u0020\u2014\u0020\u062a\u064f\u0636\u0627\u0641\u0020\u0645\u0646\u0020\u0637\u0631\u0641\u0020\u0627\u0644\u0645\u062f\u064a\u0631\u002e\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0069\u0064\u003d\u0022\u0073\u0069\u007a\u0065\u0041\u0064\u0064\u0042\u006f\u0078\u0022\u0020\u0073\u0074\u0079\u006c\u0065\u003d\u0022\u0064\u0069\u0073\u0070\u006c\u0061\u0079\u003a\u006e\u006f\u006e\u0065\u0022\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0066\u006c\u0064\u0022\u003e\u003c\u006c\u0061\u0062\u0065\u006c\u003e\u0625\u0636\u0627\u0641\u0629\u0020\u0642\u064a\u0627\u0633\u0020\u062c\u062f\u064a\u062f\u0020\u0625\u0644\u0649\u0020\u0642\u0627\u0626\u0645\u0629\u0020\u0647\u0630\u0647\u0020\u0627\u0644\u0641\u0626\u0629\u003c\u002f\u006c\u0061\u0062\u0065\u006c\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0069\u006e\u0070\u0075\u0074\u0020\u0069\u0064\u003d\u0022\u0073\u0069\u007a\u0065\u004e\u0065\u0077\u004e\u0061\u006d\u0065\u0022\u0020\u0061\u0075\u0074\u006f\u0063\u006f\u006d\u0070\u006c\u0065\u0074\u0065\u003d\u0022\u006f\u0066\u0066\u0022\u0020\u006d\u0061\u0078\u006c\u0065\u006e\u0067\u0074\u0068\u003d\u0022\u0036\u0030\u0022\u0020\u0070\u006c\u0061\u0063\u0065\u0068\u006f\u006c\u0064\u0065\u0072\u003d\u0022\u0645\u062b\u0627\u0644\u003a\u0020\u0033\u0030\u002f\u0039\u0030\u0022\u003e\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0062\u0075\u0074\u0074\u006f\u006e\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0062\u0074\u006e\u0022\u0020\u0069\u0064\u003d\u0022\u0073\u0069\u007a\u0065\u0041\u0064\u0064\u0047\u006f\u0022\u003e\u2795\u0020\u0625\u0636\u0627\u0641\u0629\u0020\u0627\u0644\u0642\u064a\u0627\u0633\u0020\u0648\u0627\u062e\u062a\u064a\u0627\u0631\u0647\u003c\u002f\u0062\u0075\u0074\u0074\u006f\u006e\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u0020\u0020\u003c\u0064\u0069\u0076\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0077\u0069\u007a\u0052\u006f\u0077\u0022\u003e\u003c\u0062\u0075\u0074\u0074\u006f\u006e\u0020\u0074\u0079\u0070\u0065\u003d\u0022\u0062\u0075\u0074\u0074\u006f\u006e\u0022\u0020\u0063\u006c\u0061\u0073\u0073\u003d\u0022\u0062\u0074\u006e\u0020\u0067\u0072\u0061\u0079\u0022\u0020\u0069\u0064\u003d\u0022\u0077\u0069\u007a\u0053\u0069\u007a\u0065\u0042\u0061\u0063\u006b\u0022\u003e\u2190\u0020\u0631\u062c\u0648\u0639\u003c\u002f\u0062\u0075\u0074\u0074\u006f\u006e\u003e\u003c\u002f\u0064\u0069\u0076\u003e\u000a\u0020\u0020\u0020\u0020\u003c\u002f\u0064\u0069\u0076\u003e";
+  function apply() {
     try {
       var dlg = document.getElementById("dlgNew");
       if (!dlg) return;
-      if (!document.getElementById("lrSizeSel")) {
-        var nm = dlg.querySelector("#nName");
-        var anchor = nm ? nm.closest(".fld") : null;
-        if (!anchor) return;
-        anchor.insertAdjacentHTML("beforebegin", FLD);
+      var db = dlg.querySelector(".db");
+      if (!db) return;
+      if (dlg.querySelector("#wizSizeBtn") && dlg.querySelector("#wizFacBtn")
+          && dlg.querySelector("#wizSizeView") && dlg.querySelector("#wizFacView"))
+        return;
+      var prev = dlg.querySelector("#wizPrev");
+      if (prev && !dlg.querySelector("#wizSizeBtn"))
+        prev.insertAdjacentHTML("afterend", SIZE_ROW);
+      var qty = dlg.querySelector("#nQty");
+      if (qty && !dlg.querySelector("#wizFacBtn")) {
+        var fld = qty.closest(".fld");
+        if (fld) fld.insertAdjacentHTML("afterend", FAC_ROW);
       }
-      fillFactories();
+      if (!dlg.querySelector("#wizFacView") && !dlg.querySelector("#wizSizeView"))
+        db.insertAdjacentHTML("beforeend", VIEWS);
     } catch (e) {}
   }
-  function fillFactories() {
-    try {
-      var dl = document.getElementById("lrFactList");
-      if (!dl || dl.children.length) return;
-      if (typeof api !== "function") return;   /* ثابت بلا خادم: كتابة حرة */
-      api("/api/factories").then(function (d) {
-        var fs = (d && d.factories) || [];
-        fs.forEach(function (f) {
-          var nm = (typeof f === "string") ? f : (f && (f.name || f.nom));
-          if (!nm) return;
-          var o = document.createElement("option");
-          o.value = nm; dl.appendChild(o);
-        });
-      }).catch(function () {});
-    } catch (e) {}
-  }
-  function compose() {
-    try {
-      var nameEl = document.getElementById("nName");
-      var sizeEl = document.getElementById("lrSizeSel");
-      var factEl = document.getElementById("lrFactIn");
-      if (!nameEl || !sizeEl) return;
-      var name = nameEl.value.trim();
-      if (!name) return;                  /* فحص الاسم الأدنى لمعالج الأساس */
-      var fac = factEl ? factEl.value.trim() : "";
-      if (fac && name.toLowerCase().indexOf(fac.toLowerCase()) === -1)
-        name = fac + " " + name;          /* المصنع يُسبق الاسم — منع التكرار */
-      var sz = sizeEl.value;
-      if (sz && sz !== "__manual") {
-        var skip = (typeof S !== "undefined" && S.newType === "12060" && sz === "120/60");
-        var p = sz.split("/"), hit = false;
-        if (p.length === 2) {
-          var re1 = new RegExp("(^|\\s)" + esc(p[0]) + "\\s*[\\/x\u00d7]\\s*" + esc(p[1]) + "(\\s|$)", "i");
-          var re2 = new RegExp("(^|\\s)" + esc(p[1]) + "\\s*[\\/x\u00d7]\\s*" + esc(p[0]) + "(\\s|$)", "i");
-          hit = re1.test(name) || re2.test(name);   /* بالاتجاهين وبصيغتي x و× */
-        } else hit = name.toLowerCase().indexOf(sz.toLowerCase()) !== -1;
-        if (!skip && !hit) name = name + " " + sz;  /* القياس آخر الاسم */
+  apply();
+  /* تكوين الاسم عند الحفظ — مكافئ رقعة الخادم #56 (__wizComposeName في المعالج):
+     نكوّن قبل قراءة معالج الأساس بمرحلة الالتقاط، ونتسحب إن كانت رقعة الخادم
+     موجودة (توقيع استدعائها __wizComposeName(name) في نصوص الصفحة). */
+  var serverPatched = false;
+  try {
+    var sc = document.getElementsByTagName("script");
+    for (var i = 0; i < sc.length; i++) {
+      if ((sc[i].textContent || "").indexOf("__wizComposeName(name)") !== -1) {
+        serverPatched = true; break;
       }
-      nameEl.value = name;
-    } catch (e) {}
+    }
+  } catch (e) {}
+  if (!serverPatched) {
+    document.addEventListener("click", function (ev) {
+      try {
+        if (!ev.target || !ev.target.closest || !ev.target.closest("#dlgNewGo")) return;
+        if (typeof window.__wizComposeName !== "function") return;
+        var nn = document.getElementById("nName");
+        if (!nn) return;
+        var raw = nn.value.trim();
+        if (!raw) return;
+        /* الاسم النهائي بقاعدة الخادم (الاسم + القياس + المصنع) — ويُثبَّت
+           ليفرضه غلاف fetch على طلب الإنشاء: ثابتاً معالج الأساس غير مطبَّق
+           برقعة #56 فيضيف بادئة الفئة فوق المخرج (وللفئة 120/60 القاعدة
+           القديمة بلا بادئة) — الغلاف يعيد الاسم لمخرج الخادم حرفياً. */
+        var fin = window.__wizComposeName(raw);
+        nn.value = fin;
+        window.__lrComposedName = fin;
+      } catch (e) {}
+    }, true);
+    if (typeof window.fetch === "function") {
+      var _fetch = window.fetch;
+      window.fetch = function (url, opts) {
+        try {
+          if (window.__lrComposedName && typeof url === "string"
+              && url.indexOf("/api/products/create") !== -1
+              && opts && typeof opts.body === "string"
+              && opts.body.indexOf('"name"') !== -1) {
+            var d = JSON.parse(opts.body);
+            if (d && d.name && d.name !== window.__lrComposedName) {
+              d.name = window.__lrComposedName;
+              opts = Object.assign({}, opts, { body: JSON.stringify(d) });
+            }
+          }
+        } catch (e) {}
+        return _fetch.apply(this, arguments);
+      };
+    }
   }
-  ensure();
-  var dlg = document.getElementById("dlgNew");
-  if (dlg && !dlg.__lrWizWatch) {
-    dlg.__lrWizWatch = true;
-    try {
-      new MutationObserver(function () { ensure(); })
-        .observe(dlg, { childList: true, subtree: true, attributes: true });
-    } catch (e) {}
-  }
-  document.addEventListener("click", function (e) {
-    try {
-      if (e.target && e.target.closest && e.target.closest("#dlgNewGo")) compose();
-    } catch (err) {}
-  }, true);   /* التقاط على document → يسبق معالج #dlgNewGo ويكوّن الاسم قبله */
 })();
+</script>
+<script id="lr-v114-js">if (!document.getElementById('v114js')) {
+/* v114: معالج إضافة السلع — خطوتان (فئة ← اسم وكمية).
+   منطق الحفظ الأساسي (dlgNewGo: التحقق + البادئة التلقائية + /api/products/create)
+   يعمل كما هو حرفياً — هذه الطبقة تنظّم العرض فقط: الخطوة ١ بطاقات الفئات،
+   الخطوة ٢ شارة الفئة المثبتة + المعاينة الحية + الخيارات المطوية،
+   وبعد الحفظ تمييز السلعة الجديدة في قائمة المخزون عبر window.__wizAdded. */
+(function () {
+  function $(s) { return document.querySelector(s); }
+  var WNAMES = { motif: "موتيف", "12060": "120/60", plante: "plante", parquet: "parquet", pierre: "pierre", other: "باقي السلع" };
+  var WICONS = { motif: "🎨", "12060": "🎨", plante: "🌿", parquet: "🪵", pierre: "🪨", other: "📦" };
+  var WPH = { motif: "مثال: decor beige 60x60", "12060": "مثال: loire gris",
+              plante: "مثال: blanche 30/60", parquet: "مثال: parquet oak 20/75",
+              pierre: "مثال: pierre beige 30/60", other: "مثال: hexa ceram decor beige 30/90" };
+  function wizShow1() {
+    var a = $("#wizS1"), b = $("#wizS2");
+    if (a) a.style.display = "";
+    if (b) b.style.display = "none";
+  }
+  function wizShow2() {
+    var a = $("#wizS1"), b = $("#wizS2");
+    if (a) a.style.display = "none";
+    if (b) b.style.display = "";
+  }
+  function wizFinalName() {
+    var el = $("#nName");
+    var raw = ((el && el.value) || "").trim();
+    if (!raw) return "";
+    if (window.__wizComposeName) return window.__wizComposeName(raw);
+    var t = (typeof S !== "undefined" && S.newType) || "other";
+    var meta = (typeof TYPE_META !== "undefined" && TYPE_META[t]) || null;
+    if (!meta || !meta.prefix) return raw;
+    var low = raw.toLowerCase();
+    var ok = (t === "12060")
+      ? (low.startsWith("120/60") || low.startsWith("120x60") || low.startsWith("120×60"))
+      : low.startsWith(meta.prefix);
+    return ok ? raw : meta.prefix + " " + raw;
+  }
+  function wizPrevUpd() {
+    var p = $("#wizPrev");
+    if (!p) return;
+    var fin = wizFinalName();
+    if (!fin) { p.style.display = "none"; p.innerHTML = ""; return; }
+    var t = (typeof S !== "undefined" && S.newType) || "other";
+    var meta = (typeof TYPE_META !== "undefined" && TYPE_META[t]) || null;
+    var noPrefix = !meta || !meta.prefix;
+    p.style.display = "";
+    p.innerHTML = (noPrefix ? "يُسجَّل كما هو: <b>" : "يُسجَّل باسم: <b>")
+      + fin.replace(/</g, "&lt;") + "</b>";
+  }
+  document.querySelectorAll("#dlgNew .wizCat").forEach(function (c) {
+    c.addEventListener("click", function () {
+      var t = c.getAttribute("data-t");
+      var chip = document.querySelector('#nTypeChips .rchip[data-t="' + t + '"]');
+      if (chip) chip.click();            /* مستمع الأساس يضبط S.newType + الوحدة */
+      var ic = $("#wizBdIc"), nm = $("#wizBdNm"), nn = $("#nName");
+      if (ic) ic.textContent = WICONS[t] || "📦";
+      if (nm) nm.textContent = WNAMES[t] || t;
+      if (nn) nn.placeholder = WPH[t] || "";
+      wizPrevUpd();
+      wizShow2();
+    });
+  });
+  var back = $("#wizBack");
+  if (back) back.addEventListener("click", wizShow1);
+  var nn = $("#nName");
+  if (nn) nn.addEventListener("input", wizPrevUpd);
+  var openBtn = $("#btnAddProd");
+  if (openBtn) openBtn.addEventListener("click", function () {
+    wizShow1();
+    var p = $("#wizPrev");
+    if (p) { p.style.display = "none"; p.innerHTML = ""; }
+    var m = document.querySelector("#dlgNew details.wizMore");
+    if (m) m.removeAttribute("open");
+  });
+  window.__wizAdded = function (name) {
+    try {
+      if (!name) return;
+      var target = String(name).trim().toLowerCase();
+      var tries = 0;
+      var tick = setInterval(function () {
+        tries++;
+        var hit = null;
+        document.querySelectorAll("#invList .row").forEach(function (r) {
+          var b = r.querySelector(".info b");
+          if (b && (b.textContent || "").trim().toLowerCase() === target) hit = r;
+        });
+        if (hit) {
+          clearInterval(tick);
+          hit.classList.add("wizhl");
+          try { hit.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+          setTimeout(function () { hit.classList.remove("wizhl"); }, 6000);
+        } else if (tries > 25) { clearInterval(tick); }
+      }, 200);
+    } catch (e) {}
+  };
+})();
+}
+</script>
+<script id="lr-v115-js">if (!document.getElementById('v115js')) {
+/* ═══ v115: اسم المصنع في معالج الإضافة — قائمة يوسّعها مدير البوت والنظام ═══
+   قاعدة الاسم النهائي (مطابقة للبوت حرفياً — مثال يوسف):
+   120/60: roma blanc + 120/60 + techno ceram ← roma blanc 120/60 techno ceram
+   plante: plante blanche 30/60 + المصنع — موتيف: motif … + المصنع
+   باقي السلع: الاسم + المصنع (بلا بادئة). */
+(function () {
+  if (window.__wizComposeName) return;
+  function $(s) { return document.querySelector(s); }
+  var RE120 = /(^|\s)(120\/60|120x60|120×60)(?=\s|$)/i;
+
+  window.__wizComposeName = function (raw) {
+    try {
+      raw = String(raw || "").trim().replace(/\s+/g, " ");
+      if (!raw) return "";
+      var t = (typeof S !== "undefined" && S.newType) || "other";
+      var meta = (typeof TYPE_META !== "undefined" && TYPE_META[t]) || null;
+      var low = raw.toLowerCase();
+      if (meta && meta.prefix) {
+        if (t === "12060") {
+          if (!RE120.test(low)) raw = raw + " 120/60";
+        } else if (low.indexOf(meta.prefix) !== 0) {
+          raw = meta.prefix + " " + raw;
+        }
+      }
+      var fac = "";
+      try { fac = String((typeof S !== "undefined" && S.wizFactory) || "").trim(); } catch (e) {}
+      if (fac) raw = raw + " " + fac;
+      return raw;
+    } catch (e) { return String(raw || ""); }
+  };
+
+  /* ── منتقي المصنع: واجهة ثالثة داخل نفس النافذة (بلا نوافذ متداخلة) ── */
+  function facSel() { try { return String(S.wizFactory || ""); } catch (e) { return ""; } }
+  function facPrev() {
+    var nn = $("#nName");
+    if (nn) { try { nn.dispatchEvent(new Event("input")); } catch (e) {} }
+  }
+  function facSet(name) {
+    try { S.wizFactory = String(name || "").trim(); } catch (e) {}
+    var tx = $("#wizFacTxt");
+    if (tx) tx.textContent = facSel() || "بدون مصنع";
+    var btn = $("#wizFacBtn");
+    if (btn) btn.classList.toggle("on", !!facSel());
+  }
+  function facShow() {
+    var s1 = $("#wizS1"), s2 = $("#wizS2"), fv = $("#wizFacView");
+    if (s1) s1.style.display = "none";
+    if (s2) s2.style.display = "none";
+    if (fv) fv.style.display = "";
+    facLoad();
+  }
+  function facHide() {
+    var s2 = $("#wizS2"), fv = $("#wizFacView");
+    if (fv) fv.style.display = "none";
+    if (s2) s2.style.display = "";
+    facPrev();
+  }
+  function facRow(icon, name, on, cb) {
+    var r = document.createElement("button");
+    r.type = "button";
+    r.className = "facRow" + (on ? " on" : "") + (name ? "" : " facNone");
+    var ic = document.createElement("span");
+    ic.textContent = icon;
+    var b = document.createElement("b");
+    b.textContent = name || "بدون مصنع";
+    r.appendChild(ic);
+    r.appendChild(b);
+    r.addEventListener("click", cb);
+    return r;
+  }
+  function facRender(list, canAdd) {
+    var box = $("#facList");
+    if (!box) return;
+    box.innerHTML = "";
+    box.appendChild(facRow("🚫", "", false, function () { facSet(""); facHide(); }));
+    (list || []).forEach(function (f) {
+      box.appendChild(facRow("🏭", f.name, f.name === facSel(),
+        function () { facSet(f.name); facHide(); }));
+    });
+    var add = $("#facAddBox"), empty = $("#facEmpty");
+    if (add) add.style.display = canAdd ? "" : "none";
+    if (empty) empty.style.display = ((list || []).length) ? "none" : "";
+  }
+  async function facLoad() {
+    var box = $("#facList");
+    if (box) box.innerHTML = '<div class="facLoad">جارٍ تحميل المصانع…</div>';
+    try {
+      var d = await api("/api/factories");
+      facRender(d.factories || [], !!d.can_add);
+    } catch (e) {
+      if (box) box.innerHTML = "";
+      try { toast(e.message || "تعذر تحميل المصانع.", true); } catch (e2) {}
+    }
+  }
+  async function facAdd() {
+    var inp = $("#facNewName");
+    var name = ((inp && inp.value) || "").trim().replace(/\s+/g, " ");
+    if (name.length < 2) { toast("أدخل اسم المصنع (حرفان على الأقل).", true); return; }
+    var go = $("#facAddGo");
+    if (go) go.disabled = true;
+    try {
+      var d = await api("/api/factories/add", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name })
+      });
+      if (inp) inp.value = "";
+      facSet((d.factory && d.factory.name) || name);
+      toast(d.message || "تمت إضافة المصنع.");
+      facHide();
+    } catch (e) {
+      toast(e.message || "تعذر إضافة المصنع.", true);
+    } finally {
+      if (go) go.disabled = false;
+    }
+  }
+
+  var fb = $("#wizFacBtn");
+  if (fb) fb.addEventListener("click", facShow);
+  var fbb = $("#wizFacBack");
+  if (fbb) fbb.addEventListener("click", facHide);
+  var fag = $("#facAddGo");
+  if (fag) fag.addEventListener("click", facAdd);
+  var fnn = $("#facNewName");
+  if (fnn) fnn.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); facAdd(); }
+  });
+  var wbk = $("#wizBack");
+  if (wbk) wbk.addEventListener("click", function () {
+    var fv = $("#wizFacView");
+    if (fv) fv.style.display = "none";
+  });
+  var ob = $("#btnAddProd");
+  if (ob) ob.addEventListener("click", function () {
+    facSet("");
+    var fv = $("#wizFacView");
+    if (fv) fv.style.display = "none";
+  });
+})();
+}
+</script>
+<script id="lr-v117-js">if (!document.getElementById('v117js')) {
+/* ═══ v117: القياس في معالج الإضافة — قائمة يوسّعها مدير البوت والنظام ═══
+   نفس آلية المصنع (v115) حرفياً: الضغط على الحقل يفتح واجهة اختيار داخل نفس
+   النافذة، والقائمة مشتركة بين التطبيق والبوت، وقاعدة الاسم النهائي:
+   الاسم + القياس (بلا تكرار إن كُتب داخل الاسم) + المصنع.
+   roma blanc + 120/60 + techno ceram ← roma blanc 120/60 techno ceram
+   plante Rouge + 8/45 + seklouli ceram ← plante Rouge 8/45 seklouli ceram */
+(function () {
+  function $(s) { return document.querySelector(s); }
+
+  /* ── قاعدة الاسم v117: إعادة تعريف __wizComposeName فوق نسخة v115 بإضافة القياس ── */
+  var RE120 = /(^|\s)(120\/60|120x60|120×60)(?=\s|$)/i;
+  window.__wizComposeName = function (raw) {
+    try {
+      raw = String(raw || "").trim().replace(/\s+/g, " ");
+      if (!raw) return "";
+      var t = (typeof S !== "undefined" && S.newType) || "other";
+      var meta = (typeof TYPE_META !== "undefined" && TYPE_META[t]) || null;
+      var low = raw.toLowerCase();
+      if (meta && meta.prefix) {
+        if (t === "12060") {
+          if (!RE120.test(low)) raw = raw + " 120/60";
+        } else if (low.indexOf(meta.prefix) !== 0) {
+          raw = meta.prefix + " " + raw;
+        }
+      }
+      var size = "";
+      try { size = String((typeof S !== "undefined" && S.wizSize) || "").trim(); } catch (e0) {}
+      if (size && t !== "12060" && raw.toLowerCase().split(" ").indexOf(size.toLowerCase()) === -1) {
+        raw = raw + " " + size;
+      }
+      var fac = "";
+      try { fac = String((typeof S !== "undefined" && S.wizFactory) || "").trim(); } catch (e) {}
+      if (fac) raw = raw + " " + fac;
+      return raw;
+    } catch (e) { return String(raw || ""); }
+  };
+
+  /* ── منتقي القياس: واجهة إضافية داخل نفس النافذة (بلا نوافذ متداخلة) ── */
+  function sizeSel() { try { return String(S.wizSize || ""); } catch (e) { return ""; } }
+  function sizePrev() {
+    var nn = $("#nName");
+    if (nn) { try { nn.dispatchEvent(new Event("input")); } catch (e) {} }
+  }
+  function sizeSet(name) {
+    try { S.wizSize = String(name || "").trim(); } catch (e) {}
+    var tx = $("#wizSizeTxt");
+    if (tx) tx.textContent = sizeSel() || "بدون قياس";
+    var btn = $("#wizSizeBtn");
+    if (btn) btn.classList.toggle("on", !!sizeSel());
+  }
+  function sizeShow() {
+    var s1 = $("#wizS1"), s2 = $("#wizS2"), sv = $("#wizSizeView"), fv = $("#wizFacView");
+    if (s1) s1.style.display = "none";
+    if (s2) s2.style.display = "none";
+    if (fv) fv.style.display = "none";
+    if (sv) sv.style.display = "";
+    sizeLoad();
+  }
+  function sizeHide() {
+    var s2 = $("#wizS2"), sv = $("#wizSizeView");
+    if (sv) sv.style.display = "none";
+    if (s2) s2.style.display = "";
+    sizePrev();
+  }
+  function sizeRow(icon, name, on, cb) {
+    var r = document.createElement("button");
+    r.type = "button";
+    r.className = "facRow" + (on ? " on" : "") + (name ? "" : " facNone");
+    var ic = document.createElement("span");
+    ic.textContent = icon;
+    var b = document.createElement("b");
+    b.textContent = name || "بدون قياس";
+    r.appendChild(ic);
+    r.appendChild(b);
+    r.addEventListener("click", cb);
+    return r;
+  }
+  /* v118: حذف قياس من قائمة الفئة — 🗑 داخل الصف للإدارة فقط بتأكيد ضغطتين */
+  var sizeDelArm = "";
+  function sizeRender(list, canAdd, canDel) {
+    var box = $("#sizeList");
+    if (!box) return;
+    box.innerHTML = "";
+    box.appendChild(sizeRow("🚫", "", false, function () { sizeSet(""); sizeHide(); }));
+    (list || []).forEach(function (s) {
+      var r = sizeRow("📏", s.name, s.name === sizeSel(),
+        function () { sizeSet(s.name); sizeHide(); });
+      if (canDel) {
+        var x = document.createElement("span");
+        x.className = "sizeDel";
+        x.textContent = "🗑";
+        x.title = "حذف من قائمة هذه الفئة";
+        x.addEventListener("click", function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          if (sizeDelArm !== s.name) {
+            sizeDelArm = s.name;
+            x.classList.add("arm");
+            try { toast("اضغط 🗑 مجدداً لتأكيد حذف «" + s.name + "» من قائمة هذه الفئة.", true); } catch (e9) {}
+            setTimeout(function () { sizeDelArm = ""; try { x.classList.remove("arm"); } catch (e10) {} }, 5000);
+            return;
+          }
+          sizeDelArm = "";
+          sizeDel(s.name);
+        });
+        r.appendChild(x);
+      }
+      box.appendChild(r);
+    });
+    var add = $("#sizeAddBox"), empty = $("#sizeEmpty");
+    if (add) add.style.display = canAdd ? "" : "none";
+    if (empty) empty.style.display = ((list || []).length) ? "none" : "";
+  }
+  async function sizeLoad() {
+    var box = $("#sizeList");
+    if (box) box.innerHTML = '<div class="facLoad">جارٍ تحميل القياسات…</div>';
+    try {
+      /* v118: قائمة الفئة المثبتة فقط — plante لا ترى إلا قياساتها المحصورة */
+      var ct = "other";
+      try { ct = String((typeof S !== "undefined" && S.newType) || "other"); } catch (e0) {}
+      var d = await api("/api/sizes?category=" + encodeURIComponent(ct));
+      sizeRender(d.sizes || [], !!d.can_add, !!d.can_delete);
+    } catch (e) {
+      if (box) box.innerHTML = "";
+      try { toast(e.message || "تعذر تحميل القياسات.", true); } catch (e2) {}
+    }
+  }
+  async function sizeDel(name) {
+    /* v118: حذف من قائمة الفئة الحالية — السلع المسجلة به لا تتأثر */
+    var ct = "other";
+    try { ct = String((typeof S !== "undefined" && S.newType) || "other"); } catch (e0) {}
+    try {
+      var d = await api("/api/sizes/delete", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: ct, name: name })
+      });
+      try { toast(d.message || "حُذف القياس من قائمة هذه الفئة."); } catch (e1) {}
+      if (sizeSel() === String(name)) sizeSet("");
+      sizeLoad();
+    } catch (e) {
+      try { toast(e.message || "تعذر حذف القياس.", true); } catch (e2) {}
+    }
+  }
+  async function sizeAdd() {
+    var inp = $("#sizeNewName");
+    var name = ((inp && inp.value) || "").trim().replace(/\s+/g, " ");
+    if (name.length < 2) { toast("أدخل القياس (حرفان على الأقل).", true); return; }
+    var ct = "other";
+    try { ct = String((typeof S !== "undefined" && S.newType) || "other"); } catch (e0) {}
+    var go = $("#sizeAddGo");
+    if (go) go.disabled = true;
+    try {
+      var d = await api("/api/sizes/add", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name, category: ct })
+      });
+      if (inp) inp.value = "";
+      sizeSet((d.size && d.size.name) || name);
+      toast(d.message || "تمت إضافة القياس.");
+      sizeHide();
+    } catch (e) {
+      toast(e.message || "تعذر إضافة القياس.", true);
+    } finally {
+      if (go) go.disabled = false;
+    }
+  }
+
+  /* ── فئة 120/60 قياسها مثبت بالفئة نفسها — حقل القياس يخفى ويُفرَّغ ── */
+  function sizeFldSync() {
+    var t = (typeof S !== "undefined" && S.newType) || "other";
+    var fld = $("#wizSizeFld");
+    if (fld) fld.style.display = (t === "12060") ? "none" : "";
+    if (t === "12060") sizeSet("");
+  }
+
+  var sb = $("#wizSizeBtn");
+  if (sb) sb.addEventListener("click", sizeShow);
+  var sbb = $("#wizSizeBack");
+  if (sbb) sbb.addEventListener("click", sizeHide);
+  var sag = $("#sizeAddGo");
+  if (sag) sag.addEventListener("click", sizeAdd);
+  var snn = $("#sizeNewName");
+  if (snn) snn.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); sizeAdd(); }
+  });
+  document.querySelectorAll("#dlgNew .wizCat").forEach(function (c) {
+    c.addEventListener("click", sizeFldSync);
+  });
+  var wbk = $("#wizBack");
+  if (wbk) wbk.addEventListener("click", function () {
+    var sv = $("#wizSizeView");
+    if (sv) sv.style.display = "none";
+    sizeFldSync();
+  });
+  var ob = $("#btnAddProd");
+  if (ob) ob.addEventListener("click", function () {
+    sizeSet("");
+    var sv = $("#wizSizeView");
+    if (sv) sv.style.display = "none";
+    sizeFldSync();
+  });
+})();
+}
 </script>
 
