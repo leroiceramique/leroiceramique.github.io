@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#5865f2">
+<meta name="theme-color" content="#101C2C">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.png?v=105">
 <link rel="apple-touch-icon" href="/icon.png?v=105">
@@ -4596,5 +4600,251 @@ try {
 })();
 </script>
 <!--v223: نبض مكتف ذاتياً — يجرده bot.py ويحقنه من الثوابت المعتمدة-->
+
+<!-- ═══ طبقة الهوية البصرية Le Roi v112-sk1 — تجاوز CSS فقط، صفر منطق ═══ -->
+<style id="lr-skin-v112">
+/* ═══════════════════════════════════════════════════════════════════════════
+   Le Roi Ceramique — نظام التصميم الموحّد (طبقة تجاوز بصرية)
+   الإصدار: v112-sk1 — المرحلة 2 من إعادة التصميم
+   ─────────────────────────────────────────────────────────────────────────
+   قواعد هذه الطبقة (غير قابلة للتفاوض):
+   • لا تعيد تعريف أي ID ولا تلمس أي مستمع أو منطق JavaScript.
+   • تعيد استخدام نفس أسماء الكلاسات والمتغيرات الموجودة، وتضيف متغيرات
+     جديدة ببادئة --lr- فقط.
+   • بلا بنفسجي/Blurple — بلا تدرجات زائدة — بلا Glassmorphism.
+   • الوضع الليلي والنهاري والثيمات المؤسسية كلها تعمل كما هي: هذه الطبقة
+     تعيد تعريف قيم :root وhtml[data-theme="dark"] فقط، وapplyOrgTheme
+     يظل يتجاوزها inline كما في الأصل.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ─── 1) التوكنات — النهاري (ورق Le Roi) ─── */
+:root{
+  /* الأساس: الألوان الخمسة المعتمدة */
+  --bg:#f7f7f4;              /* Warm White — خلفية ورقية دافئة */
+  --card:#ffffff;            /* الأسطح */
+  --ink:#101c2c;             /* Deep Navy — الحبر الأساسي */
+  --mut:#5b6572;             /* نص ثانوي */
+  --line:#e9ecef;            /* Soft Gray — الخطوط الفاصلة */
+  --chip:#edf0f3;            /* حشوات الرقائق */
+
+  /* الهوية الملكية */
+  --brand:#1c2e4a;           /* Royal Navy — اللون الفعلّي */
+  --brand2:#101c2c;          /* أغمق للحدود/التأكيد */
+  --brandsoft:#eef1f6;       /* حشوة فعّالة فاتحة */
+  --h1:#101c2c; --h2:#1c2e4a;/* الرأس: كحلي صلب (القيم متقاربة = بلا تدرج ظاهر) */
+
+  /* Muted Gold — اللمسة الملكية الوحيدة */
+  --gold:#c5a15a;
+  --goldsoft:rgba(197,161,90,.13);
+  --goldline:rgba(197,161,90,.42);
+
+  /* حالات المعنى — واضحة بلا مبالغة */
+  --ok:#2f9e5f;   --oksoft:rgba(47,158,95,.10);   --okline:rgba(47,158,95,.30);
+  --bad:#d64545;  --badsoft:rgba(214,69,69,.08);  --badline:rgba(214,69,69,.30);
+  --warn:#c98a1b; --warnsoft:rgba(201,138,27,.10); --warnline:rgba(201,138,27,.32);
+
+  /* المؤكّد/التحرير */
+  --edsoft:rgba(28,46,74,.07); --edline:rgba(28,46,74,.28); --edink:#1c2e4a;
+
+  /* الشكل */
+  --radius:16px;
+  --shadow:0 1px 2px rgba(16,28,44,.05), 0 6px 18px rgba(16,28,44,.06);
+  --lr-radius-btn:12px; --lr-radius-input:12px; --lr-radius-pill:999px;
+  --lr-shadow-sm:0 1px 2px rgba(16,28,44,.06);
+  --lr-shadow-lg:0 12px 40px rgba(10,17,28,.16);
+  --lr-focus:0 0 0 3px rgba(197,161,90,.30);
+  --lr-head-h:56px;
+}
+
+/* ─── الوضع الليلي — كحلي ملكي + ذهبي (بلا أي بنفسجي) ─── */
+html[data-theme="dark"]{
+  --bg:#0c1420;              /* Deep Navy عميق */
+  --card:#152033;            /* سطح من عائلة Royal Navy */
+  --ink:#f7f7f4;
+  --mut:#93a1b4;
+  --line:#243349; --chip:#1d2a3f;
+
+  --brand:#c5a15a;           /* الفعّال الليلي = الذهبي الملكي (تباين ممتاز) */
+  --brand2:#a98b4f;
+  --brandsoft:rgba(197,161,90,.14);
+  --h1:#0a111c; --h2:#0e1928;
+
+  --gold:#d2b276;
+  --goldsoft:rgba(210,178,118,.14);
+  --goldline:rgba(210,178,118,.38);
+
+  --ok:#3db271;  --oksoft:rgba(61,178,113,.12);  --okline:rgba(61,178,113,.32);
+  --bad:#e05b5b; --badsoft:rgba(224,91,91,.12);  --badline:rgba(224,91,91,.32);
+  --warn:#e3a92f; --warnsoft:rgba(227,169,47,.12); --warnline:rgba(227,169,47,.32);
+
+  --edsoft:rgba(210,178,118,.15); --edline:rgba(210,178,118,.36); --edink:#d9be86;
+
+  --shadow:0 1px 2px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.28);
+  --lr-shadow-lg:0 14px 44px rgba(0,0,0,.45);
+}
+
+/* ─── 2) الطباعة والأرقام ─── */
+body{
+  font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;
+  font-size:15px; line-height:1.65;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+.stat b,.row .info b,.badge,.dh,.db,.othm,.thmode .tl,
+input[type="number"],.spt b{font-variant-numeric:tabular-nums lining-nums}
+h1,h2,h3,.sphead,.vt{letter-spacing:-.01em}
+h2.vt{font-size:18px;font-weight:800;color:var(--ink);margin:6px 0 14px}
+.hint{color:var(--mut);font-size:12.5px;line-height:1.9}
+
+/* ─── 3) الأزرار ─── */
+.btn{
+  border-radius:var(--lr-radius-btn); padding:12px 18px; font-size:15px; font-weight:700;
+  background:var(--brand); color:#fff; border:none; cursor:pointer;
+  transition:transform .12s ease, filter .15s ease, box-shadow .15s ease;
+}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:scale(.98)}
+.btn:focus-visible{outline:none; box-shadow:var(--lr-focus)}
+.btn.gray{background:var(--chip); color:var(--ink); border:1px solid var(--line)}
+.btn.mini{padding:7px 13px; font-size:13px; border-radius:10px}
+.btn.gold{background:var(--gold); color:#101c2c}
+html[data-theme="dark"] .btn.gold{color:#0c1420}
+.btn.red{background:var(--bad)} .btn.green{background:var(--ok)}
+.btn.soft-g{background:var(--oksoft); color:var(--ok); border:1px solid var(--okline)}
+.btn.soft-r{background:var(--badsoft); color:var(--bad); border:1px solid var(--badline)}
+.btn.soft-e{background:var(--edsoft); color:var(--edink); border:1px solid var(--edline)}
+.btn:disabled,.btn[disabled]{opacity:.5; cursor:not-allowed; filter:none; transform:none}
+
+/* ─── 4) الحقول والبحث ─── */
+.fld label{font-size:12.5px; font-weight:600; color:var(--mut); margin-bottom:6px}
+.fld input,.search,input,select,textarea{
+  border-radius:var(--lr-radius-input); border:1.5px solid var(--line);
+  background:var(--card); color:var(--ink); transition:border-color .15s ease, box-shadow .15s ease}
+.fld input:focus,.search:focus{outline:none; border-color:var(--gold); box-shadow:var(--lr-focus)}
+.search{background:var(--card); margin-bottom:12px}
+.search::placeholder,.fld input::placeholder{color:var(--mut); opacity:.75}
+.rchip{border-radius:var(--lr-radius-pill); border:1.5px solid var(--line);
+  background:var(--card); color:var(--ink); font-weight:700; cursor:pointer}
+.rchip.on{border-color:var(--gold); background:var(--goldsoft); color:var(--ink)}
+
+/* ─── 5) البطاقات والإحصائيات ─── */
+.card{border-radius:var(--radius); box-shadow:var(--shadow); border:1px solid var(--line)}
+.grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px}
+.stat{border-radius:14px; border:1px solid var(--line); position:relative; overflow:hidden;
+  padding:14px 12px; text-align:center; transition:transform .15s ease, box-shadow .15s ease}
+.stat b{font-size:26px; font-weight:800; color:var(--brand); display:block; line-height:1.3}
+.stat span{font-size:12px; color:var(--mut)}
+.stat::before{content:""; position:absolute; inset-inline-start:0; top:0; bottom:0; width:3px;
+  background:var(--gold); opacity:.85}
+.stat[onclick],.stat[style*="cursor"]{cursor:pointer}
+.stat[onclick]:hover,.stat[style*="cursor"]:hover{transform:translateY(-2px); box-shadow:var(--lr-shadow-sm)}
+
+/* ─── 6) الشارات والحالات ─── */
+.badge{border-radius:var(--lr-radius-pill); font-size:11.5px; font-weight:800; padding:3px 11px}
+.badge.g{background:var(--oksoft); color:var(--ok); border:1px solid var(--okline)}
+.badge.r{background:var(--badsoft); color:var(--bad); border:1px solid var(--badline)}
+.badge.n,.badge.b{background:var(--brandsoft); color:var(--edink)}
+.badge.mut{background:var(--chip); color:var(--mut)}
+.empty{color:var(--mut); text-align:center; padding:26px 16px; font-size:13.5px; line-height:2}
+.oilcard{background:var(--ok); border-radius:14px}
+.oilcard.warn{background:var(--warn)} .oilcard.red{background:var(--bad)}
+
+/* ─── 7) الرأس + التنقّل ─── */
+header{
+  background:var(--h1); border-bottom:1px solid var(--goldline);
+  box-shadow:none; padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+header img{border-color:var(--goldline)}
+header .t b{font-size:15.5px; font-weight:800}
+header .t span{opacity:.8}
+header button{background:rgba(255,255,255,.13); border-radius:10px; font-size:16px}
+header button:hover{background:rgba(255,255,255,.22)}
+html[data-theme="dark"] header{background:var(--h1); border-bottom:1px solid var(--goldline)}
+html[data-theme="dark"] header button{background:var(--chip); color:var(--ink)}
+.bellwrap{position:relative}
+#nBadge{background:var(--bad); color:#fff; border:2px solid var(--h1); font-weight:800}
+
+/* شريط الهاتف السفلي — تفعيل ذهبي */
+nav.tabs{background:var(--card); border-top:1px solid var(--line);
+  padding:8px 8px calc(8px + env(safe-area-inset-bottom)); gap:4px}
+nav.tabs button{border-radius:12px; color:var(--mut); font-size:11.5px; min-height:56px}
+nav.tabs button.on{color:var(--brand); background:var(--brandsoft); font-weight:800;
+  box-shadow:inset 0 3px 0 var(--gold)}
+html[data-theme="dark"] nav.tabs button.on{color:var(--gold)}
+
+/* ─── 8) صفوف المخزون والقوائم ─── */
+.row{border-radius:14px; padding:14px 16px; transition:border-color .15s ease, box-shadow .15s ease}
+.row .info b{font-size:14.5px; font-weight:700}
+.row:hover{border-color:var(--goldline); box-shadow:var(--lr-shadow-sm)}
+.row .acts .btn{min-height:38px}
+.dh{color:var(--mut); font-size:12px; font-weight:700}
+.db{font-weight:800}
+
+/* ─── 9) النوافذ، التوست، بانر عدم الاتصال ─── */
+#setPanel{border-radius:18px; box-shadow:var(--lr-shadow-lg)}
+.spitem{border-radius:12px}
+.spitem:hover{background:var(--brandsoft)}
+#inv97Banner{background:var(--warnsoft) !important; border-bottom:1px solid var(--warnline) !important;
+  color:var(--ink) !important; font-weight:600}
+.toast,[id*="toast"]{
+  background:var(--ink); color:var(--bg); border-radius:12px;
+  box-shadow:var(--lr-shadow-lg); font-weight:700}
+@keyframes lrspin{to{transform:rotate(360deg)}}
+.lr-loading{width:26px;height:26px;border-radius:50%;border:3px solid var(--chip);
+  border-top-color:var(--gold);animation:lrspin .8s linear infinite;display:inline-block}
+
+/* ─── 10) اختيارات الثيم والوضع ─── */
+.othm,.thmode{border-radius:12px}
+.othm.on,.thmode.on{border-color:var(--gold); background:var(--goldsoft)}
+.thprev-l{background:#f7f7f4;border-color:#e9ecef}
+.thprev-l i:first-child{background:#1c2e4a;width:70%}
+.thprev-l i:last-child{background:#ffffff;border:1px solid #e9ecef}
+.thprev-d{background:#0c1420;border-color:#243349}
+.thprev-d i:first-child{background:#c5a15a;width:70%}
+.thprev-d i:last-child{background:#152033;border:1px solid #243349}
+
+/* ─── 11) التجاوب — لوحي ثم سطح المكتب (شريط جانبي حقيقي) ─── */
+@media (min-width:641px){
+  main{max-width:800px}
+}
+@media (min-width:1024px){
+  header{padding:12px 26px 12px calc(248px + 26px)}
+  nav.tabs{
+    top:0; bottom:0; left:auto; width:248px;
+    flex-direction:column; align-items:stretch; gap:3px;
+    padding:14px 10px; border-top:none;
+    border-inline-end:1px solid var(--line);
+    box-shadow:none}
+  nav.tabs button{
+    flex-direction:row; justify-content:flex-start; gap:12px;
+    min-height:48px; padding:10px 14px; font-size:13.5px; border-radius:12px}
+  nav.tabs button .ic{font-size:20px}
+  nav.tabs button.on{box-shadow:inset -3px 0 0 var(--gold)}
+  main{
+    max-width:1160px; width:auto;
+    margin-right:calc(248px + 8px); margin-left:auto;
+    padding:20px 26px 40px}
+  .grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px}
+  .row{padding:15px 18px}
+  .search{max-width:520px}
+}
+@media (min-width:1440px){
+  nav.tabs{width:264px}
+  main{margin-right:calc(264px + 10px); max-width:1280px}
+  header{padding-right:calc(264px + 26px)}
+}
+
+/* ─── 12) إتاحة الاستخدام ─── */
+:focus-visible{outline:2px solid var(--gold); outline-offset:2px; border-radius:6px}
+.fld input:focus-visible,.search:focus-visible{outline:none}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:.01ms !important; transition-duration:.01ms !important}
+}
+/* أشرطة تمرير سطح المكتب */
+@media (min-width:1024px){
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--chip); border-radius:99px; border:2px solid var(--bg)}
+  ::-webkit-scrollbar-thumb:hover{background:var(--mut)}
+}
+
+</style>
 </body>
 </html>
