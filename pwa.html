@@ -4845,6 +4845,45 @@ html[data-theme="dark"] nav.tabs button.on{color:var(--gold)}
   ::-webkit-scrollbar-thumb:hover{background:var(--mut)}
 }
 
+/* ─── 13) صف أدوات المخزون — الأزرار الصغيرة غير البارزة (v112-b) ───
+   طلب المالك: أزرار صف المخزون فوق حقل البحث (استبدال / إضافة سلعة /
+   إعادة آخر عملية / مبدّل الترتيب — يحقنها الخادم وقت التشغيل) تبدو
+   مختفية نصف مقصوصة تحت الهيدر اللاصق أثناء التمرير.
+   الحل: شريط أدوات مضغوط يلتصق تحت الهيدر فيبقى ظاهراً دائماً،
+   بأزرار صغيرة هادئة لا تشتت العين. CSS فقط — يعمل مع أزرار الخادم
+   المحقونة كما هي بلا أي منطق. */
+#v-inv .invhead{
+  position:sticky; top:56px; z-index:20;
+  margin:0 0 10px; padding:7px 2px;
+  background:var(--bg);
+  background:color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);
+  flex-wrap:wrap; gap:6px;
+}
+#v-inv .invhead h2{font-size:16px}
+#v-inv .invhead .btn{
+  padding:5px 11px !important; font-size:12px !important;
+  border-radius:9px !important; box-shadow:none !important;
+  font-weight:700; letter-spacing:.2px;
+}
+#v-inv .invhead .btn.gold{            /* إضافة سلعة — شارة هادئة بدل الزر الصلب */
+  background:var(--goldsoft) !important; color:var(--edink) !important;
+  border:1px solid var(--goldline) !important;
+}
+#v-inv .invhead .btn.gray{            /* استبدال — شارة محايدة */
+  background:var(--chip) !important; color:var(--mut) !important;
+  border:1px solid var(--line) !important;
+}
+#v-inv .invhead .btn:not(.gold):not(.gray){   /* إعادة آخر عملية / مبدّل الترتيب */
+  background:var(--brandsoft) !important; color:var(--edink) !important;
+  border:1px solid var(--edline) !important;
+}
+#btnInvSort.on{
+  background:var(--brand) !important; color:#fff !important;
+  border-color:var(--brand) !important;
+}
+
 </style>
 </body>
 </html>
