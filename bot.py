@@ -639,6 +639,10 @@ def _init_low_stock_ids():
 #  DATABASE_URLS ما زالت مدعومة للتوافق لكن يُستخدم الرابط الأول فقط.
 #  عند فشل حقيقي: إشعار فوري للمالك + الطابور الأوفلاين يحمي العمليات،
 #  وعند الإقلاع على قاعدة فارغة: استعادة تلقائية من آخر نسخة متاحة.
+#  v252: عودة التبديل التلقائي بشكل اختياري — DATABASE_URL_BACKUP قاعدة
+#  احتياطية تنام مثل الأساسية (صفر نبضات عليها) ولا تُستخدم إلا عند فشل
+#  حقيقي، مع زرع مخطط واستعادة ذاتية وإشعارات، والعودة يدوية /dbswitch 0.
+#  بلا هذا المتغير: السلوك مطابق لـ v87 حرفياً (قاعدة واحدة).
 
 _pool = None
 _active_db_index = 0
@@ -666,7 +670,9 @@ def _mark_db_down():
 
 def _init_db_urls():
     """Parse DATABASE_URLS (comma-separated) or fall back to DATABASE_URL.
-    Sets _db_urls list and validates at least one URL exists."""
+    Sets _db_urls list and validates at least one URL exists.
+    v252: DATABASE_URL_BACKUP (إن وُجدت) تُلحَق بعد الأساسية (بحد أقصى عملياً اثنتان).
+    الاستدعاء المتكرر آمن: لا يعيد الفهرس النشط للبداية إن كان صالحاً."""
     global _db_urls, _active_db_index
     raw = os.getenv("DATABASE_URLS", "").strip()
     if raw:
@@ -676,10 +682,15 @@ def _init_db_urls():
         single = os.getenv("DATABASE_URL", "").strip()
         if single:
             _db_urls = [single]
+    # v252: قاعدة احتياطية اختيارية — تُستخدم تلقائياً فقط عند فشل الأساسية
+    _backup = os.getenv("DATABASE_URL_BACKUP", "").strip()
+    if _backup and _backup not in _db_urls:
+        _db_urls.append(_backup)
     if not _db_urls:
         raise RuntimeError("DATABASE_URL or DATABASE_URLS is not set.")
-    _active_db_index = 0
-    logging.info("[DB] Initialized with " + str(len(_db_urls)) + " database URL(s). Active: #1")
+    if _active_db_index >= len(_db_urls):
+        _active_db_index = 0
+    logging.info("[DB] Initialized with " + str(len(_db_urls)) + " database URL(s). Active: #" + str(_active_db_index + 1))
 
 
 def get_active_db_url():
@@ -840,6 +851,10 @@ def get_connection():
         return conn
     except Exception as e:
         _mark_db_down()
+        # v252: فشل الأساسية نهائياً → تحول تلقائي واحد لقاعدة الاحتياط إن وُجدت.
+        # بلا احتياطية أو نحن عليها أصلاً → نفس سلوك v87 (رفع الخطأ + طابور أوفلاين).
+        if _try_failover_to_backup(last_err, e):
+            return get_connection()
         raise RuntimeError(
             "No database connection available: " + str(last_err) + " / " + str(e)
         )
@@ -858,6 +873,162 @@ def release_connection(conn):
                 conn.close()
             except Exception:
                 pass
+
+
+# ─────────────────────────────────────────────
+#  v252 — FAILOVER: قاعدة احتياطية تلقائية (اختيارية)
+# ─────────────────────────────────────────────
+#  DATABASE_URL_BACKUP = رابط قاعدة ثانية (مشروع Neon ثانٍ مثلاً — حصة
+#  مستقلة 100 CU-h). القواعد:
+#  • الاحتياطية نائمة مثل الأساسية — صفر نبضات عليها (تحترم Scale-to-Zero).
+#  • التحويل التلقائي فقط عند فشل حقيقي للأساسية (لا تخمين ولا فحص استباقي).
+#  • عند التحويل: زرع المخطط (CREATE TABLE IF NOT EXISTS — آمن) + استعادة
+#    تلقائية من آخر نسخة إن كانت الاحتياطية فارغة + إشعار تلغرام للمالك.
+#  • لاصق: لا عودة تلقائية — العمليات المكتوبة على الاحتياطية غير موجودة
+#    في الأساسية، فالعودة يدوية فقط: استيراد النسخة في الأساسية ثم /dbswitch 0.
+#  • فحص عودة الأساسية: استعلام واحد كل DB_PRIMARY_PROBE_HOURS (افتراضي 6
+#    ساعات، ≈2-3 CU-h شهرياً) للإشعار فقط — لا تبديل تلقائي أبداً.
+#  بلا DATABASE_URL_BACKUP: السلوك مطابق لـ v87 حرفياً (قاعدة واحدة).
+_failover_lock = threading.Lock()
+_failover_notice_pending = False
+_failover_from_label = ""
+_failover_restore_note = ""
+_primary_back_notice_pending = False
+_last_primary_probe = 0.0
+_PRIMARY_PROBE_HOURS = 6
+try:
+    _PRIMARY_PROBE_HOURS = max(1, int(float(os.getenv("DB_PRIMARY_PROBE_HOURS", "6").strip() or 6)))
+except Exception:
+    pass
+_PRIMARY_PROBE_SEC = _PRIMARY_PROBE_HOURS * 3600
+
+
+def _mask_db_url(u):
+    """إخفاء كلمة مرور رابط القاعدة قبل عرضه في السجلات أو رسائل تلغرام."""
+    try:
+        return re.sub(r"://([^:@/]+):([^@]+)@", r"://\1:***@", str(u or ""))
+    except Exception:
+        return "<db-url>"
+
+
+def _check_url_alive(url):
+    """فحص حي لمرة واحدة لرابط قاعدة — اتصال + SELECT 1 بمهلة قصيرة."""
+    try:
+        _cn = psycopg2.connect(url, connect_timeout=10, keepalives=1,
+                               keepalives_idle=30, keepalives_interval=10,
+                               keepalives_count=3)
+        try:
+            _cu = _cn.cursor()
+            _cu.execute("SELECT 1")
+            _cu.close()
+            _cn.close()
+            return True
+        except Exception:
+            try:
+                _cn.close()
+            except Exception:
+                pass
+            return False
+    except Exception:
+        return False
+
+
+def _probe_primary_alive():
+    """فحص خفيف لعودة الأساسية — يُستدعى من حلقة keep-alive فقط ونحن على الاحتياطية."""
+    if not _db_urls:
+        return False
+    return _check_url_alive(_db_urls[0])
+
+
+def _try_failover_to_backup(primary_err=None, recreate_err=None):
+    """v252: التحويل التلقائي الواحد لقاعدة الاحتياط عند فشل الأساسية نهائياً.
+    يعود True فقط إذا نجح التبديل والفحص الحي للاحتياطية.
+    • يُستدعى من get_connection بعد فشل المحاولات الثلاث + إعادة بناء Pool.
+    • محمي بقفل — خيط واحد ينفذ التحويل والبقية تتعامل مع الـPool الجديد.
+    • بلا احتياطية (DATABASE_URL_BACKUP فارغ) أو نحن على الاحتياطية: False."""
+    global _active_db_index, _failover_notice_pending, _failover_from_label
+    global _failover_restore_note, _db_down_alert_pending
+    if _active_db_index != 0 or len(_db_urls) < 2:
+        return False
+    with _failover_lock:
+        if _active_db_index != 0:   # خيط آخر أنجز التحويل للتو
+            return True
+        backup_url = _db_urls[1]
+        logging.warning("[DB][v252] Primary DB down ("
+                        + str(primary_err)[:120] + ") — trying backup...")
+        try:
+            init_pool(url=backup_url)
+        except Exception as _fe:
+            logging.error("[DB][v252] backup pool failed: " + str(_fe)[:150])
+            return False
+        # فحص حي سريع للاحتياطية قبل الاعتماد عليها
+        try:
+            conn = _pool_getconn_wait()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                    cur.execute("SET statement_timeout = 15000")
+                    cur.execute("SET lock_timeout = 8000")
+                    cur.execute("SET idle_in_transaction_session_timeout = 30000")
+                    cur.execute("SET TIME ZONE 'Africa/Algiers'")
+            except Exception:
+                try:
+                    _pool.putconn(conn, close=True)
+                except Exception:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                raise
+            release_connection(conn)
+        except Exception as _be:
+            logging.error("[DB][v252] backup alive-check failed: " + str(_be)[:150])
+            return False
+        _active_db_index = 1
+        # زرع المخطط + البذور — init_db(conn=...) مصممة لهذا منذ v85
+        # (عبارة عبارة بعزل: العبارة السامة تُسجل وتُتخطى والبقية حية)
+        try:
+            _bc = _pool.getconn()
+            try:
+                init_db(conn=_bc)
+                try:
+                    _bc.commit()
+                except Exception:
+                    pass
+            finally:
+                _pool.putconn(_bc)
+        except Exception as _ibe:
+            logging.warning("[DB][v252] backup schema bootstrap warning: " + str(_ibe)[:150])
+        # استعادة تلقائية إن كانت الاحتياطية فارغة ونسخة متاحة (نفس منطق الإقلاع)
+        _restore_note = ""
+        try:
+            _bc = _pool.getconn()
+            _empty = False
+            try:
+                _cu = _bc.cursor()
+                _cu.execute("SELECT COUNT(*) FROM products")
+                _empty = (_cu.fetchone()[0] == 0)
+                _cu.close()
+                _bc.commit()
+            finally:
+                _pool.putconn(_bc)
+            if _empty:
+                _src = _last_backup_data
+                if not _src:
+                    _src = _load_backup_from_disk()
+                if _src and len(_src.get("products", [])) > 0:
+                    db_import_backup(_src)   # يعمل على الشغالة الآن = الاحتياطية
+                    _restore_note = ("\n♻️ الاحتياطية كانت فارغة — استُعيدت آخر نسخة: "
+                                     + str(len(_src.get("products", []))) + " سلعة ("
+                                     + str(_src.get("date", "?"))[:16] + ")")
+        except Exception as _re:
+            logging.warning("[DB][v252] backup auto-restore warning: " + str(_re)[:150])
+        _failover_from_label = _mask_db_url(_db_urls[0])
+        _failover_restore_note = _restore_note
+        _failover_notice_pending = True
+        _db_down_alert_pending = False   # القاعدة متاحة الآن عبر الاحتياطية — لا إنذار هبوط
+        logging.warning("[DB][v252] FAILOVER ACTIVE — now on backup DB" + _restore_note)
+        return True
 
 # ═══════════════════════════════════════════════════════════
 #  OFFLINE MODE + SYNC SYSTEM
@@ -13177,11 +13348,144 @@ def build_application():
     app.add_handler(CommandHandler("webpass", webpass_command))
     app.add_handler(CommandHandler("audit", audit_command))
     app.add_handler(CommandHandler("errors", errors_command))  # v76: سجل الأخطاء الحي — المالك فقط
+    app.add_handler(CommandHandler("dbstatus", dbstatus_command))  # v252: حالة القواعد — المالك فقط
+    app.add_handler(CommandHandler("dbswitch", dbswitch_command))  # v252: تبديل متحكم به — المالك فقط
     app.add_handler(MessageHandler(filters.Document.ALL, handle_backup_document))
     app.add_handler(MessageHandler(filters.PHOTO & ~filters.UpdateType.EDITED, handle_receipt_photo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, route_message))
     app.add_error_handler(error_handler)
     return app
+
+
+# ─────────────────────────────────────────────
+#  v252 — أوامر قواعد البيانات: /dbstatus و /dbswitch (المالك فقط)
+# ─────────────────────────────────────────────
+
+
+async def dbstatus_command(update, context):
+    """v252: حالة قواعد البيانات — أي قاعدة شغالة الآن + الطابور — للمالك فقط."""
+    if not is_owner(update.effective_user.id):
+        try:
+            await update.message.reply_text("🔒 للمالك فقط.")
+        except Exception:
+            pass
+        return
+    try:
+        _init_db_urls()
+    except Exception as _e:
+        try:
+            await update.message.reply_text("❌ لا توجد روابط قواعد مضبوطة: " + str(_e)[:120])
+        except Exception:
+            pass
+        return
+    lines = ["🗄 حالة قواعد البيانات:"]
+    for _i, _u in enumerate(_db_urls):
+        _tag = "الأساسية" if _i == 0 else "الاحتياطية"
+        _mark = "  ← الشغالة الآن" if _i == _active_db_index else ""
+        lines.append(str(_i) + ". " + _tag + " " + _mask_db_url(_u) + _mark)
+    lines.append("")
+    lines.append("📬 عمليات مؤجلة في الطابور: " + str(get_offline_queue_count()))
+    lines.append("🧵 الاتصال الحي: " + ("✅ جاهز" if _pool is not None else "⏳ لم يُبنَ بعد"))
+    lines.append("🔎 فحص عودة الأساسية: كل " + str(_PRIMARY_PROBE_HOURS) + " ساعة (يعمل فقط أثناء العمل على الاحتياطية)")
+    try:
+        await update.message.reply_text("\n".join(lines))
+    except Exception:
+        pass
+
+
+async def dbswitch_command(update, context):
+    """v252: تبديل يدوي متحكم به بين الأساسية والاحتياطية — للمالك فقط.
+    /dbswitch 1 → العمل على الاحتياطية (فحص حي أولاً)
+    /dbswitch 0 → العودة للأساسية (بعد استيراد نسخة الاحتياطية فيها)"""
+    global _active_db_index
+    if not is_owner(update.effective_user.id):
+        try:
+            await update.message.reply_text("🔒 للمالك فقط.")
+        except Exception:
+            pass
+        return
+    try:
+        _init_db_urls()
+    except Exception as _e:
+        try:
+            await update.message.reply_text("❌ لا توجد روابط قواعد مضبوطة: " + str(_e)[:120])
+        except Exception:
+            pass
+        return
+    if len(_db_urls) < 2:
+        try:
+            await update.message.reply_text("⚠️ لا احتياطية مضبوطة — أضف DATABASE_URL_BACKUP في Render ثم Save (إعادة نشر تلقائية).")
+        except Exception:
+            pass
+        return
+    _args = list(context.args or [])
+    if not _args or _args[0] not in ("0", "1"):
+        try:
+            await update.message.reply_text("الاستخدام: /dbswitch 0 (الأساسية) أو /dbswitch 1 (الاحتياطية)\nالحالة الآن: " + str(get_offline_queue_count()) + " عملية مؤجلة — للتفصيل /dbstatus")
+        except Exception:
+            pass
+        return
+    _target = int(_args[0])
+    if _target >= len(_db_urls):
+        try:
+            await update.message.reply_text("❌ لا توجد قاعدة بهذا الرقم. المتاح: 0 و 1.")
+        except Exception:
+            pass
+        return
+    if _target == _active_db_index:
+        try:
+            await update.message.reply_text("ℹ️ القاعدة #" + str(_target + 1) + " شغالة أصلاً — لا تغيير.")
+        except Exception:
+            pass
+        return
+    # فحص حي للهدف قبل أي تبديل — لا تبديل نحو قاعدة ميتة
+    _ok = await asyncio.to_thread(_check_url_alive, _db_urls[_target])
+    if not _ok:
+        try:
+            await update.message.reply_text("❌ القاعدة #" + str(_target + 1) + " لا تستجيب الآن — لم يُنفَّذ أي تبديل. تأكد منها ثم أعد المحاولة.")
+        except Exception:
+            pass
+        return
+    try:
+        init_pool(url=_db_urls[_target])
+    except Exception as _e:
+        try:
+            await update.message.reply_text("❌ فشل بناء الاتصال: " + str(_e)[:150])
+        except Exception:
+            pass
+        return
+    _active_db_index = _target
+    _restored_note = ""
+    try:
+        _c = get_connection()
+        _empty = False
+        try:
+            with _c.cursor() as _cu:
+                _cu.execute("SELECT COUNT(*) FROM products")
+                _empty = (_cu.fetchone()[0] == 0)
+            _c.commit()
+        finally:
+            release_connection(_c)
+        if _empty:
+            _src = _last_backup_data or _load_backup_from_disk()
+            if _src and len(_src.get("products", [])) > 0:
+                db_import_backup(_src)
+                _restored_note = ("\n♻️ كانت فارغة — استُعيدت آخر نسخة: "
+                                  + str(len(_src.get("products", []))) + " سلعة")
+    except Exception as _e:
+        logging.warning("[DB][v252] post-switch bootstrap warning: " + str(_e)[:150])
+    _back_hint = ""
+    if _target == 0:
+        _back_hint = ("\n\n⚠️ تذكير العودة الآمنة: تأكد أنك استوردت نسخة من الاحتياطية "
+                      "إلى الأساسية حتى لا تخسر العمليات المسجلة أثناء العمل على الاحتياطية.")
+    try:
+        await update.message.reply_text(
+            "✅ تم التبديل إلى القاعدة #" + str(_target + 1)
+            + (" (الأساسية)" if _target == 0 else " (الاحتياطية)")
+            + _restored_note + _back_hint
+            + "\n\nللحالة: /dbstatus")
+    except Exception:
+        pass
 
 
 # ═══════════════════════════════════════════════════════════
@@ -13469,6 +13773,7 @@ async def _keep_alive(app):
     التنبيهات مبنية على الأخطاء الحقيقية: get_connection يرفع الأعلام عند فشل
     اتصال فعلي، وهنا تُرسل إشعارات تلغرام للمالك (هبوط/عودة) مرة لكل حادثة."""
     global _db_down_alert_pending, _db_was_down, _db_up_alert_pending
+    global _failover_notice_pending, _primary_back_notice_pending, _last_primary_probe
     external_url = RENDER_EXTERNAL_URL if RENDER_EXTERNAL_URL else ""
     if not external_url:
         port = int(os.getenv("PORT", 10000))
@@ -13513,6 +13818,47 @@ async def _keep_alive(app):
                                       "الطابور الأوفلاين سيعيد تنفيذ العمليات المؤجلة تلقائياً."))
                         except Exception:
                             pass
+                # v252: إشعار التحويل التلقائي للاحتياطية — مرة واحدة لكل حادثة
+                if _failover_notice_pending:
+                    _failover_notice_pending = False
+                    for _oid in (list(OWNER_IDS)[:3] or list(ADMIN_IDS)[:3]):
+                        try:
+                            await app.bot.send_message(
+                                chat_id=_oid,
+                                text=("🔁 تم التحويل التلقائي إلى قاعدة الاحتياط\n\n"
+                                      "الأساسية غير متاحة (نفاد حصة أو انقطاع).\n"
+                                      "• الأساسية: " + _failover_from_label + "\n"
+                                      "• الشغالة الآن: الاحتياطية\n"
+                                      + _failover_restore_note
+                                      + "\n\nالعودة يدوية دائماً: عند عودة الأساسية سنخبرك هنا، "
+                                        "استورد نسخة من الاحتياطية فيها (/backup) ثم أرسل /dbswitch 0"))
+                        except Exception:
+                            pass
+                # v252: فحص عودة الأساسية — فقط أثناء العمل على الاحتياطية.
+                # استعلام خفيف كل DB_PRIMARY_PROBE_HOURS (افتراضي 6 ساعات)
+                # ≈ 2-3 CU-h شهرياً — للإشعار فقط، بلا أي تبديل تلقائي.
+                if _active_db_index != 0 and _db_urls:
+                    if (time.time() - _last_primary_probe) >= _PRIMARY_PROBE_SEC:
+                        _last_primary_probe = time.time()
+                        try:
+                            _p_ok = await asyncio.to_thread(_probe_primary_alive)
+                        except Exception:
+                            _p_ok = False
+                        if _p_ok:
+                            if not _primary_back_notice_pending:
+                                _primary_back_notice_pending = True
+                                for _oid in (list(OWNER_IDS)[:3] or list(ADMIN_IDS)[:3]):
+                                    try:
+                                        await app.bot.send_message(
+                                            chat_id=_oid,
+                                            text=("✅ القاعدة الأساسية عادت للعمل\n\n"
+                                                  "قبل العودة إليها: /backup على الاحتياطية "
+                                                  "ثم استورد الملف في الأساسية، "
+                                                  "وأخيراً /dbswitch 0"))
+                                    except Exception:
+                                        pass
+                        else:
+                            _primary_back_notice_pending = False
             except Exception as e:
                 logging.warning("[KEEP-ALIVE] Ping failed: " + str(e))
             await asyncio.sleep(180)

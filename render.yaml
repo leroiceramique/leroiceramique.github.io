@@ -11,6 +11,10 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      # v252: قاعدة احتياطية تلقائية (اختياري) — تُستخدم فقط عند فشل الأساسية.
+      # ضع هنا رابط مشروع Neon ثانٍ (حصة 100 CU-h مستقلة له).
+      - key: DATABASE_URL_BACKUP
+        sync: false
       - key: ADMIN_IDS
         sync: false
       - key: WEBHOOK_URL
