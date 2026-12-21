@@ -33277,6 +33277,14 @@ async def pwa_google_callback_handler(request):
                         httponly=True, samesite=_cs_same, secure=_cs_secure, path="/")
         raise resp
     found = await _pwa_run(_pwa_google_find_user, email)
+    # v254: بريد المالك المصرَّح (OWNER_GOOGLE_EMAIL) → ربط/تزويد ذاتي فوري:
+    # جلسة كاملة بلا نافذة «ربط أو انضمام» وبلا كلمات قديمة وبلا أي موافقة
+    # بوت — الهوية مثبتة من المتغير + توثيق Google، وتعمل حتى على قاعدة فارغة.
+    if not found and _pwa_is_owner_gemail(email):
+        found = await _pwa_run(_pwa_ensure_owner_user, email, name)
+        if found:
+            await _pwa_run(_audit_log, "google_owner_login", None,
+                           details=email + " — ربط/تزويد ذاتي v254", ip=ip)
     if found:
         token = await _pwa_run(_pwa_create_session, found["id"])
         user = {"id": found["id"], "name": found["first_name"] or found["tg_username"] or name,
@@ -33637,6 +33645,118 @@ def _pwa_api_registration_reject_or_delete(reg_id, decided_by=None):
 # وكل قرار (من اللوحة أو تلغرام) يُخزَّن في نفس الصفوف وينعكس في الجهتين فوراً.
 
 _PWA_GEMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+
+
+# ═════════════════════════════════════════════════════════════
+#  v254 — المالك يدخل بجوجل مباشرة: بلا كلمات قديمة ولا موافقة بوت
+# ═════════════════════════════════════════════════════════════
+#  OWNER_GOOGLE_EMAIL = بريد Google الخاص بالمالك (يُقبل أكثر من بريد بفواصل).
+#  الهوية تُثبت من طرفين خارج قاعدة البيانات تماماً: المتغير في Render
+#  (يصمد حتى لو ماتت أي قاعدة أو البوت نفسه) + توثيق Google للبريد
+#  (email_verified مطلوب قبل هذه النقطة). النتيجة لبريد المالك:
+#  • الحساب موجود → جلسة مباشرة كما هي.
+#  • البريد غير مربوط → يُربط بحساب المالك (ADMIN_IDS[0]) فوراً — بلا
+#    نافذة «ربط أو انضمام» وبلا أي مساس بكلمات مرور أو صلاحيات.
+#  • القاعدة فارغة تماماً (بعد أي كارثة) → حساب المالك يُنشأ ذاتياً —
+#    التطبيق يعود للعمل بلا بوت ولا تلغرام ولا استيراد.
+#  • بلا المتغير: لا شيء يتغير إطلاقاً (السلوك السابق حرفياً).
+OWNER_GOOGLE_EMAILS = set()
+_roge_raw = (os.getenv("OWNER_GOOGLE_EMAIL", "") or "").strip().lower()
+for _roge_e in _roge_raw.replace(";", ",").split(","):
+    _roge_e = _roge_e.strip()
+    if _roge_e and "@" in _roge_e and "." in _roge_e.split("@")[-1]:
+        OWNER_GOOGLE_EMAILS.add(_roge_e)
+
+
+def _pwa_is_owner_gemail(email):
+    """v254: هل هذا البريد أحد بريدات المالك المصرَّح لها؟"""
+    return str(email or "").strip().lower() in OWNER_GOOGLE_EMAILS
+
+
+def _pwa_ensure_owner_user(email, name=""):
+    """v254: بريد المالك → حساب مالك جاهز للجلسة مباشرة (بنفس شكل find_user).
+    الترتيب: مستخدم بهذا البريد → ربط البريد بحساب المالك ADMIN_IDS[0]
+    الموجود → إنشاء حساب المالك ذاتياً على قاعدة فارغة.
+    لا DELETE ولا مساس بكلمات المرور (pwa_auth) ولا بالصلاحيات الأخرى."""
+    email = str(email or "").strip().lower()
+    if not email or not OWNER_GOOGLE_EMAILS:
+        return None
+    _tid = ADMIN_IDS[0] if ADMIN_IDS else None
+    if _tid is None:
+        return None
+    conn = get_connection()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # أعمدة Google دفاعياً (idempotent — نفس ALTERات المخطط نفسه)
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "google_login_disabled BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "google_linked_at TIMESTAMPTZ")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "identity_verified BOOLEAN")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "banned BOOLEAN DEFAULT FALSE")
+            # 1) مستخدم يحمل هذا البريد؟
+            cur.execute(
+                "SELECT u.id, u.telegram_id, u.username AS tg_username, u.first_name, "
+                "u.role, u.active, a.username AS web_username "
+                "FROM users u LEFT JOIN pwa_auth a ON a.user_id = u.id "
+                "WHERE lower(u.email) = %s ORDER BY u.active DESC LIMIT 1",
+                (email,))
+            row = cur.fetchone()
+            if row:
+                if not row.get("active"):
+                    cur.execute(
+                        "UPDATE users SET active = TRUE, role = %s, "
+                        "identity_verified = TRUE, banned = FALSE WHERE id = %s",
+                        (ROLE_ADMIN, row["id"]))
+                    row["active"] = True
+                    row["role"] = ROLE_ADMIN
+                conn.commit()
+                return dict(row)
+            # 2) حساب المالك (ADMIN_IDS[0]) موجود بأي قاعدة مستعادة → ربط البريد فوراً
+            cur.execute(
+                "SELECT u.id, u.telegram_id, u.username AS tg_username, u.first_name, "
+                "u.role, u.active, a.username AS web_username "
+                "FROM users u LEFT JOIN pwa_auth a ON a.user_id = u.id "
+                "WHERE u.telegram_id = %s LIMIT 1",
+                (_tid,))
+            row = cur.fetchone()
+            if row:
+                cur.execute(
+                    "UPDATE users SET email = %s, active = TRUE, banned = FALSE, "
+                    "identity_verified = TRUE, "
+                    "google_linked_at = COALESCE(google_linked_at, NOW()) "
+                    "WHERE id = %s",
+                    (email, row["id"]))
+                conn.commit()
+                logging.info("[PWA][v254] owner email auto-linked to user #"
+                             + str(row["id"]))
+                return dict(row)
+            # 3) قاعدة فارغة تماماً → إنشاء حساب المالك ذاتياً (بلا بوت/تلغرام)
+            cur.execute(
+                "INSERT INTO users (telegram_id, username, first_name, role, active, "
+                "email, identity_verified, google_linked_at) "
+                "VALUES (%s, NULL, %s, %s, TRUE, %s, TRUE, NOW()) "
+                "ON CONFLICT (telegram_id) DO UPDATE SET email = EXCLUDED.email, "
+                "active = TRUE, role = %s, identity_verified = TRUE, banned = FALSE "
+                "RETURNING id, telegram_id, username AS tg_username, first_name, "
+                "role, active",
+                (_tid, (str(name or "المالك"))[:120], ROLE_ADMIN, email, ROLE_ADMIN))
+            row = cur.fetchone()
+            conn.commit()
+            logging.info("[PWA][v254] owner account self-provisioned on empty DB "
+                         "(telegram_id=" + str(_tid) + ")")
+            return dict(row) if row else None
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        logging.error("[PWA][v254] ensure owner user failed: " + str(e)[:200])
+        return None
+    finally:
+        release_connection(conn)
 
 
 def _pwa_google_admin_overview():
