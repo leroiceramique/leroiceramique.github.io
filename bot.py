@@ -581,8 +581,8 @@ AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
 AI_API_BASE = os.getenv("AI_API_BASE", "https://api.z.ai/api/paas/v4").strip().rstrip("/")
 AI_MODEL = os.getenv("AI_MODEL", "glm-4.5-flash").strip()
 # ── v33: دخول بحساب Google (OAuth مجاني) ──
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip().strip('"').strip("'").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip().strip('"').strip("'").strip()
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "").strip()  # يُضبط يدوياً للاختبار المحلي؛ على Render يُشتق من RENDER_EXTERNAL_URL
 GOOGLE_TOKEN_URL = os.getenv("GOOGLE_TOKEN_URL", "https://oauth2.googleapis.com/token")  # قابل للتوجيه في الاختبار
 IMAP_HOST = os.getenv("IMAP_HOST", "")  # e.g. imap.gmail.com
@@ -25087,8 +25087,8 @@ def _pwa_norm_username(u):
 # v193: حساب المالك الثابت — القيم الآن من متغيرات البيئة (بلا بيانات شخصية مثبتة)
 # الآلية نفسها حرفياً: ضمان الحساب وإصلاح كلمة المرور/الفئة عند كل إقلاع.
 # لنشر يخصك: OWNER_LOGIN / OWNER_PASSWORD / OWNER_TG / OWNER_NAME في البيئة.
-_OWNER_LOGIN = os.getenv("OWNER_LOGIN", "owner")
-_OWNER_PASSWORD = os.getenv("OWNER_PASSWORD", "ChangeMe-123456")
+_OWNER_LOGIN = os.getenv("OWNER_LOGIN", "owner").strip()
+_OWNER_PASSWORD = os.getenv("OWNER_PASSWORD", "ChangeMe-123456").strip()
 _OWNER_TG = int(os.getenv("OWNER_TG", "0") or 0)   # 0 = بلا ربط تلغرام تلقائي
 _OWNER_NAME = os.getenv("OWNER_NAME", "المالك")
 
@@ -32277,11 +32277,16 @@ async def pwa_login_handler(request):
                         + " دقيقة ثم أعد المحاولة.")
     # v193: حساب المالك الثابت — ضمان فوري قبل الفحص حتى لا يُحبس المالك
     # أبداً (تغيير عرضي لكلمة المرور، إيقاف، أو استرجاع نسخة قديمة يصلح نفسه هنا)
-    try:
-        if _pwa_norm_username(username_raw) == _OWNER_LOGIN:
+    # v255: المقارنة بالمطبَّع من الطرفين (كانت حساسة لحالة الأحرف فتخطئ
+    # Youssef_d1 مثلاً) + إن فشل الضمان لقاعدة غير متاحة فالرسالة واضحة
+    # بدل «بيانات غير صحيحة» المضللة. الضمان ينشئ الحساب حتى على قاعدة فارغة.
+    if _pwa_norm_username(username_raw) == _pwa_norm_username(_OWNER_LOGIN):
+        try:
             await _pwa_run(_pwa_ensure_owner)
-    except Exception:
-        pass
+        except Exception as e:
+            await _pwa_run(_audit_log, "owner_ensure_fail", None,
+                           details=str(e)[:120], ip=ip)
+            return _pwa_err(503, "قاعدة البيانات غير متاحة الآن — أعد المحاولة بعد قليل.")
     ok, result, err = await _pwa_run(_pwa_api_login,
                                      username_raw, str(body.get("password", "")))
     # v193: سجل الدخول الدائم — كل محاولة تُحفظ (ناجحة/فاشلة) ولا تُمس أبداً
@@ -32939,6 +32944,49 @@ def _pwa_google_find_rejected(email):
         release_connection(conn)
 
 
+def _pwa_google_auto_pending(email, name=""):
+    """v255: بديل نافذة «ربط أو انضمام» المُزالة بقرار المالك — بريد Google
+    مجهول → حساب «قيد المراجعة» نشط يدخل فوراً بوضع الاطلاع الخادمي
+    (قائمة السماح في _pwa_auth_user تقصر فئة pending أصلاً). بلا كلمات
+    قديمة وبلا موافقة بوت؛ الترقية لفئة كاملة تبقى قرار الإدارة من
+    لوحة المستخدمين. telegram_id سالب توليدي (نمط v87.1 المعتمد للسجلات
+    بلا تلغرام) — فريد تحت الصفر دائماً."""
+    email = str(email or "").strip().lower()
+    if not email or not _PWA_GEMAIL_RE.match(email):
+        return None
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "google_login_disabled BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "google_linked_at TIMESTAMPTZ")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "identity_verified BOOLEAN")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                        "banned BOOLEAN DEFAULT FALSE")
+            cur.execute(
+                "INSERT INTO users (telegram_id, username, first_name, role, active, "
+                "email, identity_verified, google_linked_at) "
+                "VALUES ((SELECT COALESCE(MIN(telegram_id), 0) - 1 FROM users "
+                "         WHERE telegram_id < 0), NULL, %s, %s, TRUE, %s, TRUE, NOW()) "
+                "ON CONFLICT DO NOTHING",
+                ((str(name or email.split("@")[0]))[:120], ROLE_PENDING, email))
+        conn.commit()
+    except Exception as e:
+        try:
+            if conn is not None:
+                conn.rollback()
+        except Exception:
+            pass
+        logging.error("[PWA][v255] auto-pending insert failed: " + str(e)[:160])
+    finally:
+        if conn is not None:
+            release_connection(conn)
+    return _pwa_google_find_user(email)
+
+
 def _pwa_google_do_link(uid, email):
     """v158: ربط بريد Google الموثق بحساب قائم — بلا حساب مكرر وبلا تجاوز:
     المستخدم موثق بجلسته الحالية، والبريد لا يُكتب فوق حساب آخر."""
@@ -33189,6 +33237,16 @@ async def pwa_google_start_handler(request):
     """زر «الدخول بحساب Google» → نافذة اختيار الحسابات في جوجل."""
     if not (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET):
         return _pwa_err(503, "دخول Google غير مهيأ على الخادم.")
+    # v255: تحقق شكلي قبل التحويل إلى جوجل — معرّف خاطئ كان يعطي صفحة
+    # «401. حدث خطأ» من جوجل نفسها بلا أي دليل على المتغير المطلوب إصلاحه.
+    if (not GOOGLE_CLIENT_ID.endswith(".apps.googleusercontent.com")
+            or any(_c in GOOGLE_CLIENT_ID for _c in ('"', "'", " "))
+            or any(_c in GOOGLE_CLIENT_SECRET for _c in ('"', "'", " "))):
+        return _pwa_err(503,
+                        "GOOGLE_CLIENT_ID في Render غير صالح — يجب أن يكون معرّف OAuth "
+                        "كاملاً ينتهي بـ apps.googleusercontent.com بلا علامات تنصيص "
+                        "ولا مسافات. صحّح GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET "
+                        "في متغيرات البيئة ثم أعد النشر.")
     ip = request.remote or "؟"
     try:
         await _pwa_run(_pwa_login_gate, "gstart|" + ip)
@@ -33285,6 +33343,39 @@ async def pwa_google_callback_handler(request):
         if found:
             await _pwa_run(_audit_log, "google_owner_login", None,
                            details=email + " — ربط/تزويد ذاتي v254", ip=ip)
+    # بريد غير معروف أو غير نشط → حالاته المعروفة ثم v255: دخول قيد المراجعة
+    if not found:
+        any_row = await _pwa_run(_pwa_google_find_any_user, email)
+        if any_row:
+            # موجود لكنه منتظر/موقوف/زبون — v209: حساب نشط معطّل دخول Google له
+            # ليس «موقوفاً»: ?google=disabled برسالة صحيحة بدل «موقوف أو معلّق»
+            _gstat = ("disabled"
+                      if (any_row.get("active") and any_row.get("google_login_disabled"))
+                      else "wait")
+            await _pwa_run(_audit_log, "google_login_fail", None,
+                           details=email + " — الفئة: " + str(any_row.get("role"))
+                           + (" — دخول Google معطّل لهذا الحساب" if _gstat == "disabled" else ""),
+                           ip=ip)
+            _google_return_redirect(base, apk,
+                                    (PWA_PAGES_URL if st.get("pg") else base) + "/?google=" + _gstat)
+        # v158: طلب Google سابق بهذا البريد رُفض؟ الحالة محفوظة — الدخول ممنوع
+        if await _pwa_run(_pwa_google_find_rejected, email):
+            _ot = _google_ot_new("rejected", {"email": email})
+            if apk:
+                _google_return_redirect(base, True,
+                                        base + "/api/auth/google/exchange?ot=" + _uparse.quote(_ot))
+            _google_return_redirect(base, False,
+                                    (PWA_PAGES_URL if st.get("pg") else base) + "/?google=rejected")
+        if not _pwa_self_register_enabled():
+            return _pwa_err(403, "التسجيل الذاتي معطّل حالياً — راجع إدارة المؤسسة.")
+        # v255: نافذة «ربط أو انضمام» أُزالة نهائياً بقرار المالك — البريد
+        # المجهول يُنشأ حساباً «قيد المراجعة» ويدخل فوراً بوضع الاطلاع الخادمي
+        # (قائمة السماح في _pwa_auth_user تقصر فئة pending أصلاً)، بلا كلمات
+        # قديمة وبلا موافقة بوت؛ الترقية لفئة كاملة تبقى قرار الإدارة.
+        found = await _pwa_run(_pwa_google_auto_pending, email, name)
+        if found:
+            await _pwa_run(_audit_log, "google_auto_pending", None,
+                           details=email + " — حساب قيد المراجعة (v255)", ip=ip)
     if found:
         token = await _pwa_run(_pwa_create_session, found["id"])
         user = {"id": found["id"], "name": found["first_name"] or found["tg_username"] or name,
@@ -33305,37 +33396,6 @@ async def pwa_google_callback_handler(request):
         resp.set_cookie(PWA_COOKIE, token, max_age=PWA_SESSION_DAYS * 86400,
                         httponly=True, samesite=_cs_same, secure=_cs_secure, path="/")
         raise resp
-    # بريد غير معروف → عضوية قيد التفعيل؟
-    any_row = await _pwa_run(_pwa_google_find_any_user, email)
-    if any_row:
-        # موجود لكنه منتظر/موقوف/زبون — v209: حساب نشط معطّل دخول Google له
-        # ليس «موقوفاً»: ?google=disabled برسالة صحيحة بدل «موقوف أو معلّق»
-        _gstat = ("disabled"
-                  if (any_row.get("active") and any_row.get("google_login_disabled"))
-                  else "wait")
-        await _pwa_run(_audit_log, "google_login_fail", None,
-                       details=email + " — الفئة: " + str(any_row.get("role"))
-                       + (" — دخول Google معطّل لهذا الحساب" if _gstat == "disabled" else ""),
-                       ip=ip)
-        _google_return_redirect(base, apk,
-                                (PWA_PAGES_URL if st.get("pg") else base) + "/?google=" + _gstat)
-    # v158: طلب Google سابق بهذا البريد رُفض؟ الحالة محفوظة — الدخول ممنوع
-    if await _pwa_run(_pwa_google_find_rejected, email):
-        _ot = _google_ot_new("rejected", {"email": email})
-        if apk:
-            _google_return_redirect(base, True,
-                                    base + "/api/auth/google/exchange?ot=" + _uparse.quote(_ot))
-        _google_return_redirect(base, False,
-                                (PWA_PAGES_URL if st.get("pg") else base) + "/?google=rejected")
-    if not _pwa_self_register_enabled():
-        return _pwa_err(403, "التسجيل الذاتي معطّل حالياً — راجع إدارة المؤسسة.")
-    ot = _google_ot_new("join", {"email": email, "name": name})
-    await _pwa_run(_audit_log, "google_join_start", None, details=email, ip=ip)
-    if apk:
-        _google_return_redirect(base, True, base + "/api/auth/google/exchange?ot=" + _uparse.quote(ot))
-    _join_base = PWA_PAGES_URL if st.get("pg") else base
-    _google_return_redirect(base, False, _join_base + "/?google=join&ot=" + _uparse.quote(ot)
-                            + "&name=" + _uparse.quote(name) + "&email=" + _uparse.quote(email))
 
 
 async def pwa_google_exchange_handler(request):
@@ -33684,8 +33744,9 @@ def _pwa_ensure_owner_user(email, name=""):
     _tid = ADMIN_IDS[0] if ADMIN_IDS else None
     if _tid is None:
         return None
-    conn = get_connection()
+    conn = None
     try:
+        conn = get_connection()
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             # أعمدة Google دفاعياً (idempotent — نفس ALTERات المخطط نفسه)
             cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
@@ -33750,13 +33811,15 @@ def _pwa_ensure_owner_user(email, name=""):
             return dict(row) if row else None
     except Exception as e:
         try:
-            conn.rollback()
+            if conn is not None:
+                conn.rollback()
         except Exception:
             pass
         logging.error("[PWA][v254] ensure owner user failed: " + str(e)[:200])
         return None
     finally:
-        release_connection(conn)
+        if conn is not None:
+            release_connection(conn)
 
 
 def _pwa_google_admin_overview():
