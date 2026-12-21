@@ -2957,8 +2957,16 @@ def db_import_backup(data):
                           "created_at", "can_extract", "first_name"] \
                          + [c for c in ("email", "banned", "identity_verified",
                                         "theme", "theme_mode") if c in _live_ucols]
-                cur.execute("SELECT telegram_id FROM users")
-                _live_tg = {r[0] for r in cur.fetchall()}
+                cur.execute("SELECT telegram_id, id FROM users")
+                _live_tg_rows = cur.fetchall()
+                _live_tg = {r[0] for r in _live_tg_rows}
+                # ختم 112-إصلاح2: خريطة الحيّين telegram_id → المعرف الفعلي —
+                # لحالة «التوأم الحي»: نفس الشخص حي بمعرّف مختلف عن نسخته
+                # (مثلاً ‎#68 في النسخة و‎#12 في القاعدة) فتُعاد مراجع
+                # العمليات والفواتير للمعرّف القديم إلى الحساب الحي بدل رفض
+                # transactions_user_id_fkey وإسقاط الاستيراد كله.
+                _live_id_by_tg = {r[0]: r[1] for r in _live_tg_rows
+                                  if r[0] is not None}
                 cur.execute("SELECT lower(username) FROM users WHERE username IS NOT NULL")
                 _live_names = {r[0] for r in cur.fetchall()}
                 # ══ ختم 112-إصلاح: حماية فهرس البريد الفريد users_email_uniq ══
@@ -2976,8 +2984,19 @@ def db_import_backup(data):
                 _dropped_emails = 0       # عدّاد المحميَّات لسجل الإقلاع
                 rows = []
                 for u in users:
-                    if u.get("telegram_id") in _live_tg:
+                    if (u.get("telegram_id") is not None
+                            and u.get("telegram_id") in _live_tg):
+                        # ختم 112-إصلاح2: التوأم الحي — الصف في النسخة يحمل
+                        # telegram_id موجود حياً بمعرّف آخر؛ مراجع معرّفه القديم
+                        # (transactions/invoices/...) تُوجَّه للحساب الحي — وإلا
+                        # رفض FK «Key (user_id)=(x) is not present in users».
+                        _live_id = _live_id_by_tg.get(u.get("telegram_id"))
+                        if (_live_id is not None and u["id"] != _live_id
+                                and u["id"] not in _remap):
+                            _remap[u["id"]] = _live_id
                         # v193: موجود حياً — استكمال الناقص فقط، لا مساس بالقائم
+                        # (telegram_id = None يذهب لمسار الإدراج: لا يوثق أنه
+                        # نفس صف حي، والمطابقة بـ = NULL لا تصيب شيئاً أصلاً).
                         _sets, _vals = [], []
                         for _c in ("email", "first_name", "can_extract"):
                             if _c in _live_ucols and u.get(_c) is not None:
