@@ -1017,6 +1017,20 @@ img{-webkit-user-drag:none;user-select:none}</style>
         <button class="btn gray" id="btnBug2">🐞 الإبلاغ عن خطأ أو اقتراح</button>
         <button class="btn gray" id="btnBcast2" style="display:none;margin-top:8px">📣 إرسال تنبيه جماعي للمستخدمين</button>
       </div>
+      <!-- v254: النسخ الاحتياطي — قناة تلغرام (تصدير/استعادة/تنزيل بلا فتح تلغرام) -->
+      <div class="card" id="bkCard" style="display:none;margin-bottom:12px">
+        <p class="sect">💾 النسخ الاحتياطي — قناة تلغرام</p>
+        <p class="hint" style="margin:2px 0 10px">صدّر نسخة فورية إلى قناة النسخ الاحتياطي، واستعد أي نسخة سابقة أو نزّل ملفها مباشرة — كل ذلك من هنا دون فتح تلغرام إطلاقاً. النسخ القديمة قبل هذا التحديث تظهر بعد «فحص النسخ القديمة».</p>
+        <div class="row2">
+          <button class="btn" id="btnBkExport">📤 تصدير نسخة الآن</button>
+          <button class="btn gray" id="btnBkScan">🔎 فحص النسخ القديمة</button>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <button class="btn gray" id="btnBkRefresh">🔄 تحديث القائمة</button>
+        </div>
+        <p class="hint" id="bkScanStat" style="display:none;margin:8px 0 0"></p>
+        <div id="bkList" style="margin-top:10px"><p class="empty">اضغط «تحديث القائمة» لعرض النسخ المتاحة</p></div>
+      </div>
       <div id="setUpdCard">
         <button class="btn gray" id="btnChkUpd" style="margin-bottom:10px">🔄 فحص التحديث الآن</button>
         <p class="hint" id="setAbout">الإصدار 02</p>
@@ -1047,6 +1061,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
         <button class="spitem" id="spTheme"><span class="spi">🎨</span><span class="spt"><b>الثيمات</b><small>وضع العرض ولون الهوية — ثيمك الخاص</small></span></button>
         <button class="spitem" id="spNotif"><span class="spi">🔔</span><span class="spt"><b>الإشعارات</b><small>مركز الإشعارات — آخر الأحداث والتنبيهات</small></span></button>
         <button class="spitem" id="spBcast" style="display:none"><span class="spi">📣</span><span class="spt"><b>تنبيه المستخدمين</b><small>رسالة جماعية للجميع: داخل التطبيق وتلغرام</small></span></button>
+        <button class="spitem" id="spBackups" style="display:none"><span class="spi">💾</span><span class="spt"><b>النسخ الاحتياطي</b><small>تصدير واستعادة نسخ قناة تلغرام من هنا — بلا فتح تلغرام</small></span></button>
         <button class="spitem" id="spBug"><span class="spi">🐞</span><span class="spt"><b>الإبلاغ عن الأخطاء</b><small>أبلغ عن مشكلة — تصل للإدارة فوراً</small></span><span class="spdot" id="spBugDot">0</span></button>
         <button class="spitem" id="spUpdate"><span class="spi">🔄</span><span class="spt"><b>التحديثات</b><small>فحص إصدار جديد وتثبيته بنقرة</small></span></button>
         <button class="spitem" id="spPass"><span class="spi">🔑</span><span class="spt"><b>الأمان</b><small>تغيير كلمة المرور</small></span></button>
@@ -1815,6 +1830,8 @@ function applyPerms() {
   $("#tabOil").style.display = S.perms.oil ? "" : "none";
   $("#tabUsers").style.display = S.perms.users ? "" : "none";
   $("#btnBcast2").style.display = (S.perms.users || S.perms.admin) ? "" : "none";   /* v206 */
+  $("#spBackups").style.display = S.perms.admin ? "" : "none";   /* v254: النسخ الاحتياطي — للمدير فقط */
+  const _bkCard = $("#bkCard"); if (_bkCard) _bkCard.style.display = S.perms.admin ? "" : "none";
 }
 function showApp(me) {
   bootSplashHide();   /* v210: أي دخول فعلي للتطبيق يخفي سبلاش الإقلاع (وv94) فوراً */
@@ -3866,6 +3883,126 @@ $("#spInstall").addEventListener("click", () => {
 $("#spLogout").addEventListener("click", () => { closeSetPanel(); doLogout(); });
 $("#spAvChange").addEventListener("click", () => {
   const inp = $("#avatarFile"); inp.value = ""; inp.click();
+});
+/* ═══════════ v254: النسخ الاحتياطي — قناة تلغرام من داخل التطبيق ═══════════
+   قائمة النسخ المفهرسة + تصدير فوري + استعادة أي نسخة + تنزيل الملف + فحص
+   القناة للنسخ القديمة — بلا فتح تلغرام إطلاقاً (المدير فقط). */
+function bkSize(b) {
+  if (b === null || b === undefined || isNaN(b)) return "—";
+  if (b < 1024) return b + " بايت";
+  if (b < 1048576) return (b / 1024).toFixed(1) + " ك.ب";
+  return (b / 1048576).toFixed(2) + " م.ب";
+}
+function bkDate(s) {
+  if (!s) return "—";
+  try { const d = new Date(s); return d.toLocaleString("ar", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return s; }
+}
+let _bkPollTimer = null;
+function bkStopPoll() { if (_bkPollTimer) { clearInterval(_bkPollTimer); _bkPollTimer = null; } }
+function bkStartPoll() {
+  if (_bkPollTimer) return;
+  _bkPollTimer = setInterval(async () => {
+    try {
+      const d = await api("/api/backups", { noCache: true });
+      bkRender(d);
+      if (!d.scan || !d.scan.running) bkStopPoll();
+    } catch (e) { bkStopPoll(); }
+  }, 4000);
+}
+function bkRender(d) {
+  const list = $("#bkList"), stat = $("#bkScanStat");
+  if (!list) return;
+  if (stat) {
+    if (d.scan && d.scan.running) {
+      stat.style.display = "";
+      stat.textContent = "🔎 جارٍ فحص القناة… فُحصت " + (d.scan.checked || 0) + " رسالة ووُجدت " + (d.scan.found || 0) + " نسخة جديدة — القائمة تتحدث تلقائياً.";
+    } else if (d.scan && (d.scan.checked || d.scan.found)) {
+      stat.style.display = "";
+      stat.textContent = "🔎 آخر فحص: " + (d.scan.found || 0) + " نسخة جديدة من " + (d.scan.checked || 0) + " رسالة مفحوصة" + (d.scan.error ? " — " + d.scan.error : "") + ".";
+    } else stat.style.display = "none";
+  }
+  if (!d.items || !d.items.length) {
+    list.innerHTML = '<p class="empty">لا توجد نسخ مفهرسة بعد — اضغط «فحص النسخ القديمة» لاستكشاف ما في القناة، أو «تصدير نسخة الآن» لبدء الأرشيف.</p>';
+    return;
+  }
+  let h = "";
+  d.items.forEach((b) => {
+    h += '<div class="urow" style="align-items:center;gap:8px">'
+      + '<div style="min-width:0"><b style="display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (b.file_name || "backup.json") + '</b>'
+      + '<small style="color:var(--mut)">📅 ' + bkDate(b.date) + " · " + bkSize(b.size) + (b.label ? " · " + b.label : "") + '</small></div>'
+      + '<span style="display:flex;gap:6px;flex-shrink:0">'
+      + '<button class="btn mini gold" data-bkres="' + b.id + '">♻️ استعادة</button>'
+      + '<button class="btn mini gray" data-bkdl="' + b.id + '" data-bkname="' + String(b.file_name || "backup.json").replace(/"/g, "") + '" title="تنزيل الملف">⬇️</button>'
+      + '</span></div>';
+  });
+  list.innerHTML = h;
+  list.querySelectorAll("[data-bkres]").forEach((btn) => btn.addEventListener("click", () => bkRestore(btn, +btn.getAttribute("data-bkres"))));
+  list.querySelectorAll("[data-bkdl]").forEach((btn) => btn.addEventListener("click", () => bkDownload(btn, +btn.getAttribute("data-bkdl"), btn.getAttribute("data-bkname"))));
+}
+async function bkLoad() {
+  const list = $("#bkList");
+  if (!list) return;
+  try {
+    const d = await api("/api/backups", { noCache: true });
+    bkRender(d);
+    if (d.scan && d.scan.running) bkStartPoll(); else bkStopPoll();
+  } catch (e) { list.innerHTML = '<p class="empty">⚠️ ' + e.message + '</p>'; }
+}
+function bkRestore(btn, id) {
+  if (btn.getAttribute("data-armed") !== "1") {
+    btn.setAttribute("data-armed", "1");
+    btn.textContent = "⚠️ متأكد؟ اضغط للتأكيد";
+    setTimeout(() => { if (btn.isConnected && btn.getAttribute("data-armed") === "1") { btn.setAttribute("data-armed", "0"); btn.textContent = "♻️ استعادة"; } }, 6000);
+    return;
+  }
+  const unlock = lockBtn(btn, "جارٍ الاستعادة…");
+  if (!unlock) return;
+  api("/api/backups/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }), timeout: 300000 })
+    .then((d) => {
+      toast("✅ " + (d.message || "تمت الاستعادة"));
+      apiCacheClear();
+      try { loadHome(); } catch (e) {}
+      try { loadInventory(); } catch (e) {}
+      bkLoad();
+    })
+    .catch((e) => { toast(e.message, true); btn.textContent = "♻️ استعادة"; btn.setAttribute("data-armed", "0"); })
+    .finally(() => unlock());
+}
+async function bkDownload(btn, id, name) {
+  const unlock = lockBtn(btn, "…");
+  if (!unlock) return;
+  try {
+    const blob = await fetchBlob("/api/backups/download?id=" + id);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = (name && String(name).indexOf(".json") > -1) ? name : ("backup_" + id + ".json");
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
+    toast("⬇️ بدأ تنزيل الملف");
+  } catch (e) { toast(e.message, true); }
+  finally { unlock(); }
+}
+$("#spBackups").addEventListener("click", () => { gotoSetCard("bkCard", true); bkLoad(); });
+$("#btnBkRefresh").addEventListener("click", bkLoad);
+$("#btnBkExport").addEventListener("click", async () => {
+  const unlock = lockBtn($("#btnBkExport"), "جارٍ التصدير…");
+  if (!unlock) return;
+  try {
+    const d = await api("/api/backups/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", timeout: 180000 });
+    toast("✅ " + d.message);
+    bkLoad();
+  } catch (e) { toast(e.message, true); }
+  finally { unlock(); }
+});
+$("#btnBkScan").addEventListener("click", async () => {
+  const unlock = lockBtn($("#btnBkScan"), "جارٍ بدء الفحص…");
+  if (!unlock) return;
+  try {
+    const d = await api("/api/backups/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    toast("🔎 " + d.message);
+    bkLoad();
+  } catch (e) { toast(e.message, true); }
+  finally { unlock(); }
 });
 /* ─── v206: تفويض 🐞 و📣 إلى نوافذ الخادم المحقونة (v137/v143) ───
    الخادم يحقن مع كل صفحة نافذتيه الأصليتين الكاملتين: «الإبلاغ عن الأخطاء»
