@@ -1013,9 +1013,7 @@ def _try_failover_to_backup(primary_err=None, recreate_err=None):
             finally:
                 _pool.putconn(_bc)
             if _empty:
-                _src = _last_backup_data
-                if not _src:
-                    _src = _load_backup_from_disk()
+                _src = _restore_source_chain()   # v253: الذاكرة → القرص → السحابة
                 if _src and len(_src.get("products", [])) > 0:
                     db_import_backup(_src)   # يعمل على الشغالة الآن = الاحتياطية
                     _restore_note = ("\n♻️ الاحتياطية كانت فارغة — استُعيدت آخر نسخة: "
@@ -13350,6 +13348,7 @@ def build_application():
     app.add_handler(CommandHandler("errors", errors_command))  # v76: سجل الأخطاء الحي — المالك فقط
     app.add_handler(CommandHandler("dbstatus", dbstatus_command))  # v252: حالة القواعد — المالك فقط
     app.add_handler(CommandHandler("dbswitch", dbswitch_command))  # v252: تبديل متحكم به — المالك فقط
+    app.add_handler(CommandHandler("glink", glink_command))        # v253: ربط بريد Google بلا كلمة مرور — المالك فقط
     app.add_handler(MessageHandler(filters.Document.ALL, handle_backup_document))
     app.add_handler(MessageHandler(filters.PHOTO & ~filters.UpdateType.EDITED, handle_receipt_photo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, route_message))
@@ -13467,7 +13466,7 @@ async def dbswitch_command(update, context):
         finally:
             release_connection(_c)
         if _empty:
-            _src = _last_backup_data or _load_backup_from_disk()
+            _src = _restore_source_chain()   # v253: الذاكرة → القرص → السحابة
             if _src and len(_src.get("products", [])) > 0:
                 db_import_backup(_src)
                 _restored_note = ("\n♻️ كانت فارغة — استُعيدت آخر نسخة: "
@@ -13486,6 +13485,136 @@ async def dbswitch_command(update, context):
             + "\n\nللحالة: /dbstatus")
     except Exception:
         pass
+
+
+# ─────────────────────────────────────────────
+#  v253 — /glink: ربط بريد Google بلا كلمة مرور قديمة (المالك فقط)
+# ─────────────────────────────────────────────
+
+
+async def glink_command(update, context):
+    """v253: ربط بريد Google بحساب مباشرة — بلا إثبات «اسم وكلمة مرور قديمة».
+    الهوية موثقة بأمر المالك من تلغرام نفسه (OWNER_IDS)، فلا حاجة لإثبات
+    الملكية المصمم للموظفين (v165). الاستخدام:
+      /glink البريد@gmail.com            → ربط البريد بحساب المالك نفسه
+      /glink البريد@gmail.com اسم_الدخول → ربط بريد موظف بحسابه (بالاسم)
+    لا يمس كلمات المرور ولا الصلاحيات ولا ينشئ حساباً جديداً أبداً،
+    والبريد لا يُنقل من حساب آخر (نفس قواعد الربط اليدوي الصارمة)."""
+    if not is_owner(update.effective_user.id):
+        try:
+            await update.message.reply_text("🔒 للمالك فقط.")
+        except Exception:
+            pass
+        return
+    _args = list(context.args or [])
+    if not _args:
+        try:
+            await update.message.reply_text(
+                "الاستخدام:\n"
+                "/glink بريدك@gmail.com — لربط بريدك بحسابك\n"
+                "/glink بريد@gmail.com اسم_الدخول — لربط بريد موظف بحسابه")
+        except Exception:
+            pass
+        return
+    email = _args[0].strip().lower()
+    if not _PWA_GEMAIL_RE.match(email):
+        try:
+            await update.message.reply_text("❌ بريد غير صالح — اكتب بريد Gmail كاملاً مثل: name@gmail.com")
+        except Exception:
+            pass
+        return
+    _tgt_uname = " ".join(_args[1:]).strip() if len(_args) >= 2 else ""
+    _how = ""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            if _tgt_uname:
+                _un = _pwa_norm_username(_tgt_uname)
+                if not _un:
+                    raise ValueError("اسم دخول غير صالح")
+                cur.execute(
+                    "SELECT u.id, COALESCE(u.first_name, '') FROM pwa_auth a "
+                    "JOIN users u ON u.id = a.user_id WHERE a.username = %s LIMIT 1",
+                    (_un,))
+                _how = "بالاسم «" + _un + "»"
+            else:
+                _oids = []
+                try:
+                    _oids = [int(_x) for _x in (list(OWNER_IDS) or [])]
+                except Exception:
+                    _oids = []
+                if not _oids:
+                    raise ValueError("OWNER_IDS غير مضبوط في متغيرات البيئة")
+                cur.execute(
+                    "SELECT id, COALESCE(first_name, '') FROM users "
+                    "WHERE telegram_id = ANY(%s) AND active = TRUE ORDER BY id LIMIT 1",
+                    (_oids,))
+                _how = "بمعرف المالك في تلغرام"
+            _row = cur.fetchone()
+            if not _row:
+                try:
+                    await update.message.reply_text(
+                        "❌ لم أجد الحساب في القاعدة الشغالة حالياً (" + _how + ").\n"
+                        "إن كانت القاعدة فارغة فانتظر الاستعادة السحابية التلقائية "
+                        "(v253) أو أعد الأمر بعدها — فالاستعادة تعيد الحسابات والبريد تلقائياً.")
+                except Exception:
+                    pass
+                return
+            _uid, _tgt_name = _row
+            cur.execute("SELECT id FROM users WHERE lower(email) = %s AND id <> %s LIMIT 1",
+                        (email, _uid))
+            if cur.fetchone():
+                conn.rollback()
+                try:
+                    await update.message.reply_text(
+                        "❌ هذا البريد مرتبط مسبقاً بحساب آخر — لا يمكن النقل. "
+                        "اختر بريداً آخر أو راجع الإدارة.")
+                except Exception:
+                    pass
+                return
+            cur.execute(
+                "UPDATE users SET email = %s, identity_verified = TRUE, "
+                "google_login_disabled = FALSE, "
+                "google_linked_at = COALESCE(google_linked_at, NOW()) "
+                "WHERE id = %s", (email, _uid))
+        conn.commit()
+        try:
+            _users_cache_clear()
+        except Exception:
+            pass
+        try:
+            _audit_log("glink_owner", {"id": _uid, "name": _tgt_name},
+                       details=email + " ← " + _how, ip="telegram")
+        except Exception:
+            pass
+        try:
+            await update.message.reply_text(
+                "✅ تم ربط البريد " + email + " بالحساب (#" + str(_uid) + " " + str(_tgt_name) + ").\n"
+                "ادخل الآن بزر «دخول بحساب Google» — سيفتح مباشرة بلا أي اسم أو كلمة مرور.\n"
+                "🛡 لم يُمس كلمة المرور ولا الصلاحيات — والعملية موثقة في سجل التدقيق.")
+        except Exception:
+            pass
+    except ValueError as _ve:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        try:
+            await update.message.reply_text("❌ " + str(_ve))
+        except Exception:
+            pass
+    except Exception as _ge:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        logging.error("[GLINK][v253] failed: " + str(_ge))
+        try:
+            await update.message.reply_text("❌ فشل الربط: " + str(_ge)[:120])
+        except Exception:
+            pass
+    finally:
+        release_connection(conn)
 
 
 # ═══════════════════════════════════════════════════════════
@@ -13634,7 +13763,7 @@ async def _daily_backup(bot, label="auto"):
     Returns dict {"memory": bool, "disk": bool, "email": bool, "bytes": int}."""
     global _last_backup_data
     today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=1))).strftime("%Y-%m-%d")
-    result = {"memory": False, "disk": False, "email": False, "channel": False, "bytes": 0, "error": None}
+    result = {"memory": False, "disk": False, "email": False, "channel": False, "cloud": False, "bytes": 0, "error": None}
     try:
         logging.info("[BACKUP] %s export start (RSS %s MB)", label, _rss_mb())
         backup = await asyncio.to_thread(db_export_backup)  # v72: خارج حلقة الأحداث
@@ -13652,6 +13781,13 @@ async def _daily_backup(bot, label="auto"):
         filename = "backup_" + now_str + ".json"
         # 1) Save to disk as fallback (always, even if email succeeds)
         result["disk"] = _save_backup_to_disk(file_bytes)
+        # 1.5) v253: رفع سحابي دائم (Supabase Storage) — ينجو من إعادة نشر Render
+        #      بخلاف /tmp، ولا يحتاج تلغرام لاستعادته لاحقاً. نسخة قاعدة فارغة
+        #      لا تُرفع إطلاقاً حمايةً لآخر نسخة حقيقية من التطمس.
+        if len(backup.get("products", [])) > 0:
+            result["cloud"] = _backup_cloud_upload(file_bytes, filename)
+        else:
+            logging.warning("[BACKUP][v253] cloud upload skipped — قاعدة فارغة (0 سلعة)")
         # 2) Send to Telegram channel (works on Render free tier)
         result["channel"] = await _send_backup_to_channel(
             bot, file_bytes, filename, label,
@@ -13676,7 +13812,7 @@ async def _daily_backup(bot, label="auto"):
             )
         else:
             logging.warning("[BACKUP] Email not configured (SMTP_HOST/SMTP_EMAIL/SMTP_PASSWORD/BACKUP_EMAIL missing) — backup saved to memory + disk + channel only")
-        logging.info("[BACKUP] " + label + " backup done: memory=1 disk=" + str(int(result["disk"])) + " channel=" + str(int(result["channel"])) + " email=" + str(int(result["email"])) + " (" + str(result["bytes"]) + " bytes, " + today + ")")
+        logging.info("[BACKUP] " + label + " backup done: memory=1 disk=" + str(int(result["disk"])) + " channel=" + str(int(result["channel"])) + " email=" + str(int(result["email"])) + " cloud=" + str(int(bool(result.get("cloud")))) + " (" + str(result["bytes"]) + " bytes, " + today + ")")
     except Exception as e:
         result["error"] = str(e)
         logging.error("[BACKUP] " + label + " backup failed: " + str(e))
@@ -14050,6 +14186,134 @@ def _supabase_ping():
         logging.info("[SUPABASE] weekly keepalive ping sent")
     except Exception as e:
         logging.warning("[SUPABASE] keepalive ping failed: " + str(e))
+
+
+# ─────────────────────────────────────────────────────────────
+#  v253 — نسخ احتياطي سحابي دائم + استعادة ذاتية كاملة بلا تدخل
+# ─────────────────────────────────────────────────────────────
+#  المشكلة الموثقة: /tmp على Render يُمحى مع كل نشر جديد، فكانت
+#  الاستعادة التلقائية بعد التبديل للقاعدة الاحتياط تفشل عندما لا
+#  تجد نسخة — وتبقى القاعدة فارغة بلا مستخدمين ولا روابط Google،
+#  فيظهر سؤال «الربط بحساب قديم» عند كل دخول Google.
+#  الحل: كل نسخة تُرفع أيضاً إلى Supabase Storage (المفاتيح موجودة
+#  أصلاً — صفر متغيرات جديدة)، وعند أي قاعدة فارسة يجلب التطبيق آخر
+#  نسخة سحابية ويستوردها وحده: سلع + مستخدمين + كلمات دخول + روابط
+#  Google + جلسات. بلا مفاتيح Supabase: كل شيء يعمل كالسابق حرفياً.
+_SUPA_BACKUP_DIR = "backups"
+_SUPA_BACKUP_KEEP = 14                    # نحفظ آخر 14 نسخة سحابية فقط
+_SUPA_BACKUP_MAX = 48 * 1024 * 1024       # نفس حارس حجم القناة
+
+
+def _backup_cloud_enabled():
+    return _supabase_enabled()
+
+
+def _backup_cloud_list():
+    """ملفات النسخ السحابية مرتبة الأحدث أولاً (مجلد backups/ + جذر الدلو)."""
+    out = []
+    for _prefix in (_SUPA_BACKUP_DIR + "/", ""):
+        try:
+            body = json.dumps({"prefix": _prefix, "limit": 100,
+                               "sortBy": {"column": "name", "order": "descending"}}).encode("utf-8")
+            raw = _supabase_request("POST", "/storage/v1/object/list/" + SUPABASE_BUCKET,
+                                    data=body, content_type="application/json", timeout=20)
+            for _it in (json.loads(raw.decode("utf-8")) or []):
+                _nm = str((_it or {}).get("name") or "")
+                if not _nm.endswith(".json") or "backup" not in _nm.lower():
+                    continue
+                out.append((_SUPA_BACKUP_DIR + "/" + _nm) if _prefix else _nm)
+        except Exception as e:
+            logging.warning("[BACKUP][v253] cloud list (" + (_prefix or "root") + ") failed: " + str(e)[:120])
+
+    def _bkey(_p):
+        _m = re.search(r"(\d{4}-\d{2}-\d{2}_\d{2}-\d{2})", _p)
+        return _m.group(1) if _m else ""
+
+    out.sort(key=_bkey, reverse=True)
+    return out
+
+
+def _backup_cloud_prune():
+    """حذف النسخ السحابية الأقدم من آخر _SUPA_BACKUP_KEEP — لا فشل يكسر شيئاً."""
+    try:
+        for _old in _backup_cloud_list()[_SUPA_BACKUP_KEEP:]:
+            try:
+                _supabase_request("DELETE", "/storage/v1/object/" + SUPABASE_BUCKET + "/" + _old,
+                                  timeout=20)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _backup_cloud_upload(file_bytes, filename):
+    """رفع نسخة JSON إلى Supabase Storage — دائمة عبر عمليات إعادة النشر
+    (بخلاف /tmp). الفشل لا يكسر نسخة القرص/القناة أبداً، وبلا مفاتيح
+    Supabase يعود الوصول صامتاً كالسابق حرفياً."""
+    if not file_bytes or not _backup_cloud_enabled():
+        return False
+    if len(file_bytes) > _SUPA_BACKUP_MAX:
+        logging.warning("[BACKUP][v253] cloud upload skipped — أكبر من الحد: " + str(len(file_bytes)))
+        return False
+    _fn = str(filename or "")
+    if not _fn.endswith(".json"):
+        _fn += ".json"
+    _path = _SUPA_BACKUP_DIR + "/" + _fn
+    try:
+        _supabase_ensure_bucket()
+        _supabase_request("POST", "/storage/v1/object/" + SUPABASE_BUCKET + "/" + _path,
+                          data=file_bytes, content_type="application/json",
+                          upsert=True, timeout=90)
+        logging.info("[BACKUP][v253] cloud upload ok: " + _path
+                     + " (" + str(len(file_bytes)) + " bytes)")
+        _backup_cloud_prune()
+        return True
+    except Exception as e:
+        logging.warning("[BACKUP][v253] cloud upload failed (غير مؤثر): " + str(e)[:150])
+        return False
+
+
+def _restore_latest_from_cloud():
+    """جلب آخر نسخة سحابية صالحة (سلع > 0) — يعيد dict أو None بسرعة وهدوء.
+    الملفات الفارغة/التالفة تُتخطى وتجُرَّب التي قبلها — لا توقف ولا ضرر."""
+    if not _backup_cloud_enabled():
+        return None
+    try:
+        for _path in _backup_cloud_list():
+            try:
+                raw = _supabase_request(
+                    "GET", "/storage/v1/object/authenticated/" + SUPABASE_BUCKET + "/" + _path,
+                    timeout=60)
+                data = json.loads(raw.decode("utf-8"))
+                if isinstance(data, dict) and isinstance(data.get("products"), list) \
+                        and len(data.get("products")) > 0:
+                    logging.info("[BACKUP][v253] cloud restore source: " + _path
+                                 + " — " + str(len(data.get("products"))) + " سلعة، تاريخ "
+                                 + str(data.get("date", "?"))[:16])
+                    return data
+                logging.warning("[BACKUP][v253] cloud file skipped (فارغة/غير صالحة): " + _path)
+            except Exception as _e:
+                logging.warning("[BACKUP][v253] cloud file failed (" + _path + "): " + str(_e)[:100])
+        logging.info("[BACKUP][v253] لا نسخ سحابية متاحة للاستعادة بعد")
+    except Exception as e:
+        logging.warning("[BACKUP][v253] cloud restore scan failed: " + str(e)[:150])
+    return None
+
+
+def _restore_source_chain():
+    """v253: أفضل مصدر استعادة متاح: الذاكرة → القرص → السحابة.
+    تُستخدم في كل مواضع الاستعادة التلقائية (الإقلاع/التبديل/الاحتياطية)."""
+    _src = _last_backup_data
+    if _src and len(_src.get("products", [])) > 0:
+        return _src
+    try:
+        _src = _load_backup_from_disk()
+    except Exception:
+        _src = None
+    if _src and len(_src.get("products", [])) > 0:
+        return _src
+    return _restore_latest_from_cloud()
+
 
 # أسباب عملية جاهزة بنقرة واحدة — موحّدة بين البوت والتطبيق (تُرسل عبر /api/status)
 PWA_REASONS = {
@@ -41173,6 +41437,15 @@ if __name__ == "__main__":
         _loaded = _load_backup_from_disk()
         if _loaded:
             _last_backup_data = _loaded
+    # v253: القرص فارغ بعد إعادة نشر Render؟ السحابة تنقذ الموقف —
+    # آخر نسخة من Supabase Storage تُحفظ في الذاكرة للاستعادة عند الإقلاع.
+    if _last_backup_data is None:
+        try:
+            _cl = _restore_latest_from_cloud()
+            if _cl:
+                _last_backup_data = _cl
+        except Exception:
+            pass
     # ── استعادة تلقائية عند الإقلاع: قاعدة فارغة + نسخة متاحة = ضياع حقيقي ──
     # تغطي أيضاً حالة الحذف اليدوي: إن وجد البوت القاعدة فارغة تماماً (0 سلعة)
     # ووجد نسخة محفوظة (ذاكرة/قرص) أعادها فوراً دون تدخل، وأشعار المدراء بعد الإقلاع.
@@ -41187,7 +41460,7 @@ if __name__ == "__main__":
         finally:
             release_connection(_conn)
         if _empty_db:
-            _src = _last_backup_data
+            _src = _restore_source_chain()   # v253: الذاكرة → القرص → السحابة
             if _src and len(_src.get("products", [])) > 0:
                 _summary = db_import_backup(_src)
                 _bdate = str(_src.get("date", "?"))[:16]
