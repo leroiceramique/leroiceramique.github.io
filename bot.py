@@ -2812,22 +2812,29 @@ def db_export_backup():
         release_connection(conn)
 
 
-def _v180_pwa_table_insert(cur, table, rows, restored_uids, null_link=False):
+def _v180_pwa_table_insert(cur, table, rows, restored_uids, null_link=False, remap_fn=None):
     """v180: إدخال صفوف جداول المصادقة من النسخة مع حماية الروابط.
 
     pwa_auth/pwa_sessions: user_id إلزامي (FK) — الصف الذي لا مستخدم له في
     القاعدة المستعادة يُتخطى (وإلا رفض قيد FK يُسقط الاستيراد كله).
     pwa_registrations: user_id يجوز أن يصير NULL (سلوك ON DELETE SET NULL نفسه).
     أسماء الأعمدة تؤخذ من ملف النسخة نفسه فتطابق مخطط القاعدة دائماً.
+    ختم 115: remap_fn — مراجع الحسابات المدموجة تتبع الناجي تلقائياً
+    (كلمة الدخول والجلسات والتسجيلات تنتقل للحساب الحي، لا تُتخطى).
     """
     _n = 0
     for _r in rows or []:
         _cols = list(_r.keys())
         _vals = [_r.get(_c) for _c in _cols]
-        if "user_id" in _cols and _r.get("user_id") not in restored_uids:
-            if not null_link:
-                continue
-            _vals[_cols.index("user_id")] = None
+        if "user_id" in _cols:
+            _rid = _r.get("user_id")
+            if remap_fn is not None and _rid is not None:
+                _rid = remap_fn(_rid)
+                _vals[_cols.index("user_id")] = _rid
+            if _rid not in restored_uids:
+                if not null_link:
+                    continue
+                _vals[_cols.index("user_id")] = None
         cur.execute(
             "INSERT INTO " + table + " (" + ", ".join(_cols) + ") "
             "VALUES (" + ", ".join(["%s"] * len(_cols)) + ") ON CONFLICT DO NOTHING",
@@ -2906,6 +2913,27 @@ def db_import_backup(data):
                     except Exception:
                         _saved_pwa[_t] = []
                 _cur2.close()
+            # ── ختم 115: عدّ «الموجود مسبقاً» قبل الاستبدال — للتقرير ──
+            _pre_counts = {}
+            for _t in ("products", "transactions", "invoices", "invoice_items",
+                       "extraction_requests", "incoming_orders", "pending_deliveries"):
+                try:
+                    cur.execute("SAVEPOINT pre115_" + _t)
+                    cur.execute("SELECT COUNT(*) FROM " + _t)
+                    _pre_counts[_t] = cur.fetchone()[0]
+                    cur.execute("RELEASE SAVEPOINT pre115_" + _t)
+                except Exception:
+                    cur.execute("ROLLBACK TO SAVEPOINT pre115_" + _t)
+                    _pre_counts[_t] = "?"
+            try:
+                cur.execute("SAVEPOINT pre115_users")
+                cur.execute("SELECT COUNT(*) FROM users")
+                _pre_counts["users"] = cur.fetchone()[0]
+                cur.execute("RELEASE SAVEPOINT pre115_users")
+            except Exception:
+                cur.execute("ROLLBACK TO SAVEPOINT pre115_users")
+                _pre_counts["users"] = "?"
+
             # ── DELETE in reverse dependency order ──
             cur.execute("DELETE FROM invoice_items")
             cur.execute("DELETE FROM invoices")
@@ -2937,6 +2965,13 @@ def db_import_backup(data):
             _remap = {}           # v87.1: معرف مكرر (خاسر) → معرف الناجي
             _canonical_ids = set()
             _used_usernames = set()
+            # ختم 115: عدّادات تقرير الاستيراد — مهما كان شكل النسخة
+            _n_usr_new = 0
+            _n_mg_tg = 0
+            _n_mg_em = 0
+            _n_mg_id = 0
+            _mg_pairs_em = []
+            _prod_dups = 0
             if users:
                 # ختم 113-إصلاح: فك التكرار بعقلية «نفس تليجرام = نفس الشخص» فقط.
                 # القديم كان يطوي كل صفوف telegram_id=NULL (حسابات جوجل/باسورد
@@ -2999,17 +3034,25 @@ def db_import_backup(data):
                                   if r[0] is not None}
                 cur.execute("SELECT lower(username) FROM users WHERE username IS NOT NULL")
                 _live_names = {r[0] for r in cur.fetchall()}
-                # ══ ختم 112-إصلاح: حماية فهرس البريد الفريد users_email_uniq ══
-                # نفس منطق أسماء الدخول أعلاه تماماً: بريد في النسخة يحمله مستخدم
-                # حي آخر (مثلاً بريد المالك المرتبط سابقاً عبر OWNER_GOOGLE_EMAIL
-                # — حذف المتغير من Render يوقف الميزة مستقبلاً فقط ولا يمسح
-                # البريد المخزَّن في القاعدة) أو مكرر داخل النسخة نفسها →
-                # يُفرَّغ في الصف القادم بدل أن يفشل الاستيراد كله بمخالفة
-                # القيد الفريد (بلاغ: Key (email)=(...) already exists).
-                _live_emails = set()
+                # ══ ختم 115: دمج واعٍ بالهوية — البريد والمعرف والتلغرام كلها مطابقات ══
+                # تطوير ختم 112-إصلاح: بريد النسخة الذي يحمله مستخدم حي لم يعد
+                # «تعارضاً يُفرَّغ» — نفس البريد = نفس الشخص (طلب المالك: اسمح
+                # بدمج حساب المالك والمستخدمين أثناء الاستيراد) فيُدمَج الحسابان:
+                # بيانات النسخة تُستكمل في الحساب الحي، ومراجع معرف النسخة تُربط
+                # بالحساب الحي، وكلمة الدخول والجلسات تتبعان الدمج تلقائياً أدناه.
+                # وبريد محجوز داخل هذه الدفعة نفسها يبقى يُفرَّغ كما في ختم 112
+                # لحماية فهرس users_email_uniq (بلاغ: Key (email)=(...) already exists).
+                _live_id_by_email = {}
                 if "email" in _live_ucols:
-                    cur.execute("SELECT lower(email) FROM users WHERE email IS NOT NULL")
-                    _live_emails = {r[0] for r in cur.fetchall()}
+                    cur.execute("SELECT lower(email), id FROM users WHERE email IS NOT NULL")
+                    _live_id_by_email = {r[0]: r[1] for r in cur.fetchall()}
+                _live_emails = set(_live_id_by_email.keys())
+                cur.execute("SELECT id, role FROM users")
+                _live_ids = set()
+                _live_role = {}
+                for _r in cur.fetchall():
+                    _live_ids.add(_r[0])
+                    _live_role[_r[0]] = _r[1]
                 _used_emails = set()      # بريدات هذه الدفعة (تعويض COALESCE أو إدراج)
                 _dropped_emails = 0       # عدّاد المحميَّات لسجل الإقلاع
                 rows = []
@@ -3045,6 +3088,89 @@ def db_import_backup(data):
                             cur.execute(
                                 "UPDATE users SET " + ", ".join(_sets)
                                 + " WHERE telegram_id = %s", _vals + [u["telegram_id"]])
+                        # ختم 115: اسم الدخول القديم يعود إن كان الحي بلا اسم —
+                        # ولا يُمس اسم حساب حي موجود إطلاقاً
+                        _un115 = _normalize_username(u.get("username"))
+                        if (_un115 and "username" in _live_ucols
+                                and _un115.lower() not in _live_names
+                                and _un115.lower() not in _used_usernames):
+                            cur.execute("UPDATE users SET username = COALESCE(username, %s) "
+                                        "WHERE id = %s AND username IS NULL",
+                                        (_un115, _live_id))
+                            _used_usernames.add(_un115.lower())
+                        # ختم 115: حساب المالك المزروع على قاعدة جديدة (اسم الدخول
+                        # الثابت _OWNER_LOGIN والاسم الافتراضي «المالك» وكلمة المرور
+                        # الثابتة) يستكمل هويته الحقيقية من النسخة — دمج حساب المالك
+                        # كما طلبه صاحب البوت صراحةً. أي حساب حي آخر لا يُمس إلا بـ COALESCE.
+                        try:
+                            cur.execute("SELECT username FROM users WHERE id = %s", (_live_id,))
+                            _lv_un = cur.fetchone()
+                        except Exception:
+                            try:
+                                conn.rollback()
+                            except Exception:
+                                pass
+                            _lv_un = None
+                        if _lv_un and str(_lv_un[0] or "").strip().lower() \
+                                == str(_OWNER_LOGIN).strip().lower():
+                            for _c in ("first_name", "can_extract", "role"):
+                                if _c in _live_ucols and u.get(_c) is not None:
+                                    cur.execute("UPDATE users SET " + _c
+                                                + " = %s WHERE id = %s",
+                                                (u.get(_c), _live_id))
+                        _n_mg_tg += 1
+                        continue
+                    # ── ختم 115: نفس البريد = نفس الشخص — دمج وإن اختلف التلغرام ──
+                    _em_l = str(u.get("email")).strip().lower() if u.get("email") else ""
+                    if _em_l and _em_l in _live_id_by_email:
+                        _live_eid = _live_id_by_email[_em_l]
+                        if (u.get("id") is not None and u.get("id") != _live_eid
+                                and u.get("id") not in _remap):
+                            _remap[u["id"]] = _live_eid
+                        _sets, _vals = [], []
+                        _un115 = _normalize_username(u.get("username"))
+                        if (_un115 and "username" in _live_ucols
+                                and _un115.lower() not in _live_names
+                                and _un115.lower() not in _used_usernames):
+                            _sets.append("username = COALESCE(username, %s)")
+                            _vals.append(_un115)
+                            _used_usernames.add(_un115.lower())
+                        for _c in ("first_name", "can_extract"):
+                            if _c in _live_ucols and u.get(_c) is not None:
+                                _sets.append(_c + " = COALESCE(" + _c + ", %s)")
+                                _vals.append(u.get(_c))
+                        # الدور يُستعاد من النسخة فقط إن كان الحي على الفئة الافتراضية —
+                        # لا تنخفض صلاحية حساب حي أبداً بصف نسخة
+                        if (str(_live_role.get(_live_eid)) == "customer"
+                                and u.get("role") and "role" in _live_ucols):
+                            _sets.append("role = %s")
+                            _vals.append(u.get("role"))
+                        if _sets:
+                            cur.execute("UPDATE users SET " + ", ".join(_sets)
+                                        + " WHERE id = %s", _vals + [_live_eid])
+                        _n_mg_em += 1
+                        _mg_pairs_em.append((u.get("id"), _live_eid))
+                        _used_emails.add(_em_l)
+                        continue
+                    # ── ختم 115: نفس المعرف موجود حياً = نفس الصف — دمج لا إسقاط صامت ──
+                    # (كان ON CONFLICT (id) DO NOTHING يهمل الصف بهدوء فيضيع
+                    # بياناته ويُفهم من التقرير أنه «استُورد» — الآن يُدمَج صراحة)
+                    if u.get("id") is not None and u.get("id") in _live_ids:
+                        _sets, _vals = [], []
+                        for _c in ("email", "first_name", "can_extract"):
+                            if _c in _live_ucols and u.get(_c) is not None:
+                                if _c == "email":
+                                    _v_l = str(u.get("email")).strip().lower()
+                                    if _v_l in _live_emails or _v_l in _used_emails:
+                                        _dropped_emails += 1
+                                        continue
+                                    _used_emails.add(_v_l)
+                                _sets.append(_c + " = COALESCE(" + _c + ", %s)")
+                                _vals.append(u.get(_c))
+                        if _sets:
+                            cur.execute("UPDATE users SET " + ", ".join(_sets)
+                                        + " WHERE id = %s", _vals + [u["id"]])
+                        _n_mg_id += 1
                         continue
                     _un = _normalize_username(u.get("username"))
                     if _un:
@@ -3078,15 +3204,64 @@ def db_import_backup(data):
                         "INSERT INTO users (" + ", ".join(_ucols) + ") "
                         "VALUES (" + ", ".join(["%s"] * len(_ucols)) + ") "
                         "ON CONFLICT (id) DO NOTHING", rows)
-                max_uid = max(u["id"] for u in users)
-                cur.execute("SELECT setval('users_id_seq', %s)", (max_uid,))
+                    _n_usr_new = len(rows)
+                # ختم 115: التسلسل لا يُخفَض أبداً — أعلى معرف حي أو مستورد
+                # (القديم setval(max_uid) كان يخفض التسلسل لو كانت القاعدة تحمل
+                # معرفات أعلى من النسخة فيصطدم التسجيل الجديد بمعرفات موجودة)
+                cur.execute("SELECT setval('users_id_seq', GREATEST("
+                            "(SELECT COALESCE(MAX(id), 1) FROM users), %s))",
+                            (max(u["id"] for u in users),))
                 if _dropped_emails:
-                    logging.info("[IMPORT][ختم 112-إصلاح] تم تجاوز " + str(_dropped_emails)
-                                 + " بريداً متعارضاً في صفوف النسخة لحماية فهرس "
-                                 "users_email_uniq — الصفوف أُدرجت بلا بريد بدل فشل الاستيراد")
+                    logging.info("[IMPORT][ختم 115] تجاوز " + str(_dropped_emails)
+                                 + " بريداً محجوزاً داخل دفعة النسخة نفسها — "
+                                 "الصفوف أُدرجت بلا بريد بدل فشل الاستيراد")
+                if _n_mg_em or _n_mg_id:
+                    logging.info("[IMPORT][ختم 115] دُمِج " + str(_n_mg_em)
+                                 + " حساباً بالبريد و" + str(_n_mg_id)
+                                 + " بالمعرف في حسابات حية — دون حذف أي حساب ودون فقدان بيانات")
 
             # ── Import products ──
             products = data.get("products", [])
+            products = [p for p in products
+                        if isinstance(p, dict) and p.get("id") is not None]
+            # ختم 115: فهرس lower(name) الفريد على السلع — النسخة القديمة المصدَّرة
+            # من قاعدة بلا هذا الفهرس قد تحمل اسمين متطابقين (أو متطابقين بعد
+            # التوحيد)، وكانت تُسقط الاستيراد كله برفض idx_products_name_uniq.
+            # لكل اسم يُبقى الصف الأنسب (الحي أولاً ثم الأعلى كمية) وتُخطَّى
+            # البقية داخل تقرير الاستيراد — لا فشل ولا فقدان اسم.
+            if products:
+                _seen_pid = set()
+                _by_name = {}
+                _kept = []
+                for _p in products:
+                    _pid = _p.get("id")
+                    if _pid in _seen_pid:
+                        _prod_dups += 1
+                        continue
+                    _seen_pid.add(_pid)
+                    _nm = str(_p.get("name") or "").strip().lower()
+                    if not _nm:
+                        _kept.append(_p)
+                        continue
+                    _cur = _by_name.get(_nm)
+                    if _cur is None:
+                        _by_name[_nm] = _p
+                        _kept.append(_p)
+                    else:
+                        _cur_arch = bool(_cur.get("archived", False))
+                        _p_arch = bool(_p.get("archived", False))
+                        _better = (_cur_arch and not _p_arch) or (
+                            _cur_arch == _p_arch
+                            and (_p.get("quantity") or 0) > (_cur.get("quantity") or 0))
+                        if _better:
+                            _kept[_kept.index(_cur)] = _p
+                            _by_name[_nm] = _p
+                        _prod_dups += 1
+                if _prod_dups:
+                    logging.warning("[IMPORT][ختم 115] فُكّ تكرار " + str(_prod_dups)
+                                    + " صف سلع داخل النسخة (معرف مكرر أو اسم مكرر) "
+                                    "— أُبقي الأنسب لكل اسم بدل رفض idx_products_name_uniq")
+                products = _kept
             if products:
                 # v81: حفظ حالة archived في الاستيراد — قديماً كانت المحذوفات
                 # تعود حية بعد أي استعادة/تبديل قاعدة (ظهور/اختفاء مخالف للواقع)
@@ -3109,6 +3284,22 @@ def db_import_backup(data):
             # (لا حساب لها في النسخة نهائياً) ومراجع المنتجات الميتة —
             # تُنشأ لها سجلات اصطناعية أدناه بدل أن يفشل الاستيراد كله.
             transactions = data.get("transactions", [])
+            # ختم 115: فك تكرار op_key داخل النسخة نفسها — الفهرس الفريد الجزئي
+            # كان يرفض الاستيراد كله لو حصل تكرار (نسخ مدموجة من قاعدتين)،
+            # وصف بلا معرف يُتخطى بأمان كما في ختم 113.
+            _tx115 = []
+            _seen_op = set()
+            for _t in transactions:
+                if not isinstance(_t, dict) or _t.get("id") is None:
+                    continue
+                _ok = _t.get("op_key")
+                if _ok:
+                    _ok = str(_ok)
+                    if _ok in _seen_op:
+                        continue
+                    _seen_op.add(_ok)
+                _tx115.append(_t)
+            transactions = _tx115
             invoices = data.get("invoices", [])
             invoice_items = data.get("invoice_items", [])
             ext_reqs = data.get("extraction_requests", [])
@@ -3358,10 +3549,96 @@ def db_import_backup(data):
             _pwa_auth_src = _saved_pwa.get("pwa_auth") or []
             _pwa_sess_src = _saved_pwa.get("pwa_sessions") or []
             _pwa_regs_src = _saved_pwa.get("pwa_registrations") or []
-        _pwa_auth_n = _v180_pwa_table_insert(cur, "pwa_auth", _pwa_auth_src, _restored_uids)
-        _pwa_sess_n = _v180_pwa_table_insert(cur, "pwa_sessions", _pwa_sess_src, _restored_uids)
-        _pwa_regs_n = _v180_pwa_table_insert(cur, "pwa_registrations", _pwa_regs_src, _restored_uids, null_link=True)
+        # ── ختم 115: دمج كلمات الدخول (pwa_auth) بوعي — المفتاح الأساسي هو
+        # user_id فلا يتجاوز صفان لنفس المستخدم، وON CONFLICT DO NOTHING كان
+        # يهمل كلمة مرور النسخة بهدوء ويترك زرع القاعدة الجديدة. القواعد:
+        #  • صف النسخة لمستخدم بلا دخول حي → يُدرج (كلمة مروره الأصلية تعود)
+        #  • صف الحي يبقى هو السيد — لا تُمس كلمة مرور حساب موجود
+        #  • الاستثناء المطلوب من المالك: المستخدم الحي هو زرع المالك الثابت
+        #    (_OWNER_LOGIN) من إقلاع قاعدة جديدة وصف النسخة يحمل دخول حقيقي
+        #    مختلف → يُستبدل فتعود بيانات الدخول الأصلية (دمج حساب المالك)
+        _pwa_auth_rows = [r for r in (_pwa_auth_src or []) if isinstance(r, dict)]
+        _pwa_auth_moved = 0
+        _pwa_auth_kept = 0
+        _pwa_auth_real = 0
+        if _pwa_auth_rows:
+            _live_auth = {}
+            try:
+                cur.execute("SELECT user_id, lower(username) FROM pwa_auth")
+                _live_auth = {r[0]: r[1] for r in cur.fetchall()}
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            for _r in _pwa_auth_rows:
+                _cols_a = list(_r.keys())
+                _vals_a = [_r.get(_c) for _c in _cols_a]
+                if "user_id" not in _cols_a or _r.get("user_id") is None:
+                    continue
+                _rid = _res113(_r.get("user_id"))
+                if _rid is None:
+                    continue
+                _vals_a[_cols_a.index("user_id")] = _rid
+                if _rid not in _restored_uids:
+                    continue
+                _lu = _live_auth.get(_rid)
+                _iu = str(_r.get("username") or "").strip().lower()
+                if _lu and _iu and _lu != _iu:
+                    if _lu == str(_OWNER_LOGIN).lower():
+                        # الحي زرع المالك الثابت — دخول النسخة الحقيقي أنسب (دمج المالك)
+                        try:
+                            cur.execute(
+                                "INSERT INTO pwa_auth (" + ", ".join(_cols_a) + ") "
+                                "VALUES (" + ", ".join(["%s"] * len(_cols_a)) + ") "
+                                "ON CONFLICT (user_id) DO UPDATE SET "
+                                "username = EXCLUDED.username, pass_hash = EXCLUDED.pass_hash",
+                                _vals_a)
+                            _live_auth[_rid] = _iu
+                            _pwa_auth_moved += 1
+                            _pwa_auth_real += 1
+                        except Exception as _pa_err:
+                            try:
+                                conn.rollback()
+                            except Exception:
+                                pass
+                            logging.warning("[IMPORT][ختم 115] استبدال دخول المالك الثابت فشل — يبقى الدخول الثابت: "
+                                            + str(_pa_err)[:120])
+                    else:
+                        _pwa_auth_kept += 1
+                    continue
+                try:
+                    cur.execute(
+                        "INSERT INTO pwa_auth (" + ", ".join(_cols_a) + ") "
+                        "VALUES (" + ", ".join(["%s"] * len(_cols_a)) + ") "
+                        "ON CONFLICT DO NOTHING", _vals_a)
+                    _pwa_auth_moved += 1
+                    _live_auth[_rid] = _iu
+                except Exception as _pa2_err:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                    logging.warning("[IMPORT][ختم 115] صف دخول مستخدم #" + str(_rid)
+                                    + " فشل — يُتخطى ولا يُسقط الاستيراد: " + str(_pa2_err)[:120])
+        _pwa_auth_n = _pwa_auth_moved
+        _pwa_sess_n = _v180_pwa_table_insert(cur, "pwa_sessions", _pwa_sess_src,
+                                             _restored_uids, remap_fn=_res113)
+        _pwa_regs_n = _v180_pwa_table_insert(cur, "pwa_registrations", _pwa_regs_src,
+                                             _restored_uids, null_link=True, remap_fn=_res113)
         _deps_n = _db_v57_restore_user_deps(cur, data)  # v57: كل جداول users الديناميكية
+
+        # ── ختم 115: عدّ «بعد الاستيراد» للتقرير ──
+        _post_counts = {}
+        for _t in ("products", "transactions", "invoices", "users"):
+            try:
+                cur.execute("SAVEPOINT post115_" + _t)
+                cur.execute("SELECT COUNT(*) FROM " + _t)
+                _post_counts[_t] = cur.fetchone()[0]
+                cur.execute("RELEASE SAVEPOINT post115_" + _t)
+            except Exception:
+                cur.execute("ROLLBACK TO SAVEPOINT post115_" + _t)
+                _post_counts[_t] = "?"
 
         conn.commit()
 
@@ -3370,6 +3647,27 @@ def db_import_backup(data):
             "  السلع: " + str(len(products)) + "\n"
             "  العمليات: " + str(len(transactions)))
         summary += "\n  🛡 حماية v193: المستخدمون والجلسات دُمِجوا دون أي مساس — لا خروج قسري ولا فقدان دخول."
+        # ── ختم 115: تقرير الاستيراد التفصيلي (قبل/بعد + مضاف/مدموج/موجود) ──
+        summary += ("\n  📊 المستخدمون: مضاف " + str(_n_usr_new)
+                    + " · مدموج " + str(_n_mg_tg + _n_mg_em + _n_mg_id)
+                    + " (تليجرام " + str(_n_mg_tg) + " · بريد " + str(_n_mg_em)
+                    + " · معرف " + str(_n_mg_id) + ")")
+        if _pwa_auth_kept:
+            summary += "\n  🔐 كلمات دخول موجودة بقيت كما هي: " + str(_pwa_auth_kept)
+        if _pwa_auth_real:
+            summary += "\n  👑 دخول المالك الثابت استُبدل بدخول النسخة الحقيقي (دمج حساب المالك)"
+        if _prod_dups:
+            summary += ("\n  🧮 صفوف سلع مكررة داخل النسخة تُخطّت: " + str(_prod_dups)
+                        + " — أُبقي الأنسب لكل اسم")
+        if _pre_counts:
+            summary += ("\n  🧾 قبل ← بعد: سلع " + str(_pre_counts.get("products", "?"))
+                        + " ← " + str(_post_counts.get("products", "?"))
+                        + " · عمليات " + str(_pre_counts.get("transactions", "?"))
+                        + " ← " + str(_post_counts.get("transactions", "?"))
+                        + " · فواتير " + str(_pre_counts.get("invoices", "?"))
+                        + " ← " + str(_post_counts.get("invoices", "?"))
+                        + " · مستخدمون " + str(_pre_counts.get("users", "?"))
+                        + " ← " + str(_post_counts.get("users", "?")))
         if _pwa_auth_n > 0:
             summary += "\n  🔐 كلمات الدخول المستعادة: " + str(_pwa_auth_n)
         if _pwa_sess_n > 0:
@@ -8313,9 +8611,15 @@ async def callback_merge_confirm_handler(update, context):
     if not keep or not src or int(keep["id"]) == int(src_id):
         await _safe_edit(query, "⚠️ أحد الحسابين غير موجود أو غير صالح للدمج.")
         return
-    if src.get("role") == "admin" or _protected_account(src.get("telegram_id")) \
-            or keep.get("role") == "admin" or _protected_account(keep.get("telegram_id")):
-        await query.answer("🛡️ الدمج مع حساب محمي/إداري غير مسموح.", show_alert=True)
+    # ختم 115: بطلب المالك — الدمج مع الحسابات المحمية/الإدارية أصبح متاحاً
+    # لصاحب البوت مباشرة (يريد دمج حسابه المزروع تلقائياً على قاعدة جديدة
+    # في حسابه الحقيقي القادم من النسخة)، وللإدارة كما كان على الحسابات العادية.
+    # حساب تليجرام حقيقي لا يُحذف أبداً — يُوقف ويُوسم merged_into فقط.
+    _merge_touches_protected = (
+        src.get("role") == "admin" or _protected_account(src.get("telegram_id"))
+        or keep.get("role") == "admin" or _protected_account(keep.get("telegram_id")))
+    if _merge_touches_protected and not is_owner(query.from_user.id):
+        await query.answer("🛡️ الدمج مع حساب محمي/إداري متاح لصاحب البوت فقط.", show_alert=True)
         return
     await query.answer()
     kn, kex = _merge_candidate_label(keep)
@@ -8357,7 +8661,9 @@ async def callback_merge_go_handler(update, context):
         return
     await query.answer("… جارٍ الدمج")
     try:
-        counts = await asyncio.to_thread(_merge_two_users, int(keep["id"]), int(src_id), False)
+        # ختم 115: الدمج مع الحسابات المحمية/الإدارية متاح لصاحب البوت فقط
+        counts = await asyncio.to_thread(_merge_two_users, int(keep["id"]), int(src_id),
+                                         False, is_owner(caller_id))
     except Exception as e:
         logging.error("[MERGE] failed keep=%s src=%s: %s", keep["id"], src_id, e)
         await _safe_edit(query, "⚠️ فشل الدمج: " + _esc_h(str(e))[:200])
@@ -8654,35 +8960,57 @@ async def handle_backup_document(update, context):
     file_name = update.message.document.file_name or ""
     if not file_name.endswith(".json"):
         return
+    # ختم 115: تشخيص صريح لكل سبب رفض — لا رسالة عامة تخفي السبب،
+    # وفصل كامل بين فشل التنزيل (حد 20MB من تلغرام) وفشل القراءة (JSON
+    # تالف) وفشل الصحة (حقل products مفقود) — ولا شيء منها خطأ قاعدة.
     try:
         file = await update.message.document.get_file()
         raw = await file.download_as_bytearray()
-        data = json.loads(bytes(raw).decode("utf-8"))
-        if "products" not in data:
-            await update.message.reply_text("❌ ملف غير صالح.")
-            return
-        context.user_data["restore_data"] = data
-        keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("⚠️ تأكيد استيراد", callback_data="restore_confirm"),
-             InlineKeyboardButton("❌ إلغاء", callback_data="restore_cancel")],
-        ])
-        prod_count = len(data.get("products", []))
-        tx_count = len(data.get("transactions", []))
-        inv_count = len(data.get("invoices", []))
-        confirm_msg = (
-            "⚠️ تأكيد استيراد البيانات:\n\n"
-            "📦 السلع: " + str(prod_count) + "\n"
-            "📜 العمليات: " + str(tx_count) + "\n"
-        )
-        if inv_count > 0:
-            confirm_msg += "🧾 الفواتير: " + str(inv_count) + "\n"
-        confirm_msg += "\n\U0001f534 \u062a\u0646\u0628\u064a\u0647: \u0633\u064a\u062a\u0645 \u062d\u0630\u0641 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0627\u0644\u064a\u0629 \u0648\u0627\u0633\u062a\u0628\u062f\u0627\u0644\u0647\u0627!"
-        await update.message.reply_text(
-            confirm_msg,
-            reply_markup=keyboard,
-        )
     except Exception as e:
-        await update.message.reply_text("\u274c \u0641\u0634\u0644 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0645\u0644\u0641: " + str(e))
+        _es = str(e)
+        if "too big" in _es.lower() or "too large" in _es.lower():
+            await update.message.reply_text(
+                "❌ تلغرام يمنع البوت من تنزيل الملفات الأكبر من 20MB.\n"
+                "📂 الحل: افتح التطبيق ← ⚙️ الإعدادات ← 💾 النسخ الاحتياطي ← "
+                "«⬆️ استيراد نسخة من ملف» وارفع النسخة هناك مباشرة "
+                "(بلا حد 20MB وبلا تيليجرام).")
+            return
+        await update.message.reply_text("❌ فشل تنزيل الملف من تلغرام: " + _es[:160])
+        return
+    try:
+        data = json.loads(bytes(raw).decode("utf-8-sig"))
+    except Exception as e:
+        await update.message.reply_text(
+            "❌ الملف ليس JSON سليماً — غالباً انقطع أثناء النسخ أو حُفظ ناقصاً. "
+            "التفصيل: " + str(e)[:140])
+        return
+    if not isinstance(data, dict) or "products" not in data:
+        await update.message.reply_text(
+            "❌ الملف ليس ملف نسخة احتياطية صالحاً (حقل products مفقود) — "
+            "تأكد أنك ترفع ملف backup_*.json المُصدَّر من البوت نفسه.")
+        return
+    context.user_data["restore_data"] = data
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("⚠️ تأكيد استيراد", callback_data="restore_confirm"),
+         InlineKeyboardButton("❌ إلغاء", callback_data="restore_cancel")],
+    ])
+    prod_count = len(data.get("products", []))
+    tx_count = len(data.get("transactions", []))
+    inv_count = len(data.get("invoices", []))
+    confirm_msg = (
+        "⚠️ تأكيد استيراد البيانات:\n\n"
+        "📦 السلع: " + str(prod_count) + "\n"
+        "📜 العمليات: " + str(tx_count) + "\n"
+    )
+    if inv_count > 0:
+        confirm_msg += "🧾 الفواتير: " + str(inv_count) + "\n"
+    confirm_msg += "\n\U0001f534 \u062a\u0646\u0628\u064a\u0647: \u0633\u064a\u062a\u0645 \u062d\u0630\u0641 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0627\u0644\u064a\u0629 \u0648\u0627\u0633\u062a\u0628\u062f\u0627\u0644\u0647\u0627!"
+    confirm_msg += ("\n🤝 المستخدمون لا يُحذفون — الحسابات الموجودة تُدمَج مع نسختها تلقائياً "
+                    "(نفس التلغرام/البريد/المعرف) وتعود كلمات الدخول والجلسات.")
+    await update.message.reply_text(
+        confirm_msg,
+        reply_markup=keyboard,
+    )
 
 
 async def callback_restore_handler(update, context):
@@ -14317,7 +14645,7 @@ PWA_ALLOWED_ORIGINS = tuple(
     o.strip().rstrip("/") for o in os.getenv(
         "PWA_ALLOWED_ORIGINS", PWA_PAGES_URL).split(",") if o.strip())
 PWA_SESSION_HEADER = "X-Session-Token"
-PWA_VERSION = "114"  # ختم 114 — دخول Google بالاسم فقط + استعادة ذاتية نهائية: (1) نافذة «هل لديك حساب سابق؟» صارت تطلب اسم المستخدم الحالي وفقط بلا كلمة مرور ولا أي شيء ثانٍ (طلب المالك الصريح) — الخادم يجد الحساب بنفس ذكاء مسار الدخول (اسم الدخول/المطبّع/الاسم القديم/اسم تلغرام) ويحفظ كل ربط بالاسم في audit_log بوسم google_claim_nopass؛ (2) الاستعادة الذاتية أصبحت نهائية بأربعة مصادر: الذاكرة ← القرص ← Supabase ← نسخة القناة المثبتة (pinned) — كل نسخة تصل القناة تُثبّت تلقائياً فتصبح المثبتة دائماً أحدث نسخة، والقناة تعمل حتى لو مُسحت القاعدة ومسح /tmp وتعطل Supabase معاً (وهو بلاغ 2026-12-21: [Errno -2] Name or service not known على Supabase + قاعدة Neon موقوعة + بداية جديدة على الاحتياطية بلا بيانات)؛ (3) حارس استعادة ذاتية كل 15 دقيقة — أي قاعدة فارغة تُستعاد تلقائياً في أي لحظة متأخرة متى توفر أي مصدر (DNS جهز متأخراً / SUPABASE_URL أُصلح لاحقاً / النسخة الأولى وصلت بعد الإقلاع)؛ (4) تنظيف SUPABASE_URL تلقائياً من أخطاء اللصق (اقتباسات/أسطر/https مكرر/مسارات زائدة) + 3 محاولات على DNS عابر + تشخيص عربي صريح مرة واحدة يشرح بالضبط ماذا يُصحّح في Render؛ (5) /dbstatus يعرض حالة Supabase والقناة والحارس. الجلسات المحفوظة تعود مع كل استعادة (pwa_sessions/pwa_remember داخل النسخة منذ v180) فلا يُخرج أحد من التطبيق بعد أي تحول قاعدة. + السابق 68→30→1 بدل مستوى واحد، (2) فك التكرار لم يعد يطوي حسابات بلا تليجرام (جوجل/باسورد) معاً — كانت مفتاح dict واحد None يفقد حسابات حقيقية — ونفس حساب جوجل المكرر يُوحَّد بالبريد، (3) مراجع user_deps تُعاد لكل عمود FK→users فعلي مع حساب مسترجع لأي يتيم قبل الإدراج وتحديث الجلسات والكلمات، (4) صفوف نسخة تالفة/بلا معرف تُتخطى بأمان بدل KeyError. + السابق v254 (ختم 112 — النسخ الاحتياطي من داخل التطبيق بلا فتح تلغرام — بطلب المالك): مركز «💾 النسخ الاحتياطي» الجديد في الإعدادات: تصدير نسخة فورية إلى قناة تلغرام، قائمة النسخ المفهرسة، استعادة أي نسخة بنقرة، وتنزيل ملفها، وزر «فحص النسخ القديمة» يستكشف أرشيف القناة قبل الترقية بمسح خلفي صامت — خمس نقاط API جديدة للمدير فقط (/api/backups وexport وrestore وdownload وscan) وجدول فهرس pwa_backups_index يلتقط كل ملف يصل القناة (يومي/يدوي/لقطة أمان/منشور خارجي) بمعرّف file_id، وكسر كاش السِوِس باسم ceram-pwa-v112. + السابق v234ج (ختم 111 — على أساس v234/ختم 105 حصراً بطلب المالك — بلا أي ما بعده — بلا تغيير APK): خمسة بلاغات من المالك على أساس ختم 110 (v234ب) وحُلّت كلها: (1) سلع الفئات تُحفظ دائماً ولا تضيع بين التحديثات أو تختفي — اللقطة المحلية ceram_inv97_snapshot مفتاحها ثابت بلا إصدار فتبقى عبر تحديثات السِوِس، والقائمة الحية مصدرها الخادم دائماً، وحصر «القراءة فقط» العابر (ختم 97) شُفي داخل الملف نفسه: الإسقاط المبكر ورفض الكتابة يقتصران على غياب الشبكة فعلاً navigator.onLine=false فأول محاولة ناجحة تكسر الحصر عبر netOk — ومراسا bot.py الخادميتان (ختم 110) تبقيان لتشفي أي نسخة قديمة مخبأة؛ (2) بطاقة الطلبات المعلقة صارت مثبتة دائماً على الرئيسية كأزرار الرئيسية والمخزون والفاتورة والمستخدمين: سطر ثابت في الماركب (⏳ جارٍ التحديث) يُستبدل بالعدّ الحي عند وصول /api/stats، ولا تُفرَّغ أبداً حتى بصفر طلبات ولا عند فشل الشبكة، وتبويب 🚚 الطلبات في الشريط السفلي ثابت أصلاً ولم يكن مخفياً بأي شرط؛ (3) الثيم يبقى ثابتاً على آخر اختيار: عند كل دخول كان applyTheme يطبّق theme_mode من الحساب ويكتبه فوق الاختيار المحلي (save=true) فيرجع الثيم لقيمة الخادم — الآن الاختيار المحلي ceram_theme هو السيد (يُطبَّق بلا كتابة)، وقيمة الحساب تُستخدم فقط لأول جهاز بلا اختيار؛ (4+5) النسخ الاحتياطي يثبت حفظ الفئات صراحة: db_export_backup كان يصدّر جدول products كاملاً أصلاً (الأسماء تحمل الفئات)، وأضيف سطر «🏷️ الفئات المحفوظة داخل الملف» بحساب خادمي مطابق لقواعد الواجهة (بادئة أسبق من رمز القياس) في: تسمية /backup اليدوي، وتسمية نسخة القناة اليومية 17:00 واختبارها — فيرى المالك عدّ كل فئة (موتيف/120/60/plante/parquet/pierre/باقي السلع) في كل نسخة. + السابق v234ب (ختم 110 — على أساس v234/ختم 105 حصراً بطلب المالك — بلا أي ما بعده — بلا تغيير APK): بلاغ المالك بعد الرجوع إلى تحديث 105: «قم بإصلاح زر تغيير الفئة لأنه لا يستجيب». التشخيص بالأدلة: لا يوجد زر «تغيير الفئة» في v234 أصلاً — الفئة تُحدد عند الإنشاء من نافذة الإضافة فقط، ونقل سلعة قائمة لفئة أخرى كان يتطلب إعادة تسمية يدوية بحيث يبدأ الاسم ببادئة الفئة (ختم 104)، فبدوا للمالك كأن الزر «لا يستجيب». الجراحة على أساس v234 حصراً: (أ) زر «🏷️ تغيير الفئة» جديد في قائمة ⋮ بجانب كل سلعة (بصلاحية الإدارة مثل تعديل البيانات) يفتح نافذة dlgCat بشرائح الفئات الست (موتيف/120/60/plante/parquet/pierre/باقي السلع بنفس TYPE_LABEL وTYPE_META وستايل .rchip الموجودة) مع عرض الفئة الحالية، والحفظ يعيد تركيب الاسم آمناً (دالة نقية _catStripPrefix تجرّد بادئة الفئة القديمة ثم _catComposeName تركب البادئة الجديدة مع الحفاظ على القياس والمصنع والمسافات، والفئة «باقي السلع» تجرّد البادئة كلياً) ويحفظ عبر نفس بوابة /api/products/edit المجرَّبة بجلب البيانات الكاملة أولاً عند غياب location (سطر v46) وبنفس دلالات الحقول (السعر فارغ يبقى، الحد يُرسل كما هو، palette فارغة بلا تغيير) — الكمية وسجل الحركة لا يمسان إطلاقاً والفئة تتبع تلقائياً من البادئة (typeOfName ختم 104: الفئة أسبق من رمز القياس) فتظهر السلعة في شريحتها الجديدة وتُحسب بوحدتها الصحيحة (قطعة/علبة) تلقائياً؛ (ب) درع خادمي بنفس رقعتي ختم 109 المجربتين في _PWA_HTML_PATCHES (آلية count==1 الآمنة): الإسقاط المبكر ورفض الكتابة يقتصران على غياب الشبكة فعلاً navigator.onLine=false بدل العلم اللاصق من ختم 97 — فينكسر حصر «القراءة فقط» العابر وأول تحميل ناجح يمحو العلم عبر netOk الموجود، فلا يعود زر التغيير يبدو ميتاً بسبب انحصار offline قديم، ومراسيتا الرقعتين موجودتان في pwa.html v234 فالشفاء يطبق فعلياً؛ (ج) PWA_VERSION 105→110 لكسر كاش السِوِس باسم ceram-pwa-v110 فتصل كل التغييرات فوراً بلا انتظار. لا إعادة إدخال لأي شيء من ختمات 106-109. + السابق v234 (ختم 105 — دروع المعمارية الأربع + أيقونة الأحدث في كل المسارات — بلا تغيير APK): من تحليل المفاهيم العشرة (موازنة/CDN/كاش/Rate limit/توسع أفقي/فهرسة/نسخ متماثل/طوابير/Idempotency/مراقبة) نُفِّذت الفجوات الحقيقية: (1) النسخ الاحتياطي التلقائي في كل أنماط التشغيل — كان يقلع في وضع polling فقط وينام في webhook والمحلي، فنُقل إلى post_init فيعمل بنفس موعد 17:00 الجزائر وحارس منع التكرار أينما أقلع البوت؛ (2) مراقبة الاستعلامات البطيئة: مصنع مؤشر يقيس كل execute في الملف (المؤشرات العادية والقاموسية معاً عبر استبدال RealDictCursor بنسخة مراقبة) ويُسجل ما تجاوز العتبة بوسم [SLOW] مع مدته ونصه المختصر — العتبة من SLOW_QUERY_SECONDS (افتراضي 1 ث) فتظهر الفهارس المفقودة قبل الشكوى؛ (3) حد معدل عام على نقاط الكتابة: نافذة منزلقة لكل جلسة/IP على POST /api/* (افتراضي 60/دقيقة من PWA_API_RATE_LIMIT) باستثناء /api/login وOTP اللذين لهما حارس تخمين خاص — الرد 429 برسالة عربية وتنظيف دوري للذاكرة؛ (4) درع Idempotency الخادمي لعمليات الكمية: عمود op_key على transactions بفهرس فريد جزئي (ترحيل IF NOT EXISTS آمن)، التطبيق يولّد UUID مع كل إضافة/إخراج/جرد، والخادم يفحص المفتاح قبل أي كتابة والفهرس الفريد يبطل سباق الإعادة — العملية المرسومة مرتين بضعف الشبكة تسجل مرة واحدة ويرد «سُجلت مسبقاً» بلا خطأ؛ (5) أيقونة الهوية الأحدث في كل المسارات أخيراً: قصاصة نظيفة 512 مكان النسخة القديمة المتضررة الحوافّ التي كانت تُخدم على /icon.png (المانيفست وتثبيت PWA والإشعارات)، والسقوط الافتراضي 192 من الهوية نفسها، وAPP_ICON_URI في الواجهة، وأيقونة Pages icon.jpg، وكسر كاش شامل ?v=105 على روابط الأيقونة والمانيفست، وكاش السِوِس ووركر يتجدد باسم ceram-pwa-v105. ملاحظة: أيقونة APK المثبت تتغير فقط مع بناء APK جديد. + السابق v233 (ختم 104 — أسماء الفئات نظيفة بلا وحدات + فئة pierre + نطاق Palette — بلا تغيير APK): بلاغ المالك: «راك فسدتها بالكامل — أضفت عبارة علب وكرتون في أسماء الفئات وهذا خاطئ، أرجعها مثلما كانت من قبل» + توضيح القواعد: «فئات motif و120/60 وplante تحسب بالقطعة ولا داعي لكتابة الوحدة مع اسم الفئة، وباقي المخزون وparquet تحسب بالعلبة، وفكرة palette لا تنطبق على motif وplante وفقط». الجراحة: (أ) إرجاع كل أسماء الفئات نظيفة بلا أي كلمة وحدة — شرائح فلتر المخزون، شرائح نافذة الإضافة، بطاقات المعالج، أزرار البوت ونصوص خطواته؛ (ب) الوحدات المعروضة: موتيف وplante و120/60 «قطعة» (ختم 102 كان يعرضها «علبة» خطأً)، parquet وpierre «علبة»، الباقي «كرتون» — عرض فقط بلا أي تغيير في تخزين الكميات أو الحسابات أو الفواتير؛ (ج) نطاق Palette: فئتا motif وplante فقط خارج النظام — parquet عادت إليه كاملاً (خيار وحدة Palette في نافذة الكمية، حقل المعامل في الإضافة والتعديل، القائمتان والتعميم)، والحراس الثلاثة في الخادم (إنشاء/تعديل/تطبيق جماعي) يرفضون motif وplante فقط برسائل جديدة؛ (د) فئة جديدة pierre (الرخام): شريحة 🪨 pierre في فلتر المخزون ونوع جديد في الإضافة ببادئة pierre تلقائية ووحدة علب ودخول كامل في Palette والقائمتين والتعميم وقوائم القياسات؛ (هـ) تزويد قواعد القياسات القديمة بقائمة parquet (20/75) وpierre بmarker مستقل لا يمس ما حذفه المدير؛ (و) وحدة نافذة الكمية تعرض «قطعة» لسلع القطع بدل «علبة». + السابق v232 (ختم 103 — لوحة الترحيب الاحترافية + الهوية في كل مكان — بلا تغيير APK): بلاغ المالك: «الهوية الجديدة هي هوية التطبيق الخارجي وتظهر في لوحة الترحيب كصورة احترافية — ولم تظهر في التحديث الأخير بالكامل في أي مكان». الجذر المشخّص: APP_ICON_URI في pwa.html كانت data-URI عتيقة (2×2 بكسل) تُكتب فوق كل مواضع /icon.png عند الإقلاع فتقتل الهوية في كل الأجهزة. الجراحة: APP_ICON_URI صارت القصاصة النظيفة للهوية (التاج والرخام والصناديق بإطارها الذهبي على الكحلي الملكي — بلا خلفية رمادية محيطة وبلا PRODUIT) 192×192 مضمنة في الصفحة نفسها فتصل فوراً على كل خادم وكاش؛ ولوحة الترحيب bootSplash صارت بطاقة احترافية بصورة الهوية الكبيرة 158px بإطار ذهبي وظل ملكي وسطر LE ROI · DE LA CÉRAMIQUE — الصورة مضمنة data-URI فتظهر من أول بكسل بلا شبكة وبلا كاش؛ وسبلاش استعادة الجلسة v94 يعرض صورة الهوية بدل الإيموجي 📦؛ وأيقونة الخدمة /icon.png صارت القصاصة 512×512 (بيان PWA يعلن 512×512 فتطابق التحقق أصبح صحيحاً) وكل سقوطات الهوية وأيقونة صفحات GitHub Pages موحّدة عليها؛ وشعار شاشة الدخول 122px بإطار ذهبي ملكي. + السابق v228 (ختم 99 — بلا تغيير APK): ميزة Palette لتسجيل توريد الشاحنات — وحدة إدخال ثانية بجانب العلبة: «علبة» (السلوك الحالي كما هو تماماً) أو «Palette» (مكتوبة بالإنجليزية كما هي): حقل رقمي يدوي لأي عدد صحيح موجب + اختيارات سريعة 1/2/3، ومعاينة فورية للعلب الناتجة قبل التأكيد. قاعدة البيانات: عمود واحد جديد palette_boxes INTEGER على products بترحيل IF NOT EXISTS الآمن — NULL = بلا معامل محفوظ فلا يُخمّن ولا يُفترض 36، ويُطلب تسجيله قبل أول إضافة بـ Palette؛ المعامل مرتبط بمعرّف السلعة نفسها (مصنعان بسلعتين متشابهتين = معاملان مستقلان، ولا نقل تلقائي بينهما). الخادم مصدر الحقيقة: يقرأ معامل السلعة من القاعدة لحظة العملية ويحسب العلب بنفسه (لا ثقة بالعميل)، ويقبل Palette للإضافة فقط. سجل العمليات يوثّق: المستخدم/السلعة/وحدة الإدخال Palette/العدد/المعامل وقت العملية/الناتج بالعلب/الوقت — والمعامل يُحفظ نصاً في سبب كل حركة فلا يعيد تعديله حساب الحركات القديمة، وتعديل المعامل عبر نفس بوابة تعديل السلع (admin + edit_product). العرض بقي بالعلب وحدةً وحيدة في كل الشاشات (المخزون/البحث/البيع/الفواتير/الجرد/ النواقص/الإحصائيات) وصفر تغيير في أي حساب. التزامن وقفل الصف FOR UPDATE ومنع التكرار v146 والنسخ الاحتياطي كما هي حرفياً. الواجهة: نافذة الإضافة تضيف اختيار وحدة الإدخال + معاينة حية، ونموذجا الإنشاء والتعديل يضيفان حقل المعامل، والوضع بدون إنترنت (ختم 97) كما هو. اختبار: بطارية ختم 99 (15 حالة مطلوبة + التحويل النقي 36/40/48 + انحدار ختم 97 و95/96 كاملاً). السابق v227 (ختم 97 — بلا تغيير APK): تصفح المخزون بدون إنترنت. الختم 100 (v229 — بلا تغيير APK): تحديث ميزة Palette بطلب المالك — عند حفظ عدد العلب في Palette يسأل التطبيق: هل ينطبق هذا المعامل على سلع أخرى من نفس القياس أو نفس المصنع أم لا؟ ورقة اختيار تعرض السلع مقترحةً مجمعة (نفس المصنع من جدول المصانع v115 / نفس القياس من الاسم) مع بحث وتحديد مجموعة، ولا شيء يُطبَّق إلا على ما يحدده المستخدم ويؤكده صراحة (بلا نقل تلقائي أبداً — يبقى قراره ساعياً) عبر نقطة جديدة POST /api/products/palette_apply بنفس بوابتا تعديل السلع (admin + edit_product) وتدقيق صارم (1 إلى 200 سلعة موجودة غير محذوفة) وسجل تدقيق palette_bulk_apply يوثّق المعامل وعدد السلع وأسماءها والوقت — التعديل للعمليات المستقبلية فقط ولا يمس الكميات ولا الحركات. + ختم إضافي: إشعار نظام «تحديث جديد» في قشرة أندرويد أُطفئ نهائياً بطلب المالك — الفحص عند الفتح صامت (مصدر القشرة بلا notifyAvailable) والخادم يخدم بيان النسخة versionCode=900 (أدنى من كل الهواتف 9xx فلا يظهر إشعار أبداً) والنسخة متاحة يدوياً من الإعدادات أو بجانب bot.py — ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة. الختم 101 (v230 — بلا تغيير APK): إعادة تصميم تدفق Palette بطلب المالك — قائمتان واضحتان: «غير المسجلة» (تُقترح في ورقة التطبيق مجمعةً بنفس المصنع أو نفس القياس وبحث وتحديد مجموعة) و«المكتملة» (سلع لها معامل محفوظ — لا تُقترح مجدداً إطلاقاً وتظهر في قسم مطوي يحفظ بياناتها المسجلة)، وبعد أي تطبيق ناجح تُعاد بنية الورقة من الخادم مباشرة فتنتقل السلع المطبَّقة حياً من المقترحات إلى المكتملة؛ وعند تعديل معامل سلعة مسجلة مسبقاً لا يُطبَّق أي شيء تلقائياً بل يُسأل المستخدم صراحة: هذه السلعة فقط أم تعميم التحديث على جميع سلع المصنع؟ — مع معاينة السلع المتأثرة (معاملها القديم ← الجديد) وتأكيد صريح قبل التعميم، والبديل نفس القياس إن لم يُعرف المصنع من الاسم، والسؤال لا يظهر أصلاً إذا لم تتغير القيمة، وسقف التطبيق الجماعي ارتقى من 200 إلى 500 سلعة لتشمل تعميمات المصانع الكبيرة. + إشعار «تحديث جديد» في قشرة أندرويد: الهاتف الذي أبلغ المالك كان نسخته المثبتة أدنى من 900 فما زال يرى إشعار v900 — بيان النسخة على الخادم صار versionCode=1 أدنى من أي قشرة مثبتة مهما كان إصدارها: صمت مضمون دائماً، والتحديث يبقى يدوياً من الإعدادات أو ملف app_latest.apk، ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة. الختم 102 (v231 — بلا تغيير APK): هوية بصرية شاملة لتطبيق المخزون الأصلي لشركة Le Roi de la Céramique بطلب المالك — أيقونة الهوية الجديدة (التاج الذهبي والرخام وصناديق التخزين على الكحلي الملكي) تصبح الشعار المضمّن الذي يسبق كل شيء (شاشة الدخول والهيدر وبيان PWA وشارات الإشعارات) وتُحدَّث فوراً على كل الأجهزة بلا كاش، وملف icon.jpg الجديد يرفع مع حزمة Pages؛ والألوان على نهج الهوية في كل الواجهة: الكحلي الملكي للهيدر والأزرار والعلامة والذهبي لللمسات والخطوط الذهبية بدل البنفسجي المؤقت. + فئات العلب فقط: motif وplante (وparquet الجديدة) تُدار بالعلب ولا تدخل نظام Palette إطلاقاً — خيار Palette يختفي من نافذة الكمية لسلعها، وحقلا المعامل في الإضافة والتعديل يخفيان حيّاً مع الاسم، وورقة المقترحات والتعميم يستبعدنها كلياً، والخادم يرفض تسجيل معامل أو تطبيقاً جماعياً عليها بأسمائها، والوحدة المعروضة لها «علبة». + فئة جديدة parquet (الأرضيات الخشبية) تُضاف يدوياً من المخزون الشامل: شريحة 🪵 parquet في فلتر المخزون ونوع جديد في نافذة الإضافة ببادئة parquet ووحدة علب — السلع تُنشأ باسمها أو تُنقل إليها بإعادة التسمية من تعديل السلعة، وتُحفظ وتُعرض بالعلب فقط
+PWA_VERSION = "115"  # ختم 115 — إصلاح استيراد النسخ القديمة جذرياً + دمج حساب المالك والمستخدمين (بلاغ المالك: «أحمل نسخة قديمة وأرسلها فيرفضها في كل مرة، وأنا لم أستورد نسخة فارغة بل نسخة قديمة قبل الانهيار — وحساب المالك المحمي اسمح بدمجه سواء لي أو للمستخدمين يمكن دمج حساباتهم»): (1) دمج واعٍ بالهوية داخل db_import_backup — بريد النسخة الذي يحمله حساب حي لم يعد تعارضاً يُفرَّغ ولا فشلاً (بلاغ users_email_uniq على barck.mis@gmail.com) بل يُدمج: نفس البريد = نفس الشخص، وبيانات النسخة تُستكمل في الحساب الحي، ومراجع معرف النسخة تُربط بالحساب الحي فلا يفشل transactions_user_id_fkey، ونفس المعرف الموجود حياً يُدمج صراحة بدل إهماله بصمت، واسم الدخول القديم يعود إن كان الحي بلا اسم، والدور يُستعاد من النسخة فقط إن كان الحي على الفئة الافتراضية فلا تنخفض صلاحية حساب حي أبداً؛ (2) كلمات الدخول والجلسات تتبع الدمج — pwa_auth/pwa_sessions/pwa_registrations تُعاد ربطها بخريطة الدمج، وصف دخول النسخة يستبدل زرع المالك الثابت (_OWNER_LOGIN) فتعود بيانات الدخول الحقيقية للمالك بعد الانتقال لقاعدة Neon جديدة، والجلسات المحفوظة تعود فلا يُخرج أحد من التطبيق؛ (3) فك تكرار داخلي ذكي — سلع النسخة المكررة الاسم/المعرف (من قاعدة بلا فهرس idx_products_name_uniq) لم تعد تُسقط الاستيراد كله بل يُبقى الأنسب لكل اسم (الحي ثم الأعلى كمية) ويظهر في التقرير، وop_key المكرر يُفك أيضاً؛ (4) تسلسل users_id_seq لا يُخفَض أبداً (GREATEST مع أقصى معرف حي) فلا يصطدم تسجيل جديد بمعرفات موجودة؛ (5) تقرير استيراد تفصيلي قبل/بعد: مضاف/مدموج (تليجرام·بريد·معرف)/كلمات دخول باقية/سلع مكررة تُخطِّت/عدّاد قبل←بعد لكل جدول — لا إسقاط صامت بعد اليوم؛ (6) مركز «💾 النسخ الاحتياطي» في صفحة الإعدادات كامل أخيراً — نقاط API الخمس من ختم 112 كانت بلا أي واجهة تستدعيها، الآن: تصدير فوري، فحص النسخ القديمة، قائمة النسخ مع استعادة/تنزيل لكل نسخة، وزر «⬆️ استيراد نسخة من ملف» يرفع النسخة القديمة من جهاز المالك مباشرة (POST /api/backups/upload — بلا حد 20MB من تيليجرام وبلا Supabase وبلا قناة) مع تأكيد ولقطة أمان وتقرير كامل في الرد، ورسائل رفض صريحة: JSON تالف مع الموضع، حقل products مفقود، ملف فارغ، حجم أكبر من 64MB، وملف تيليجرام أكبر من 20MB يوجَّه تلقائياً للرفع من التطبيق؛ (7) دمج الحسابات المحمية/الإدارية متاح لصاحب البوت بقراره (كان ممنوعاً كلياً) — بطلب المالك نفسه، حساب تليجرام حقيقي يُوقف ويُوسم merged_into ولا يُحذف أبداً، وضمان المالك (_pwa_ensure_owner و_pwa_ensure_owner_user) يجوب سلسلة الدمج حتى الحساب الناجي فلا يعيد تنشيط الحساب المدموج؛ (8) فصل خطأ الوصول عن غياب النسخ نهائياً — فشل DNS/اسم مضيف Supabase يسجل «تعذر الوصول ≠ لا نسخ» بعلم _CLOUD_UNREACHABLE، ورسالة الإقلاع «starting fresh» لا تُطبع إذا كان الوصول للسحابة معطلاً — فلا يُفهم من فشل الوصول أن النسخ غير موجودة. + السابق ختم 114 — دخول Google بالاسم فقط + استعادة ذاتية نهائية: (1) نافذة «هل لديك حساب سابق؟» صارت تطلب اسم المستخدم الحالي وفقط بلا كلمة مرور ولا أي شيء ثانٍ (طلب المالك الصريح) — الخادم يجد الحساب بنفس ذكاء مسار الدخول (اسم الدخول/المطبّع/الاسم القديم/اسم تلغرام) ويحفظ كل ربط بالاسم في audit_log بوسم google_claim_nopass؛ (2) الاستعادة الذاتية أصبحت نهائية بأربعة مصادر: الذاكرة ← القرص ← Supabase ← نسخة القناة المثبتة (pinned) — كل نسخة تصل القناة تُثبّت تلقائياً فتصبح المثبتة دائماً أحدث نسخة، والقناة تعمل حتى لو مُسحت القاعدة ومسح /tmp وتعطل Supabase معاً (وهو بلاغ 2026-12-21: [Errno -2] Name or service not known على Supabase + قاعدة Neon موقوعة + بداية جديدة على الاحتياطية بلا بيانات)؛ (3) حارس استعادة ذاتية كل 15 دقيقة — أي قاعدة فارغة تُستعاد تلقائياً في أي لحظة متأخرة متى توفر أي مصدر (DNS جهز متأخراً / SUPABASE_URL أُصلح لاحقاً / النسخة الأولى وصلت بعد الإقلاع)؛ (4) تنظيف SUPABASE_URL تلقائياً من أخطاء اللصق (اقتباسات/أسطر/https مكرر/مسارات زائدة) + 3 محاولات على DNS عابر + تشخيص عربي صريح مرة واحدة يشرح بالضبط ماذا يُصحّح في Render؛ (5) /dbstatus يعرض حالة Supabase والقناة والحارس. الجلسات المحفوظة تعود مع كل استعادة (pwa_sessions/pwa_remember داخل النسخة منذ v180) فلا يُخرج أحد من التطبيق بعد أي تحول قاعدة. + السابق 68→30→1 بدل مستوى واحد، (2) فك التكرار لم يعد يطوي حسابات بلا تليجرام (جوجل/باسورد) معاً — كانت مفتاح dict واحد None يفقد حسابات حقيقية — ونفس حساب جوجل المكرر يُوحَّد بالبريد، (3) مراجع user_deps تُعاد لكل عمود FK→users فعلي مع حساب مسترجع لأي يتيم قبل الإدراج وتحديث الجلسات والكلمات، (4) صفوف نسخة تالفة/بلا معرف تُتخطى بأمان بدل KeyError. + السابق v254 (ختم 112 — النسخ الاحتياطي من داخل التطبيق بلا فتح تلغرام — بطلب المالك): مركز «💾 النسخ الاحتياطي» الجديد في الإعدادات: تصدير نسخة فورية إلى قناة تلغرام، قائمة النسخ المفهرسة، استعادة أي نسخة بنقرة، وتنزيل ملفها، وزر «فحص النسخ القديمة» يستكشف أرشيف القناة قبل الترقية بمسح خلفي صامت — خمس نقاط API جديدة للمدير فقط (/api/backups وexport وrestore وdownload وscan) وجدول فهرس pwa_backups_index يلتقط كل ملف يصل القناة (يومي/يدوي/لقطة أمان/منشور خارجي) بمعرّف file_id، وكسر كاش السِوِس باسم ceram-pwa-v112. + السابق v234ج (ختم 111 — على أساس v234/ختم 105 حصراً بطلب المالك — بلا أي ما بعده — بلا تغيير APK): خمسة بلاغات من المالك على أساس ختم 110 (v234ب) وحُلّت كلها: (1) سلع الفئات تُحفظ دائماً ولا تضيع بين التحديثات أو تختفي — اللقطة المحلية ceram_inv97_snapshot مفتاحها ثابت بلا إصدار فتبقى عبر تحديثات السِوِس، والقائمة الحية مصدرها الخادم دائماً، وحصر «القراءة فقط» العابر (ختم 97) شُفي داخل الملف نفسه: الإسقاط المبكر ورفض الكتابة يقتصران على غياب الشبكة فعلاً navigator.onLine=false فأول محاولة ناجحة تكسر الحصر عبر netOk — ومراسا bot.py الخادميتان (ختم 110) تبقيان لتشفي أي نسخة قديمة مخبأة؛ (2) بطاقة الطلبات المعلقة صارت مثبتة دائماً على الرئيسية كأزرار الرئيسية والمخزون والفاتورة والمستخدمين: سطر ثابت في الماركب (⏳ جارٍ التحديث) يُستبدل بالعدّ الحي عند وصول /api/stats، ولا تُفرَّغ أبداً حتى بصفر طلبات ولا عند فشل الشبكة، وتبويب 🚚 الطلبات في الشريط السفلي ثابت أصلاً ولم يكن مخفياً بأي شرط؛ (3) الثيم يبقى ثابتاً على آخر اختيار: عند كل دخول كان applyTheme يطبّق theme_mode من الحساب ويكتبه فوق الاختيار المحلي (save=true) فيرجع الثيم لقيمة الخادم — الآن الاختيار المحلي ceram_theme هو السيد (يُطبَّق بلا كتابة)، وقيمة الحساب تُستخدم فقط لأول جهاز بلا اختيار؛ (4+5) النسخ الاحتياطي يثبت حفظ الفئات صراحة: db_export_backup كان يصدّر جدول products كاملاً أصلاً (الأسماء تحمل الفئات)، وأضيف سطر «🏷️ الفئات المحفوظة داخل الملف» بحساب خادمي مطابق لقواعد الواجهة (بادئة أسبق من رمز القياس) في: تسمية /backup اليدوي، وتسمية نسخة القناة اليومية 17:00 واختبارها — فيرى المالك عدّ كل فئة (موتيف/120/60/plante/parquet/pierre/باقي السلع) في كل نسخة. + السابق v234ب (ختم 110 — على أساس v234/ختم 105 حصراً بطلب المالك — بلا أي ما بعده — بلا تغيير APK): بلاغ المالك بعد الرجوع إلى تحديث 105: «قم بإصلاح زر تغيير الفئة لأنه لا يستجيب». التشخيص بالأدلة: لا يوجد زر «تغيير الفئة» في v234 أصلاً — الفئة تُحدد عند الإنشاء من نافذة الإضافة فقط، ونقل سلعة قائمة لفئة أخرى كان يتطلب إعادة تسمية يدوية بحيث يبدأ الاسم ببادئة الفئة (ختم 104)، فبدوا للمالك كأن الزر «لا يستجيب». الجراحة على أساس v234 حصراً: (أ) زر «🏷️ تغيير الفئة» جديد في قائمة ⋮ بجانب كل سلعة (بصلاحية الإدارة مثل تعديل البيانات) يفتح نافذة dlgCat بشرائح الفئات الست (موتيف/120/60/plante/parquet/pierre/باقي السلع بنفس TYPE_LABEL وTYPE_META وستايل .rchip الموجودة) مع عرض الفئة الحالية، والحفظ يعيد تركيب الاسم آمناً (دالة نقية _catStripPrefix تجرّد بادئة الفئة القديمة ثم _catComposeName تركب البادئة الجديدة مع الحفاظ على القياس والمصنع والمسافات، والفئة «باقي السلع» تجرّد البادئة كلياً) ويحفظ عبر نفس بوابة /api/products/edit المجرَّبة بجلب البيانات الكاملة أولاً عند غياب location (سطر v46) وبنفس دلالات الحقول (السعر فارغ يبقى، الحد يُرسل كما هو، palette فارغة بلا تغيير) — الكمية وسجل الحركة لا يمسان إطلاقاً والفئة تتبع تلقائياً من البادئة (typeOfName ختم 104: الفئة أسبق من رمز القياس) فتظهر السلعة في شريحتها الجديدة وتُحسب بوحدتها الصحيحة (قطعة/علبة) تلقائياً؛ (ب) درع خادمي بنفس رقعتي ختم 109 المجربتين في _PWA_HTML_PATCHES (آلية count==1 الآمنة): الإسقاط المبكر ورفض الكتابة يقتصران على غياب الشبكة فعلاً navigator.onLine=false بدل العلم اللاصق من ختم 97 — فينكسر حصر «القراءة فقط» العابر وأول تحميل ناجح يمحو العلم عبر netOk الموجود، فلا يعود زر التغيير يبدو ميتاً بسبب انحصار offline قديم، ومراسيتا الرقعتين موجودتان في pwa.html v234 فالشفاء يطبق فعلياً؛ (ج) PWA_VERSION 105→110 لكسر كاش السِوِس باسم ceram-pwa-v110 فتصل كل التغييرات فوراً بلا انتظار. لا إعادة إدخال لأي شيء من ختمات 106-109. + السابق v234 (ختم 105 — دروع المعمارية الأربع + أيقونة الأحدث في كل المسارات — بلا تغيير APK): من تحليل المفاهيم العشرة (موازنة/CDN/كاش/Rate limit/توسع أفقي/فهرسة/نسخ متماثل/طوابير/Idempotency/مراقبة) نُفِّذت الفجوات الحقيقية: (1) النسخ الاحتياطي التلقائي في كل أنماط التشغيل — كان يقلع في وضع polling فقط وينام في webhook والمحلي، فنُقل إلى post_init فيعمل بنفس موعد 17:00 الجزائر وحارس منع التكرار أينما أقلع البوت؛ (2) مراقبة الاستعلامات البطيئة: مصنع مؤشر يقيس كل execute في الملف (المؤشرات العادية والقاموسية معاً عبر استبدال RealDictCursor بنسخة مراقبة) ويُسجل ما تجاوز العتبة بوسم [SLOW] مع مدته ونصه المختصر — العتبة من SLOW_QUERY_SECONDS (افتراضي 1 ث) فتظهر الفهارس المفقودة قبل الشكوى؛ (3) حد معدل عام على نقاط الكتابة: نافذة منزلقة لكل جلسة/IP على POST /api/* (افتراضي 60/دقيقة من PWA_API_RATE_LIMIT) باستثناء /api/login وOTP اللذين لهما حارس تخمين خاص — الرد 429 برسالة عربية وتنظيف دوري للذاكرة؛ (4) درع Idempotency الخادمي لعمليات الكمية: عمود op_key على transactions بفهرس فريد جزئي (ترحيل IF NOT EXISTS آمن)، التطبيق يولّد UUID مع كل إضافة/إخراج/جرد، والخادم يفحص المفتاح قبل أي كتابة والفهرس الفريد يبطل سباق الإعادة — العملية المرسومة مرتين بضعف الشبكة تسجل مرة واحدة ويرد «سُجلت مسبقاً» بلا خطأ؛ (5) أيقونة الهوية الأحدث في كل المسارات أخيراً: قصاصة نظيفة 512 مكان النسخة القديمة المتضررة الحوافّ التي كانت تُخدم على /icon.png (المانيفست وتثبيت PWA والإشعارات)، والسقوط الافتراضي 192 من الهوية نفسها، وAPP_ICON_URI في الواجهة، وأيقونة Pages icon.jpg، وكسر كاش شامل ?v=105 على روابط الأيقونة والمانيفست، وكاش السِوِس ووركر يتجدد باسم ceram-pwa-v105. ملاحظة: أيقونة APK المثبت تتغير فقط مع بناء APK جديد. + السابق v233 (ختم 104 — أسماء الفئات نظيفة بلا وحدات + فئة pierre + نطاق Palette — بلا تغيير APK): بلاغ المالك: «راك فسدتها بالكامل — أضفت عبارة علب وكرتون في أسماء الفئات وهذا خاطئ، أرجعها مثلما كانت من قبل» + توضيح القواعد: «فئات motif و120/60 وplante تحسب بالقطعة ولا داعي لكتابة الوحدة مع اسم الفئة، وباقي المخزون وparquet تحسب بالعلبة، وفكرة palette لا تنطبق على motif وplante وفقط». الجراحة: (أ) إرجاع كل أسماء الفئات نظيفة بلا أي كلمة وحدة — شرائح فلتر المخزون، شرائح نافذة الإضافة، بطاقات المعالج، أزرار البوت ونصوص خطواته؛ (ب) الوحدات المعروضة: موتيف وplante و120/60 «قطعة» (ختم 102 كان يعرضها «علبة» خطأً)، parquet وpierre «علبة»، الباقي «كرتون» — عرض فقط بلا أي تغيير في تخزين الكميات أو الحسابات أو الفواتير؛ (ج) نطاق Palette: فئتا motif وplante فقط خارج النظام — parquet عادت إليه كاملاً (خيار وحدة Palette في نافذة الكمية، حقل المعامل في الإضافة والتعديل، القائمتان والتعميم)، والحراس الثلاثة في الخادم (إنشاء/تعديل/تطبيق جماعي) يرفضون motif وplante فقط برسائل جديدة؛ (د) فئة جديدة pierre (الرخام): شريحة 🪨 pierre في فلتر المخزون ونوع جديد في الإضافة ببادئة pierre تلقائية ووحدة علب ودخول كامل في Palette والقائمتين والتعميم وقوائم القياسات؛ (هـ) تزويد قواعد القياسات القديمة بقائمة parquet (20/75) وpierre بmarker مستقل لا يمس ما حذفه المدير؛ (و) وحدة نافذة الكمية تعرض «قطعة» لسلع القطع بدل «علبة». + السابق v232 (ختم 103 — لوحة الترحيب الاحترافية + الهوية في كل مكان — بلا تغيير APK): بلاغ المالك: «الهوية الجديدة هي هوية التطبيق الخارجي وتظهر في لوحة الترحيب كصورة احترافية — ولم تظهر في التحديث الأخير بالكامل في أي مكان». الجذر المشخّص: APP_ICON_URI في pwa.html كانت data-URI عتيقة (2×2 بكسل) تُكتب فوق كل مواضع /icon.png عند الإقلاع فتقتل الهوية في كل الأجهزة. الجراحة: APP_ICON_URI صارت القصاصة النظيفة للهوية (التاج والرخام والصناديق بإطارها الذهبي على الكحلي الملكي — بلا خلفية رمادية محيطة وبلا PRODUIT) 192×192 مضمنة في الصفحة نفسها فتصل فوراً على كل خادم وكاش؛ ولوحة الترحيب bootSplash صارت بطاقة احترافية بصورة الهوية الكبيرة 158px بإطار ذهبي وظل ملكي وسطر LE ROI · DE LA CÉRAMIQUE — الصورة مضمنة data-URI فتظهر من أول بكسل بلا شبكة وبلا كاش؛ وسبلاش استعادة الجلسة v94 يعرض صورة الهوية بدل الإيموجي 📦؛ وأيقونة الخدمة /icon.png صارت القصاصة 512×512 (بيان PWA يعلن 512×512 فتطابق التحقق أصبح صحيحاً) وكل سقوطات الهوية وأيقونة صفحات GitHub Pages موحّدة عليها؛ وشعار شاشة الدخول 122px بإطار ذهبي ملكي. + السابق v228 (ختم 99 — بلا تغيير APK): ميزة Palette لتسجيل توريد الشاحنات — وحدة إدخال ثانية بجانب العلبة: «علبة» (السلوك الحالي كما هو تماماً) أو «Palette» (مكتوبة بالإنجليزية كما هي): حقل رقمي يدوي لأي عدد صحيح موجب + اختيارات سريعة 1/2/3، ومعاينة فورية للعلب الناتجة قبل التأكيد. قاعدة البيانات: عمود واحد جديد palette_boxes INTEGER على products بترحيل IF NOT EXISTS الآمن — NULL = بلا معامل محفوظ فلا يُخمّن ولا يُفترض 36، ويُطلب تسجيله قبل أول إضافة بـ Palette؛ المعامل مرتبط بمعرّف السلعة نفسها (مصنعان بسلعتين متشابهتين = معاملان مستقلان، ولا نقل تلقائي بينهما). الخادم مصدر الحقيقة: يقرأ معامل السلعة من القاعدة لحظة العملية ويحسب العلب بنفسه (لا ثقة بالعميل)، ويقبل Palette للإضافة فقط. سجل العمليات يوثّق: المستخدم/السلعة/وحدة الإدخال Palette/العدد/المعامل وقت العملية/الناتج بالعلب/الوقت — والمعامل يُحفظ نصاً في سبب كل حركة فلا يعيد تعديله حساب الحركات القديمة، وتعديل المعامل عبر نفس بوابة تعديل السلع (admin + edit_product). العرض بقي بالعلب وحدةً وحيدة في كل الشاشات (المخزون/البحث/البيع/الفواتير/الجرد/ النواقص/الإحصائيات) وصفر تغيير في أي حساب. التزامن وقفل الصف FOR UPDATE ومنع التكرار v146 والنسخ الاحتياطي كما هي حرفياً. الواجهة: نافذة الإضافة تضيف اختيار وحدة الإدخال + معاينة حية، ونموذجا الإنشاء والتعديل يضيفان حقل المعامل، والوضع بدون إنترنت (ختم 97) كما هو. اختبار: بطارية ختم 99 (15 حالة مطلوبة + التحويل النقي 36/40/48 + انحدار ختم 97 و95/96 كاملاً). السابق v227 (ختم 97 — بلا تغيير APK): تصفح المخزون بدون إنترنت. الختم 100 (v229 — بلا تغيير APK): تحديث ميزة Palette بطلب المالك — عند حفظ عدد العلب في Palette يسأل التطبيق: هل ينطبق هذا المعامل على سلع أخرى من نفس القياس أو نفس المصنع أم لا؟ ورقة اختيار تعرض السلع مقترحةً مجمعة (نفس المصنع من جدول المصانع v115 / نفس القياس من الاسم) مع بحث وتحديد مجموعة، ولا شيء يُطبَّق إلا على ما يحدده المستخدم ويؤكده صراحة (بلا نقل تلقائي أبداً — يبقى قراره ساعياً) عبر نقطة جديدة POST /api/products/palette_apply بنفس بوابتا تعديل السلع (admin + edit_product) وتدقيق صارم (1 إلى 200 سلعة موجودة غير محذوفة) وسجل تدقيق palette_bulk_apply يوثّق المعامل وعدد السلع وأسماءها والوقت — التعديل للعمليات المستقبلية فقط ولا يمس الكميات ولا الحركات. + ختم إضافي: إشعار نظام «تحديث جديد» في قشرة أندرويد أُطفئ نهائياً بطلب المالك — الفحص عند الفتح صامت (مصدر القشرة بلا notifyAvailable) والخادم يخدم بيان النسخة versionCode=900 (أدنى من كل الهواتف 9xx فلا يظهر إشعار أبداً) والنسخة متاحة يدوياً من الإعدادات أو بجانب bot.py — ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة. الختم 101 (v230 — بلا تغيير APK): إعادة تصميم تدفق Palette بطلب المالك — قائمتان واضحتان: «غير المسجلة» (تُقترح في ورقة التطبيق مجمعةً بنفس المصنع أو نفس القياس وبحث وتحديد مجموعة) و«المكتملة» (سلع لها معامل محفوظ — لا تُقترح مجدداً إطلاقاً وتظهر في قسم مطوي يحفظ بياناتها المسجلة)، وبعد أي تطبيق ناجح تُعاد بنية الورقة من الخادم مباشرة فتنتقل السلع المطبَّقة حياً من المقترحات إلى المكتملة؛ وعند تعديل معامل سلعة مسجلة مسبقاً لا يُطبَّق أي شيء تلقائياً بل يُسأل المستخدم صراحة: هذه السلعة فقط أم تعميم التحديث على جميع سلع المصنع؟ — مع معاينة السلع المتأثرة (معاملها القديم ← الجديد) وتأكيد صريح قبل التعميم، والبديل نفس القياس إن لم يُعرف المصنع من الاسم، والسؤال لا يظهر أصلاً إذا لم تتغير القيمة، وسقف التطبيق الجماعي ارتقى من 200 إلى 500 سلعة لتشمل تعميمات المصانع الكبيرة. + إشعار «تحديث جديد» في قشرة أندرويد: الهاتف الذي أبلغ المالك كان نسخته المثبتة أدنى من 900 فما زال يرى إشعار v900 — بيان النسخة على الخادم صار versionCode=1 أدنى من أي قشرة مثبتة مهما كان إصدارها: صمت مضمون دائماً، والتحديث يبقى يدوياً من الإعدادات أو ملف app_latest.apk، ورفع versionCode مستقبلاً يعيد الإشعار عند الرغبة. الختم 102 (v231 — بلا تغيير APK): هوية بصرية شاملة لتطبيق المخزون الأصلي لشركة Le Roi de la Céramique بطلب المالك — أيقونة الهوية الجديدة (التاج الذهبي والرخام وصناديق التخزين على الكحلي الملكي) تصبح الشعار المضمّن الذي يسبق كل شيء (شاشة الدخول والهيدر وبيان PWA وشارات الإشعارات) وتُحدَّث فوراً على كل الأجهزة بلا كاش، وملف icon.jpg الجديد يرفع مع حزمة Pages؛ والألوان على نهج الهوية في كل الواجهة: الكحلي الملكي للهيدر والأزرار والعلامة والذهبي لللمسات والخطوط الذهبية بدل البنفسجي المؤقت. + فئات العلب فقط: motif وplante (وparquet الجديدة) تُدار بالعلب ولا تدخل نظام Palette إطلاقاً — خيار Palette يختفي من نافذة الكمية لسلعها، وحقلا المعامل في الإضافة والتعديل يخفيان حيّاً مع الاسم، وورقة المقترحات والتعميم يستبعدنها كلياً، والخادم يرفض تسجيل معامل أو تطبيقاً جماعياً عليها بأسمائها، والوحدة المعروضة لها «علبة». + فئة جديدة parquet (الأرضيات الخشبية) تُضاف يدوياً من المخزون الشامل: شريحة 🪵 parquet في فلتر المخزون ونوع جديد في نافذة الإضافة ببادئة parquet ووحدة علب — السلع تُنشأ باسمها أو تُنقل إليها بإعادة التسمية من تعديل السلعة، وتُحفظ وتُعرض بالعلب فقط
 # (v172 = تصحيح بلاغا المالك: إلغاء تبويب «المعلقة» الثاني (كان زراً مكرراً لنفس الخدمة) — الاكتفاء ببطاقة «الطلبات المعلقة» الأصلية المثبتة منذ v170 ولا تختفي حتى بصفر طلبات + كبت دائم لحوار «تحديث جديد» عبر localStorage بدل الكبت الجلسي + إسكات إشعار «تحديث 56» المتكرر بضبط app_version.json إلى 55 (الحزمة متاحة يدوياً). السجل في CHANGELOG.md
 # (v171 = «تبويب «⏳ المعلقة» ثابت في صف التبويبات مثل الرئيسية/المخزون/الطلبات/المستخدمين (يفتح شاشة الطلبات على مقطع المعلقة مباشرة، وبصلاحية admin/pending/supply_order، وتمييز إضاءة مستقل عن تبويب الطلبات) + قياسات ومصانع إضافة السلعة متقابلة: شبكة 2-3 بالسطر على الهاتف و4-5 على السطح بدل القائمة العمودية الطويلة» — السجل في CHANGELOG.md
 # (v170 = «عودة تفاصيل السلعة من سجل الحركة + بطاقة الطلبات المعلقة ذاتية الشفاء (نهاية اختفائها دقائق ثم عودتها: مراقب DOM يعيدها فوراً وتثبيت أزرار الطلبات للمالك حتى مع خريطة صلاحيات ناقصة لحظياً) + قمع النقرة التي تلي الضغطة المطوّلة (الإلغاء يبقى للمطوّلة وحدها) + فحص إصدار الخادم عند كل عودة للتطبيق — التحديثات القادمة كلها مباشرة دون نسخة APK» — السجل في CHANGELOG.md
@@ -14567,6 +14895,23 @@ def _backup_cloud_enabled():
     return _supabase_enabled()
 
 
+# ختم 115: علم «السحابة غير قابلة للوصول» — فشل الوصول (DNS/اسم مضيف/شبكة)
+# ليس دليلاً على عدم وجود نسخ احتياطية، فلا يُقال «لا نسخ» بسببه أبداً
+_CLOUD_UNREACHABLE = ""
+
+
+def _is_dns_error(e):
+    """ختم 115: هل هذا فشل وصول (DNS/اسم مضيف) وليس غياب نسخ؟"""
+    _s = str(e)
+    return ("Name or service not known" in _s
+            or "Temporary failure in name resolution" in _s
+            or "gaierror" in _s
+            or "[Errno -2]" in _s
+            or "[Errno -3]" in _s
+            or "getaddrinfo" in _s
+            or "Name or service" in _s)
+
+
 def _backup_cloud_list():
     """ملفات النسخ السحابية مرتبة الأحدث أولاً (مجلد backups/ + جذر الدلو)."""
     out = []
@@ -14582,7 +14927,15 @@ def _backup_cloud_list():
                     continue
                 out.append((_SUPA_BACKUP_DIR + "/" + _nm) if _prefix else _nm)
         except Exception as e:
-            logging.warning("[BACKUP][v253] cloud list (" + (_prefix or "root") + ") failed: " + str(e)[:120])
+            # ختم 115: فصل واضح — فشل الوصول ≠ لا نسخ
+            if _is_dns_error(e):
+                global _CLOUD_UNREACHABLE
+                _CLOUD_UNREACHABLE = "DNS/اسم المضيف (Supabase)"
+                logging.warning("[BACKUP][ختم 115] تعذر الوصول لخدمة السحابة ("
+                                + (_prefix or "root") + "): " + str(e)[:120]
+                                + " — هذا فشل وصول وليس دليلاً على غياب النسخ")
+            else:
+                logging.warning("[BACKUP][v253] cloud list (" + (_prefix or "root") + ") failed: " + str(e)[:120])
 
     def _bkey(_p):
         _m = re.search(r"(\d{4}-\d{2}-\d{2}_\d{2}-\d{2})", _p)
@@ -14655,7 +15008,15 @@ def _restore_latest_from_cloud():
                 logging.warning("[BACKUP][v253] cloud file failed (" + _path + "): " + str(_e)[:100])
         logging.info("[BACKUP][v253] لا نسخ سحابية متاحة للاستعادة بعد")
     except Exception as e:
-        logging.warning("[BACKUP][v253] cloud restore scan failed: " + str(e)[:150])
+        # ختم 115: فشل الوصول للسحابة لا يعني غياب النسخ — رسالة صريحة مفصولة
+        global _CLOUD_UNREACHABLE
+        if _is_dns_error(e):
+            _CLOUD_UNREACHABLE = "DNS/اسم المضيف (Supabase)"
+            logging.warning("[BACKUP][ختم 115] تعذر الوصول للنسخ السحابية (DNS/اسم المضيف): "
+                            + str(e)[:120] + " — لن تُعتبر القاعدة بلا نسخ بسببه؛ "
+                            "حارس الاستعادة يعيد المحاولة كل 15 دقيقة")
+        else:
+            logging.warning("[BACKUP][v253] cloud restore scan failed: " + str(e)[:150])
     return None
 
 
@@ -24150,6 +24511,182 @@ _PWA_V167_CSS = r'''
 #p167Confirm{width:100%;margin-top:6px;padding:9px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;box-sizing:border-box}
 '''
 
+_PWA_V115_BK_CSS = r'''/* ═══ ختم 115: مركز «النسخ الاحتياطي» داخل صفحة الإعدادات ═══ */
+#bkCard{margin-bottom:12px}
+.bk115row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.bk115row .btn{flex:1 1 auto;min-width:130px}
+#bkFile{flex:1 1 auto;min-width:150px;font-size:12px;color:var(--tx,#0f172a);
+  background:var(--card2,#f8fafc);border:1px solid #cbd5e1;border-radius:10px;padding:7px 8px}
+.bk115item{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:7px 2px;border-bottom:1px dashed #e2e8f0;font-size:13px}
+.bk115item:last-child{border-bottom:none}
+.bk115item .bkmeta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk115acts{display:flex;gap:6px;flex-shrink:0}
+.bk115acts button{border:0;border-radius:9px;padding:6px 10px;font-weight:700;
+  font-family:inherit;font-size:12px;cursor:pointer}
+.bk115acts .rst{background:#dcfce7;color:#15803d}
+.bk115acts .dnl{background:#dbeafe;color:#1d4ed8}
+.bk115scan{font-size:12px;color:#64748b;margin:4px 0}'''
+
+
+_PWA_V115_BK_JS = r'''/* ═══ ختم 115: مركز «النسخ الاحتياطي» في صفحة الإعدادات — بطاقة كاملة ═══
+الختم 112 أنشأ نقاط API الخمس بلا واجهة تستدعيها — هذه الطبقة تُكملها:
+تصدير فوري، فحص النسخ القديمة من القناة، قائمة النسخ مع استعادة/تنزيل،
+والأهم: «⬆️ استيراد نسخة من ملف» — رفع النسخة القديمة من الجهاز مباشرة
+(بلا حد 20MB من تيليجرام وبلا اعتماد على Supabase أو القناة) مع تأكيد
+وقبول التقرير التفصيلي من الخادم. المدير فقط، والبطاقة تُبنى عند فتح الإعدادات. */
+(function () {
+  "use strict";
+  if (window.__v115bk) return;
+  window.__v115bk = 1;
+  function q(id) { return document.getElementById(id); }
+  function isAdmin() {
+    try { return !!(window.S && S.perms && (S.perms.admin || S.perms.invoice_view && S.perms.admin)); }
+    catch (e) { return false; }
+  }
+  /* ختم 115: تأكيد بنقرة ثانية خلال 4 ثوانٍ — بلا confirm() (WebView قد يسقطها) */
+  var _armUntil = 0;
+  function armed(msg) {
+    var now = Date.now();
+    if (now < _armUntil) { _armUntil = 0; return true; }
+    _armUntil = now + 4000;
+    toast(msg || "⚠️ اضغط مجدداً خلال 4 ثوانٍ لتأكيد الاستيراد", 1);
+    return false;
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function fmtSize(n) {
+    n = Number(n) || 0;
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+    if (n >= 1024) return Math.round(n / 1024) + " KB";
+    return n + " B";
+  }
+  function buildCard() {
+    var vs = q("v-set");
+    if (!vs || !isAdmin() || q("bkCard")) return;
+    var c = document.createElement("div");
+    c.className = "card"; c.id = "bkCard";
+    c.innerHTML = '<p class="sect">💾 النسخ الاحتياطي</p>'
+      + '<div class="bk115row"><button type="button" class="btn" id="bkExport">📤 تصدير نسخة الآن</button>'
+      + '<button type="button" class="btn" id="bkScan">🔍 فحص النسخ القديمة</button></div>'
+      + '<div class="bk115row"><input type="file" id="bkFile" accept=".json,application/json">'
+      + '<button type="button" class="btn gold" id="bkUpload">⬆️ استيراد نسخة من ملف</button></div>'
+      + '<p class="hint" id="bkHint" style="margin:4px 0 8px">استيراد النسخة يستبدل السلع والعمليات والفواتير، ويُدمج المستخدمون دون فقدان أي حساب (نفس التلغرام/البريد/المعرف)، وتعود كلمات الدخول والجلسات، ولقطة أمان تُحفظ قبل كل استيراد تلقائياً.</p>'
+      + '<div id="bkScanState" class="bk115scan" style="display:none"></div>'
+      + '<div id="bkList"><p class="hint" style="margin:2px 0">جارٍ تحميل قائمة النسخ…</p></div>';
+    var gc = q("gsetCard");
+    if (gc && gc.parentNode === vs) vs.insertBefore(c, gc.nextSibling);
+    else vs.appendChild(c);
+    q("bkExport").addEventListener("click", doExport);
+    q("bkScan").addEventListener("click", doScan);
+    q("bkUpload").addEventListener("click", doUpload);
+    loadList();
+  }
+  function doExport() {
+    var b = q("bkExport"); if (!b) return;
+    b.disabled = true; b.textContent = "جارٍ التصدير…";
+    api("/api/backups/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })
+      .then(function (d) { toast((d && d.message) || "تم التصدير وأُرسل للقناة ✅"); setTimeout(loadList, 1500); })
+      .catch(function (e) { toast(e.message || "فشل التصدير", 1); })
+      .then(function () { b.disabled = false; b.textContent = "📤 تصدير نسخة الآن"; });
+  }
+  function doScan() {
+    var b = q("bkScan"); if (!b) return;
+    b.disabled = true; b.textContent = "جارٍ الفحص…";
+    api("/api/backups/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })
+      .then(function (d) {
+        toast((d && d.message) || "بدأ الفحص في الخلفية");
+        var st = q("bkScanState");
+        if (st) { st.style.display = ""; st.textContent = "الفحص جارٍ في الخلفية — النسخ القديمة ستظهر في القائمة تلقائياً."; }
+        setTimeout(loadList, 6000);
+      })
+      .catch(function (e) { toast(e.message || "فشل الفحص", 1); })
+      .then(function () { b.disabled = false; b.textContent = "🔍 فحص النسخ القديمة"; });
+  }
+  function doUpload() {
+    var f = q("bkFile"), b = q("bkUpload");
+    if (!f || !b) return;
+    if (!f.files || !f.files.length) { toast("اختر ملف النسخة (.json) أولاً", 1); return; }
+    if (!armed("⚠️ الاستيراد يستبدل البيانات ويُدمج المستخدمين — اضغط مجدداً خلال 4 ثوانٍ للتأكيد")) return;
+    b.disabled = true; b.textContent = "جارٍ الاستيراد…";
+    var fd = new FormData();
+    fd.append("file", f.files[0]);
+    fetch("/api/backups/upload", { method: "POST", body: fd, credentials: "same-origin" })
+      .then(function (r) {
+        return r.json().then(function (d) {
+          if (!r.ok || !d || d.ok === false) throw new Error((d && d.error) || "فشل الاستيراد");
+          return d;
+        });
+      })
+      .then(function (d) {
+        toast("تمت الاستعادة بنجاح ✅");
+        var h = q("bkHint");
+        if (h && d && d.message) h.textContent = String(d.message).slice(0, 600);
+        loadList();
+      })
+      .catch(function (e) { toast(e.message || "فشل الاستيراد", 1); })
+      .then(function () { b.disabled = false; b.textContent = "⬆️ استيراد نسخة من ملف"; });
+  }
+  function loadList() {
+    var box = q("bkList");
+    if (!box || !isAdmin()) return;
+    api("/api/backups")
+      .then(function (d) {
+        var items = (d && (d.items || d.backups)) || [];
+        var scan = (d && d.scan) || {};
+        var html = "";
+        if (scan && scan.running) html += '<div class="bk115scan">🔍 الفحص جارٍ… (' + esc(scan.checked || 0) + ' رسالة، ' + esc(scan.found || 0) + ' نسخة)</div>';
+        if (!items.length) {
+          html += '<p class="hint" style="margin:2px 0">لا نسخ مفهرسة بعد — صدّر نسخة الآن أو استخدم «فحص النسخ القديمة» لاستكشاف أرشيف القناة.</p>';
+        } else {
+          items.slice(0, 25).forEach(function (it) {
+            html += '<div class="bk115item">'
+              + '<span class="bkmeta">📄 ' + esc(it.file_name || "backup.json")
+              + ' <span style="opacity:.6">· ' + esc(fmtSize(it.size)) + (it.msg_date ? ' · ' + esc(it.msg_date) : '') + (it.label ? ' · ' + esc(it.label) : '') + '</span></span>'
+              + '<span class="bk115acts">'
+              + '<button type="button" class="rst" data-bkact="restore" data-bkid="' + esc(it.id) + '">♻️ استعادة</button>'
+              + '<button type="button" class="dnl" data-bkact="download" data-bkid="' + esc(it.id) + '">⬇️</button>'
+              + '</span></div>';
+          });
+          if (items.length > 25) html += '<p class="hint" style="margin:2px 0">تُعرض أول 25 نسخة من ' + esc(items.length) + '.</p>';
+        }
+        box.innerHTML = html;
+      })
+      .catch(function () { box.innerHTML = '<p class="hint" style="margin:2px 0">قائمة النسخ غير متاحة الآن.</p>'; });
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (!t || !t.dataset || !t.dataset.bkact) return;
+    var id = Number(t.dataset.bkid);
+    if (t.dataset.bkact === "restore" && id) {
+      if (!armed("⚠️ اضغط مجدداً خلال 4 ثوانٍ لتأكيد استعادة هذه النسخة")) return;
+      t.disabled = true; t.textContent = "…";
+      api("/api/backups/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }) })
+        .then(function (d) {
+          toast("تمت الاستعادة ✅");
+          var h = q("bkHint");
+          if (h && d && d.message) h.textContent = String(d.message).slice(0, 600);
+        })
+        .catch(function (e) { toast(e.message || "فشلت الاستعادة", 1); })
+        .then(function () { t.disabled = false; t.textContent = "♻️ استعادة"; });
+    } else if (t.dataset.bkact === "download" && id) {
+      window.open("/api/backups/download?id=" + id, "_blank");
+    }
+  });
+  /* بناء البطاقة عند فتح الإعدادات وعند كل عودة للتطبيق — رخيصة ومحمية */
+  function arm() { try { buildCard(); } catch (e) {} }
+  arm();
+  try {
+    new MutationObserver(function () { arm(); })
+      .observe(document.body, { childList: true, subtree: true });
+  } catch (e) {}
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) { arm(); try { loadList(); } catch (e2) {} }
+  });
+})();'''
+
+
 def _pwa_inject_floating_layers(out):
     """v141: حصن الحقن الذاتي — طبقات الواجهة العائمة (v132 زرا ＋/− السريعان،
     v135 الإحساس الذكي، v137+v138 البلاغات ومعالجتها، v141 شريط التذكير
@@ -24215,6 +24752,12 @@ def _pwa_inject_floating_layers(out):
         # من قائمة المستخدمين المحدّثة من الخادم (S.usrLast) فتعكس الحقيقة فوراً.
         if 'id="v160ui"' not in html:
             add += ('<script id="v160ui">\n' + _PWA_V160_JS + '\n</script>\n')
+        # ختم 115: حصن الحقن — مركز «💾 النسخ الاحتياطي» في صفحة الإعدادات
+        # (نقاط API الخمس من ختم 112 كانت بلا واجهة — هذه الطبقة تكملها وتضيف
+        # رفع النسخة القديمة من الجهاز مباشرة بلا حد 20MB وبلا تيليجرام)
+        if '__v115bk' not in html:
+            add += ('<style id="v115bkcss">' + _PWA_V115_BK_CSS + '</style>\n'
+                    '<script id="v115bk">\n' + _PWA_V115_BK_JS + '\n</script>\n')
         if not add:
             return out
         pos = html.rindex("</body>")
@@ -25647,6 +26190,19 @@ def _pwa_ensure_owner():
                 r2 = cur.fetchone()
                 if r2:
                     uid = r2[0]
+                    # ختم 115: إن كان الحساب مدموجاً في حساب آخر (بقرار المالك) فالمالك
+                    # الحقيقي هو الناجي — اتبع سلسلة merged_into حتى الصف الباقي
+                    # ولا تُعِد تنشيط الحساب المدموج
+                    for _hop in range(6):
+                        try:
+                            cur.execute("SELECT merged_into FROM users WHERE id = %s", (uid,))
+                            _mi = cur.fetchone()
+                        except Exception:
+                            conn.rollback()
+                            break
+                        if _mi is None or _mi[0] is None or _mi[0] == uid:
+                            break
+                        uid = _mi[0]
                     cur.execute(
                         "UPDATE users SET role = %s, active = TRUE, banned = FALSE "
                         "WHERE id = %s", (ROLE_ADMIN, uid))
@@ -25732,12 +26288,15 @@ def _esc_h(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _merge_two_users(dst_id, src_id, delete_src):
+def _merge_two_users(dst_id, src_id, delete_src, allow_protected=False):
     """v53: دمج حساب (المصدر) في حساب آخر (الناجي) — ينقل كل السجلات إليه.
     يعيد قاموس عدّادات ما نُقل، ويرفع استثناء عند أي مانع.
     • delete_src=True → حذف صف المصدر (حسابات التطبيق بلا تلجرام فقط، حارس SQL).
     • delete_src=False → إيقاف المصدر ووسمه merged_into (حساب تلجرام حقيقي
-      لا يُحذف حتى لا يعيد /start إنشاءه مكرراً)."""
+      لا يُحذف حتى لا يعيد /start إنشاءه مكرراً).
+    • ختم 115: allow_protected=True (صاحب البوت حصراً) يفتح الدمج مع
+      الحسابات المحمية/الإدارية بقرار المالك — الناجي يبقى محتفظاً بدوره
+      وبياناته، والمصدر يُوقف ولا يُحذف."""
     dst_id, src_id = int(dst_id), int(src_id)
     if dst_id == src_id:
         raise RuntimeError("لا يمكن دمج الحساب في نفسه")
@@ -25752,7 +26311,8 @@ def _merge_two_users(dst_id, src_id, delete_src):
             raise RuntimeError("أحد الحسابين غير موجود")
         for r in found.values():
             if r["role"] == "admin" or _protected_account(r["telegram_id"]):
-                raise RuntimeError("لا يمكن دمج حساب إداري/محمي")
+                if not allow_protected:
+                    raise RuntimeError("لا يمكن دمج حساب إداري/محمي")
         with conn.cursor() as cur:
             # دخول التطبيق: إن للناجي رقم سرّاً أبقيناه وإلا انتقل رقم المدمج
             cur.execute("SELECT 1 FROM pwa_auth WHERE user_id = %s", (dst_id,))
@@ -34330,13 +34890,55 @@ def _pwa_ensure_owner_user(email, name=""):
                 conn.commit()
                 return dict(row)
             # 2) حساب المالك (ADMIN_IDS[0]) موجود بأي قاعدة مستعادة → ربط البريد فوراً
-            cur.execute(
-                "SELECT u.id, u.telegram_id, u.username AS tg_username, u.first_name, "
-                "u.role, u.active, a.username AS web_username "
-                "FROM users u LEFT JOIN pwa_auth a ON a.user_id = u.id "
-                "WHERE u.telegram_id = %s LIMIT 1",
-                (_tid,))
+            # ختم 115: فضّل الحساب الباقي غير المدموج — إن مُمج حساب المالك
+            # في حساب آخر فالناجي هو صاحب البريد والجلسات
+            try:
+                cur.execute(
+                    "SELECT u.id, u.telegram_id, u.username AS tg_username, u.first_name, "
+                    "u.role, u.active, a.username AS web_username "
+                    "FROM users u LEFT JOIN pwa_auth a ON a.user_id = u.id "
+                    "WHERE u.telegram_id = %s AND u.merged_into IS NULL "
+                    "ORDER BY u.active DESC, u.id ASC LIMIT 1",
+                    (_tid,))
+            except Exception:
+                conn.rollback()
+                cur.execute(
+                    "SELECT u.id, u.telegram_id, u.username AS tg_username, u.first_name, "
+                    "u.role, u.active, a.username AS web_username "
+                    "FROM users u LEFT JOIN pwa_auth a ON a.user_id = u.id "
+                    "WHERE u.telegram_id = %s LIMIT 1",
+                    (_tid,))
             row = cur.fetchone()
+            if row is None:
+                cur.execute(
+                    "SELECT u.id, u.telegram_id, u.username AS tg_username, u.first_name, "
+                    "u.role, u.active, a.username AS web_username "
+                    "FROM users u LEFT JOIN pwa_auth a ON a.user_id = u.id "
+                    "WHERE u.telegram_id = %s LIMIT 1",
+                    (_tid,))
+                row = cur.fetchone()
+            if row:
+                # ختم 115: اتبع سلسلة الدمج إن وُجدت — الهدف النهائي هو الناجي
+                _uid115 = row["id"]
+                for _hop in range(6):
+                    try:
+                        cur.execute("SELECT merged_into FROM users WHERE id = %s", (_uid115,))
+                        _mi = cur.fetchone()
+                    except Exception:
+                        conn.rollback()
+                        break
+                    if _mi is None or _mi[0] is None or _mi[0] == _uid115:
+                        break
+                    _uid115 = _mi[0]
+                if _uid115 != row["id"]:
+                    cur.execute(
+                        "SELECT u.id, u.telegram_id, u.username AS tg_username, u.first_name, "
+                        "u.role, u.active, a.username AS web_username "
+                        "FROM users u LEFT JOIN pwa_auth a ON a.user_id = u.id "
+                        "WHERE u.id = %s LIMIT 1", (_uid115,))
+                    _row115 = cur.fetchone()
+                    if _row115:
+                        row = _row115
             if row:
                 cur.execute(
                     "UPDATE users SET email = %s, active = TRUE, banned = FALSE, "
@@ -42056,6 +42658,91 @@ async def pwa_backups_scan_handler(request):
                     "scan": st})
 
 
+async def pwa_backups_upload_handler(request):
+    """POST /api/backups/upload — ختم 115: رفع ملف نسخة احتياطية JSON من جهاز
+    المدير واستيراده مباشرة (المدير فقط). الحل الجذري لرفض الاستيراد عبر
+    تيليجرام (حد تنزيل 20MB للبوت) ولغياب النسخ القديمة عن فهرس القاعدة
+    الجديدة: النسخة القديمة على الهاتف تُرفع من مركز النسخ الاحتياطي في
+    الإعدادات مباشرة إلى الخادم — بلا تلغرام وبلا سحابة وبلا قناة.
+    التحقق صريح: JSON تالف مع الموضع، حقل products مفقود، حجم الملف،
+    ولقطة أمان تُلتقط قبل الاستبدال، والتقرير التفصيلي يعود في الرد."""
+    user, err = _pwa_guard(await _pwa_auth_user(request), None)
+    if err:
+        return err
+    if not _pwa_perm_map(user)["admin"]:
+        return _pwa_err(403, "الاستعادة للمدير فقط.")
+    if TG_APP is None:
+        return _pwa_err(503, "البوت لم يجهز بعد — أعد المحاولة بعد لحظات.")
+    try:
+        _post = await request.post()
+    except Exception as e:
+        _es = str(e)
+        if "too large" in _es.lower() or "413" in _es:
+            return _pwa_err(413, "الملف أكبر من الحد المسموح (64MB) — قسّم النسخة أو نزّل نسخة أحدث.")
+        return _pwa_err(400, "تعذر قراءة الملف المرفوع: " + _es[:140])
+    _f = _post.get("file")
+    if _f is None or isinstance(_f, str):
+        return _pwa_err(400, "لم يُرفق ملف — اختر ملف النسخة (.json) أولاً.")
+    _fname = str(getattr(_f, "filename", "") or "backup.json")
+    try:
+        raw = _f.file.read()
+    except Exception as e:
+        return _pwa_err(400, "تعذر قراءة محتوى الملف: " + str(e)[:140])
+    if not raw:
+        return _pwa_err(400, "الملف فارغ (0 بايت) — تأكد أنك ترفع ملف النسخة كاملاً.")
+    # ختم 115: فشل قراءة ملف محلي يُفصل عن فشل الوصول للنسخ السحابية —
+    # الرفع من الجهاز لا يعتمد على الشبكة الخارجية إطلاقاً
+    try:
+        _text = bytes(raw).decode("utf-8-sig")
+    except Exception:
+        try:
+            _text = bytes(raw).decode("latin-1")
+        except Exception as e2:
+            return _pwa_err(400, "الملف ليس نصاً قابلاً للقراءة (ليس JSON): " + str(e2)[:120])
+    try:
+        data = json.loads(_text)
+    except Exception as e:
+        _pos = getattr(e, "pos", None)
+        _snip = ""
+        if isinstance(_pos, int) and 0 <= _pos < len(_text):
+            _snip = _text[max(0, _pos - 40):_pos + 40].replace("\n", " ")
+            _snip = " — قرب الموضع " + str(_pos) + ": …" + _snip + "…"
+        return _pwa_err(400, "الملف ليس JSON سليماً (غالباً انقطع أثناء النسخ)"
+                             + _snip + " — التفصيل: " + str(e)[:120])
+    if not isinstance(data, dict) or not isinstance(data.get("products"), list):
+        return _pwa_err(400, "الملف ليس ملف نسخة احتياطية صالحاً (حقل products مفقود أو تالف) — "
+                             "تأكد أنك ترفع ملف backup_*.json المُصدَّر من البوت نفسه.")
+    _nprod = len(data.get("products") or [])
+    _nusers = len(data.get("users") or [])
+    _ntx = len(data.get("transactions") or [])
+    # لقطة أمان قبل الاستبدال — تُحفظ على القرص وتُرسل للقناة تلقائياً
+    from types import SimpleNamespace
+    try:
+        await _pre_import_safety_snapshot(SimpleNamespace(bot=TG_APP.bot))
+    except Exception:
+        pass
+    result = await asyncio.to_thread(db_import_backup, data)
+    await _pwa_run(_audit_log, "backup_upload_restore", user,
+                   details="استيراد نسخة مرفوعة من الجهاز: " + _fname
+                           + " (" + str(_nprod) + " سلعة، " + str(_nusers) + " مستخدم)",
+                   ip=request.remote or "؟")
+    for _aid in list(ADMIN_IDS)[:3]:
+        try:
+            await TG_APP.bot.send_message(chat_id=int(_aid), text=(
+                "♻️ تم استيراد نسخة احتياطية مرفوعة من التطبيق\n"
+                "📄 الملف: " + _fname + "\n"
+                "📦 السلع في النسخة: " + str(_nprod) + " · المستخدمون: " + str(_nusers)
+                + " · العمليات: " + str(_ntx) + "\n"
+                "👤 بواسطة: " + str(user.get("name") or "?") + "\n"
+                + str(result)[:200]))
+        except Exception:
+            pass
+    return _pwa_jr({"ok": True,
+                    "message": "تمت الاستعادة بنجاح ✅ (الملف: " + _fname
+                               + " · " + str(_nprod) + " سلعة، " + str(_nusers) + " مستخدم)\n"
+                               + str(result)[:400]})
+
+
 def register_pwa_routes(app):
     """تركيب مسارات PWA على خادم aiohttp الموجود (webhook أو polling+health).
     آمنة إضافياً بالكامل: لا تمس مسارات البوت ولا جداوله."""
@@ -42190,6 +42877,7 @@ def register_pwa_routes(app):
     app.router.add_post("/api/backups/restore", pwa_backups_restore_handler)
     app.router.add_get("/api/backups/download", pwa_backups_download_handler)
     app.router.add_post("/api/backups/scan", pwa_backups_scan_handler)
+    app.router.add_post("/api/backups/upload", pwa_backups_upload_handler)  # ختم 115: رفع نسخة من الجهاز
 
     # ── v215: بطاقة الهوية + لوحة المالك (المدير الرئيسي وحده) ──
     app.router.add_get("/admin", pwa_admin_panel_handler)
@@ -42764,7 +43452,14 @@ if __name__ == "__main__":
                 )
                 logging.info("[STARTUP] Auto-restored backup into empty DB (" + str(_nprod) + " products): " + str(_summary)[:150])
             else:
-                logging.info("[STARTUP] DB is empty and no usable backup found — starting fresh.")
+                # ختم 115: «لا نسخ» لا تُقال إن كان الوصول للمصادر تعذّر —
+                # فشل الوصول (DNS/شبكة) ليس دليلاً على غياب النسخ، والحارس يعيد المحاولة
+                if _CLOUD_UNREACHABLE:
+                    logging.info("[STARTUP] DB is empty. Cloud backup sources were UNREACHABLE ("
+                                 + _CLOUD_UNREACHABLE + ") — فشل وصول وليس دليلاً على غياب النسخ؛ "
+                                 "حارس الاستعادة الذاتية يعيد المحاولة كل 15 دقيقة")
+                else:
+                    logging.info("[STARTUP] DB is empty and no usable backup found — starting fresh.")
     except Exception as e:
         logging.error("[STARTUP] Auto-restore check failed: " + str(e))
     # (v80) قفل حلقة العجز عند الإقلاع: أي سلعة سالبة بلا طلب معلق تُسجل تلقائياً
