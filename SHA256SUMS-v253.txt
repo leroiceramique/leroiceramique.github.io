@@ -1,2 +1,0 @@
-7dbf7609324643d1fb99f8f51d0f2a0e9bc620ff6c0f639db5b9e633eabc74c8  bot.py
-88ea7468f4ee87a5d6353ef0edf92619bccad2cffbb788478bbb41c477d0ca68  .env.example
