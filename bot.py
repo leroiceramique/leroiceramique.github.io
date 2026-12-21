@@ -2823,8 +2823,27 @@ def _v180_pwa_table_insert(cur, table, rows, restored_uids, null_link=False, rem
     (كلمة الدخول والجلسات والتسجيلات تنتقل للحساب الحي، لا تُتخطى).
     """
     _n = 0
+    if not rows:
+        return 0
+    _live_cols = None
+    cur.execute("SAVEPOINT v180_cols_check")
+    try:
+        cur.execute("SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema='public' AND table_name=%s", (table,))
+        _live_cols = {r[0] for r in cur.fetchall()}
+        cur.execute("RELEASE SAVEPOINT v180_cols_check")
+    except Exception:
+        cur.execute("ROLLBACK TO SAVEPOINT v180_cols_check")
+        return 0
+    if not _live_cols:
+        return 0
+    _sv = "v180_ins_" + "".join(c if c.isalnum() else "_" for c in table)[:32]
     for _r in rows or []:
-        _cols = list(_r.keys())
+        if not isinstance(_r, dict):
+            continue
+        _cols = [c for c in _r.keys() if c in _live_cols]
+        if not _cols:
+            continue
         _vals = [_r.get(_c) for _c in _cols]
         if "user_id" in _cols:
             _rid = _r.get("user_id")
@@ -2835,11 +2854,18 @@ def _v180_pwa_table_insert(cur, table, rows, restored_uids, null_link=False, rem
                 if not null_link:
                     continue
                 _vals[_cols.index("user_id")] = None
-        cur.execute(
-            "INSERT INTO " + table + " (" + ", ".join(_cols) + ") "
-            "VALUES (" + ", ".join(["%s"] * len(_cols)) + ") ON CONFLICT DO NOTHING",
-            _vals)
-        _n += 1
+        _colsql = ", ".join('"' + c.replace('"', '') + '"' for c in _cols)
+        cur.execute("SAVEPOINT " + _sv)
+        try:
+            cur.execute(
+                "INSERT INTO " + table + " (" + _colsql + ") "
+                "VALUES (" + ", ".join(["%s"] * len(_cols)) + ") ON CONFLICT DO NOTHING",
+                _vals)
+            cur.execute("RELEASE SAVEPOINT " + _sv)
+            _n += 1
+        except Exception as _ins_err:
+            cur.execute("ROLLBACK TO SAVEPOINT " + _sv)
+            logging.warning("[IMPORT][v180] تخطي صف في " + table + ": " + str(_ins_err)[:120])
     return _n
 
 
@@ -3102,14 +3128,13 @@ def db_import_backup(data):
                         # الثابت _OWNER_LOGIN والاسم الافتراضي «المالك» وكلمة المرور
                         # الثابتة) يستكمل هويته الحقيقية من النسخة — دمج حساب المالك
                         # كما طلبه صاحب البوت صراحةً. أي حساب حي آخر لا يُمس إلا بـ COALESCE.
+                        cur.execute("SAVEPOINT owner_un_115")
                         try:
                             cur.execute("SELECT username FROM users WHERE id = %s", (_live_id,))
                             _lv_un = cur.fetchone()
+                            cur.execute("RELEASE SAVEPOINT owner_un_115")
                         except Exception:
-                            try:
-                                conn.rollback()
-                            except Exception:
-                                pass
+                            cur.execute("ROLLBACK TO SAVEPOINT owner_un_115")
                             _lv_un = None
                         if _lv_un and str(_lv_un[0] or "").strip().lower() \
                                 == str(_OWNER_LOGIN).strip().lower():
@@ -3222,6 +3247,8 @@ def db_import_backup(data):
 
             # ── Import products ──
             products = data.get("products", [])
+            if not isinstance(products, list):
+                products = []
             products = [p for p in products
                         if isinstance(p, dict) and p.get("id") is not None]
             # ختم 115: فهرس lower(name) الفريد على السلع — النسخة القديمة المصدَّرة
@@ -3266,9 +3293,13 @@ def db_import_backup(data):
                 # v81: حفظ حالة archived في الاستيراد — قديماً كانت المحذوفات
                 # تعود حية بعد أي استعادة/تبديل قاعدة (ظهور/اختفاء مخالف للواقع)
                 rows = [
-                    (p["id"], p["name"], p["quantity"], p.get("location", ""),
-                     p.get("minimum_stock", 5), p.get("created_at"),
-                     p.get("selling_price", 0), bool(p.get("archived", False)))
+                    (p["id"], str(p.get("name") or ("سلعة #" + str(p["id"]))),
+                     0 if p.get("quantity") is None else p.get("quantity"),
+                     p.get("location") or "",
+                     5 if p.get("minimum_stock") is None else p.get("minimum_stock"),
+                     p.get("created_at"),
+                     0 if p.get("selling_price") is None else p.get("selling_price"),
+                     bool(p.get("archived", False)))
                     for p in products
                 ]
                 cur.executemany("""
@@ -3284,6 +3315,8 @@ def db_import_backup(data):
             # (لا حساب لها في النسخة نهائياً) ومراجع المنتجات الميتة —
             # تُنشأ لها سجلات اصطناعية أدناه بدل أن يفشل الاستيراد كله.
             transactions = data.get("transactions", [])
+            if not isinstance(transactions, list):
+                transactions = []
             # ختم 115: فك تكرار op_key داخل النسخة نفسها — الفهرس الفريد الجزئي
             # كان يرفض الاستيراد كله لو حصل تكرار (نسخ مدموجة من قاعدتين)،
             # وصف بلا معرف يُتخطى بأمان كما في ختم 113.
@@ -3300,11 +3333,11 @@ def db_import_backup(data):
                     _seen_op.add(_ok)
                 _tx115.append(_t)
             transactions = _tx115
-            invoices = data.get("invoices", [])
-            invoice_items = data.get("invoice_items", [])
-            ext_reqs = data.get("extraction_requests", [])
-            inc_orders = data.get("incoming_orders", [])
-            pend_delivs = data.get("pending_deliveries", [])
+            invoices = [x for x in (data.get("invoices") if isinstance(data.get("invoices"), list) else []) if isinstance(x, dict) and x.get("id") is not None]
+            invoice_items = [x for x in (data.get("invoice_items") if isinstance(data.get("invoice_items"), list) else []) if isinstance(x, dict) and x.get("id") is not None]
+            ext_reqs = [x for x in (data.get("extraction_requests") if isinstance(data.get("extraction_requests"), list) else []) if isinstance(x, dict) and x.get("id") is not None]
+            inc_orders = [x for x in (data.get("incoming_orders") if isinstance(data.get("incoming_orders"), list) else []) if isinstance(x, dict) and x.get("id") is not None]
+            pend_delivs = [x for x in (data.get("pending_deliveries") if isinstance(data.get("pending_deliveries"), list) else []) if isinstance(x, dict) and x.get("id") is not None]
 
             _orphan_uids = set()
             _orphan_pids = set()
@@ -3332,34 +3365,42 @@ def db_import_backup(data):
                 return v
 
             tx_rows = [
-                (t["id"], _ref_pid(t["product_id"]), t["type"], t["quantity"],
+                (t["id"], _ref_pid(t.get("product_id")), t.get("type") or "",
+                 0 if t.get("quantity") is None else t.get("quantity"),
                  _ref_uid(t.get("user_id")), t.get("date"), t.get("reason"))
                 for t in transactions
             ]
             inv_rows = [
-                (inv["id"], inv["customer_name"], _ref_uid(inv.get("worker_id")), _ref_uid(inv.get("admin_id")),
-                 inv.get("total_amount", 0), inv.get("status", "approved"),
+                (inv["id"], inv.get("customer_name") or "", _ref_uid(inv.get("worker_id")), _ref_uid(inv.get("admin_id")),
+                 0 if inv.get("total_amount") is None else inv.get("total_amount"), inv.get("status") or "approved",
                  inv.get("created_at"), inv.get("approved_at"))
                 for inv in invoices
             ]
             ii_rows = [
-                (ii["id"], ii["invoice_id"], _ref_pid(ii.get("product_id")), ii["product_name"],
-                 ii["quantity"], ii.get("unit_price", 0), ii.get("subtotal", 0))
+                (ii["id"], ii.get("invoice_id"), _ref_pid(ii.get("product_id")), ii.get("product_name") or "",
+                 0 if ii.get("quantity") is None else ii.get("quantity"),
+                 0 if ii.get("unit_price") is None else ii.get("unit_price"),
+                 0 if ii.get("subtotal") is None else ii.get("subtotal"))
                 for ii in invoice_items
+                if ii.get("invoice_id") is not None
             ]
             er_rows = [
-                (er["id"], _ref_pid(er["product_id"]), er["quantity"], _ref_uid(er.get("requester_id")),
-                 er.get("status", "pending"), er.get("created_at"), er.get("processed_at"))
+                (er["id"], _ref_pid(er.get("product_id")),
+                 0 if er.get("quantity") is None else er.get("quantity"),
+                 _ref_uid(er.get("requester_id")),
+                 er.get("status") or "pending", er.get("created_at"), er.get("processed_at"))
                 for er in ext_reqs
             ]
             io_rows = [
-                (io["id"], _ref_uid(io.get("requester_id")), io["product_name"], io["quantity"],
-                 io.get("status", "pending"), io.get("photo_file_id"),
+                (io["id"], _ref_uid(io.get("requester_id")), io.get("product_name") or "",
+                 0 if io.get("quantity") is None else io.get("quantity"),
+                 io.get("status") or "pending", io.get("photo_file_id"),
                  io.get("created_at"), io.get("completed_at"))
                 for io in inc_orders
             ]
             pd_rows = [
-                (pd["id"], _ref_uid(pd.get("user_id")), _ref_pid(pd["product_id"]), pd.get("pending_qty", 0),
+                (pd["id"], _ref_uid(pd.get("user_id")), _ref_pid(pd.get("product_id")),
+                 0 if pd.get("pending_qty") is None else pd.get("pending_qty"),
                  pd.get("created_at"), pd.get("fulfilled_at"))
                 for pd in pend_delivs
             ]
@@ -3563,62 +3604,68 @@ def db_import_backup(data):
         _pwa_auth_real = 0
         if _pwa_auth_rows:
             _live_auth = {}
+            _live_auth_cols = set()
+            cur.execute("SAVEPOINT pa_live_115")
             try:
-                cur.execute("SELECT user_id, lower(username) FROM pwa_auth")
-                _live_auth = {r[0]: r[1] for r in cur.fetchall()}
+                cur.execute("SELECT column_name FROM information_schema.columns "
+                            "WHERE table_schema='public' AND table_name='pwa_auth'")
+                _live_auth_cols = {r[0] for r in cur.fetchall()}
+                if _live_auth_cols:
+                    cur.execute("SELECT user_id, lower(username) FROM pwa_auth")
+                    _live_auth = {r[0]: r[1] for r in cur.fetchall()}
+                cur.execute("RELEASE SAVEPOINT pa_live_115")
             except Exception:
-                try:
-                    conn.rollback()
-                except Exception:
-                    pass
+                cur.execute("ROLLBACK TO SAVEPOINT pa_live_115")
             for _r in _pwa_auth_rows:
-                _cols_a = list(_r.keys())
-                _vals_a = [_r.get(_c) for _c in _cols_a]
+                if _live_auth_cols:
+                    _cols_a = [c for c in _r.keys() if c in _live_auth_cols]
+                else:
+                    _cols_a = list(_r.keys())
                 if "user_id" not in _cols_a or _r.get("user_id") is None:
                     continue
+                _vals_a = [_r.get(_c) for _c in _cols_a]
                 _rid = _res113(_r.get("user_id"))
                 if _rid is None:
                     continue
                 _vals_a[_cols_a.index("user_id")] = _rid
                 if _rid not in _restored_uids:
                     continue
+                _colsql_a = ", ".join('"' + c.replace('"', '') + '"' for c in _cols_a)
                 _lu = _live_auth.get(_rid)
                 _iu = str(_r.get("username") or "").strip().lower()
                 if _lu and _iu and _lu != _iu:
                     if _lu == str(_OWNER_LOGIN).lower():
                         # الحي زرع المالك الثابت — دخول النسخة الحقيقي أنسب (دمج المالك)
+                        cur.execute("SAVEPOINT pa_owner_115")
                         try:
                             cur.execute(
-                                "INSERT INTO pwa_auth (" + ", ".join(_cols_a) + ") "
+                                "INSERT INTO pwa_auth (" + _colsql_a + ") "
                                 "VALUES (" + ", ".join(["%s"] * len(_cols_a)) + ") "
                                 "ON CONFLICT (user_id) DO UPDATE SET "
                                 "username = EXCLUDED.username, pass_hash = EXCLUDED.pass_hash",
                                 _vals_a)
+                            cur.execute("RELEASE SAVEPOINT pa_owner_115")
                             _live_auth[_rid] = _iu
                             _pwa_auth_moved += 1
                             _pwa_auth_real += 1
                         except Exception as _pa_err:
-                            try:
-                                conn.rollback()
-                            except Exception:
-                                pass
+                            cur.execute("ROLLBACK TO SAVEPOINT pa_owner_115")
                             logging.warning("[IMPORT][ختم 115] استبدال دخول المالك الثابت فشل — يبقى الدخول الثابت: "
                                             + str(_pa_err)[:120])
                     else:
                         _pwa_auth_kept += 1
                     continue
+                cur.execute("SAVEPOINT pa_row_115")
                 try:
                     cur.execute(
-                        "INSERT INTO pwa_auth (" + ", ".join(_cols_a) + ") "
+                        "INSERT INTO pwa_auth (" + _colsql_a + ") "
                         "VALUES (" + ", ".join(["%s"] * len(_cols_a)) + ") "
                         "ON CONFLICT DO NOTHING", _vals_a)
+                    cur.execute("RELEASE SAVEPOINT pa_row_115")
                     _pwa_auth_moved += 1
                     _live_auth[_rid] = _iu
                 except Exception as _pa2_err:
-                    try:
-                        conn.rollback()
-                    except Exception:
-                        pass
+                    cur.execute("ROLLBACK TO SAVEPOINT pa_row_115")
                     logging.warning("[IMPORT][ختم 115] صف دخول مستخدم #" + str(_rid)
                                     + " فشل — يُتخطى ولا يُسقط الاستيراد: " + str(_pa2_err)[:120])
         _pwa_auth_n = _pwa_auth_moved
@@ -9101,7 +9148,7 @@ async def handle_backup_document(update, context):
     if not update.message.document:
         return
     file_name = update.message.document.file_name or ""
-    if not file_name.endswith(".json"):
+    if not file_name.lower().endswith(".json"):
         return
     # ختم 115: تشخيص صريح لكل سبب رفض — لا رسالة عامة تخفي السبب،
     # وفصل كامل بين فشل التنزيل (حد 20MB من تلغرام) وفشل القراءة (JSON
@@ -9189,11 +9236,11 @@ async def callback_restore_handler(update, context):
             return
         await _pre_import_safety_snapshot(context)
         try:
-            result = db_import_backup(restore_data)
+            result = await asyncio.to_thread(db_import_backup, restore_data)
             if _recovered:
                 result = ("♻️ استُرجعت النسخة المعلقة تلقائياً بعد إعادة التشغيل (ختم 116).\n\n"
                           + result)
-            await query.edit_message_text(result)
+            await query.edit_message_text(str(result)[:4000])
             # ختم 116: النجاح وحده يمسح النسخة المعلقة من الطبقات الثلاث
             _pending_restore_cleanup(query.from_user.id)
             context.user_data.pop("restore_data", None)
@@ -24784,10 +24831,22 @@ _PWA_V115_BK_JS = r'''/* ═══ ختم 115: مركز «النسخ الاحت�
     b.disabled = true; b.textContent = "جارٍ الاستيراد…";
     var fd = new FormData();
     fd.append("file", f.files[0]);
-    fetch("/api/backups/upload", { method: "POST", body: fd, credentials: "same-origin" })
+    var _root = "";
+    try { _root = window.CERAM_API_ROOT || ""; } catch (e0) {}
+    var _hdrs = {};
+    try {
+      var _tk = localStorage.getItem("ceram_sess") || "";
+      if (_tk) _hdrs["X-Session-Token"] = _tk;
+    } catch (e1) {}
+    fetch(_root + "/api/backups/upload", { method: "POST", body: fd, headers: _hdrs, credentials: "same-origin" })
       .then(function (r) {
-        return r.json().then(function (d) {
-          if (!r.ok || !d || d.ok === false) throw new Error((d && d.error) || "فشل الاستيراد");
+        return r.text().then(function (txt) {
+          var d = null;
+          try { d = txt ? JSON.parse(txt) : null; } catch (e2) { d = null; }
+          if (!r.ok || !d || d.ok === false) {
+            var _msg = (d && d.error) || (r.status === 413 ? "الملف أكبر من الحد المسموح (64MB)" : ("خطأ من الخادم (HTTP " + r.status + ")"));
+            throw new Error(_msg);
+          }
           return d;
         });
       })
@@ -24843,7 +24902,9 @@ _PWA_V115_BK_JS = r'''/* ═══ ختم 115: مركز «النسخ الاحت�
         .catch(function (e) { toast(e.message || "فشلت الاستعادة", 1); })
         .then(function () { t.disabled = false; t.textContent = "♻️ استعادة"; });
     } else if (t.dataset.bkact === "download" && id) {
-      window.open("/api/backups/download?id=" + id, "_blank");
+      var _dlRoot = "";
+      try { _dlRoot = window.CERAM_API_ROOT || ""; } catch (e3) {}
+      window.open(_dlRoot + "/api/backups/download?id=" + id, "_blank");
     }
   });
   /* بناء البطاقة عند فتح الإعدادات وعند كل عودة للتطبيق — رخيصة ومحمية */
@@ -42843,8 +42904,6 @@ async def pwa_backups_upload_handler(request):
         return err
     if not _pwa_perm_map(user)["admin"]:
         return _pwa_err(403, "الاستعادة للمدير فقط.")
-    if TG_APP is None:
-        return _pwa_err(503, "البوت لم يجهز بعد — أعد المحاولة بعد لحظات.")
     try:
         _post = await request.post()
     except Exception as e:
@@ -42885,30 +42944,39 @@ async def pwa_backups_upload_handler(request):
         return _pwa_err(400, "الملف ليس ملف نسخة احتياطية صالحاً (حقل products مفقود أو تالف) — "
                              "تأكد أنك ترفع ملف backup_*.json المُصدَّر من البوت نفسه.")
     _nprod = len(data.get("products") or [])
-    _nusers = len(data.get("users") or [])
-    _ntx = len(data.get("transactions") or [])
+    _nusers = len(data.get("users") or []) if isinstance(data.get("users"), list) else 0
+    _ntx = len(data.get("transactions") or []) if isinstance(data.get("transactions"), list) else 0
     # لقطة أمان قبل الاستبدال — تُحفظ على القرص وتُرسل للقناة تلقائياً
     from types import SimpleNamespace
     try:
-        await _pre_import_safety_snapshot(SimpleNamespace(bot=TG_APP.bot))
+        if TG_APP is not None:
+            await _pre_import_safety_snapshot(SimpleNamespace(bot=TG_APP.bot))
     except Exception:
         pass
-    result = await asyncio.to_thread(db_import_backup, data)
-    await _pwa_run(_audit_log, "backup_upload_restore", user,
-                   details="استيراد نسخة مرفوعة من الجهاز: " + _fname
-                           + " (" + str(_nprod) + " سلعة، " + str(_nusers) + " مستخدم)",
-                   ip=request.remote or "؟")
-    for _aid in list(ADMIN_IDS)[:3]:
-        try:
-            await TG_APP.bot.send_message(chat_id=int(_aid), text=(
-                "♻️ تم استيراد نسخة احتياطية مرفوعة من التطبيق\n"
-                "📄 الملف: " + _fname + "\n"
-                "📦 السلع في النسخة: " + str(_nprod) + " · المستخدمون: " + str(_nusers)
-                + " · العمليات: " + str(_ntx) + "\n"
-                "👤 بواسطة: " + str(user.get("name") or "?") + "\n"
-                + str(result)[:200]))
-        except Exception:
-            pass
+    try:
+        result = await asyncio.to_thread(db_import_backup, data)
+    except Exception as e:
+        logging.error("[BACKUP][PWA] upload restore failed: %s", e, exc_info=True)
+        return _pwa_err(500, "فشل الاستيراد: " + str(e)[:300])
+    try:
+        await _pwa_run(_audit_log, "backup_upload_restore", user,
+                       details="استيراد نسخة مرفوعة من الجهاز: " + _fname
+                               + " (" + str(_nprod) + " سلعة، " + str(_nusers) + " مستخدم)",
+                       ip=request.remote or "؟")
+    except Exception:
+        pass
+    if TG_APP is not None:
+        for _aid in list(ADMIN_IDS)[:3]:
+            try:
+                await TG_APP.bot.send_message(chat_id=int(_aid), text=(
+                    "♻️ تم استيراد نسخة احتياطية مرفوعة من التطبيق\n"
+                    "📄 الملف: " + _fname + "\n"
+                    "📦 السلع في النسخة: " + str(_nprod) + " · المستخدمون: " + str(_nusers)
+                    + " · العمليات: " + str(_ntx) + "\n"
+                    "👤 بواسطة: " + str(user.get("name") or "?") + "\n"
+                    + str(result)[:200]))
+            except Exception:
+                pass
     return _pwa_jr({"ok": True,
                     "message": "تمت الاستعادة بنجاح ✅ (الملف: " + _fname
                                + " · " + str(_nprod) + " سلعة، " + str(_nusers) + " مستخدم)\n"
