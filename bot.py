@@ -2961,6 +2961,19 @@ def db_import_backup(data):
                 _live_tg = {r[0] for r in cur.fetchall()}
                 cur.execute("SELECT lower(username) FROM users WHERE username IS NOT NULL")
                 _live_names = {r[0] for r in cur.fetchall()}
+                # ══ ختم 112-إصلاح: حماية فهرس البريد الفريد users_email_uniq ══
+                # نفس منطق أسماء الدخول أعلاه تماماً: بريد في النسخة يحمله مستخدم
+                # حي آخر (مثلاً بريد المالك المرتبط سابقاً عبر OWNER_GOOGLE_EMAIL
+                # — حذف المتغير من Render يوقف الميزة مستقبلاً فقط ولا يمسح
+                # البريد المخزَّن في القاعدة) أو مكرر داخل النسخة نفسها →
+                # يُفرَّغ في الصف القادم بدل أن يفشل الاستيراد كله بمخالفة
+                # القيد الفريد (بلاغ: Key (email)=(...) already exists).
+                _live_emails = set()
+                if "email" in _live_ucols:
+                    cur.execute("SELECT lower(email) FROM users WHERE email IS NOT NULL")
+                    _live_emails = {r[0] for r in cur.fetchall()}
+                _used_emails = set()      # بريدات هذه الدفعة (تعويض COALESCE أو إدراج)
+                _dropped_emails = 0       # عدّاد المحميَّات لسجل الإقلاع
                 rows = []
                 for u in users:
                     if u.get("telegram_id") in _live_tg:
@@ -2968,6 +2981,15 @@ def db_import_backup(data):
                         _sets, _vals = [], []
                         for _c in ("email", "first_name", "can_extract"):
                             if _c in _live_ucols and u.get(_c) is not None:
+                                if _c == "email":
+                                    # ختم 112-إصلاح: لا يُملأ بريد محجوز لحساب حي
+                                    # آخر أو مصادَر له في هذه الدفعة — وإلا رفض
+                                    # users_email_uniq يُسقط الاستيراد كله.
+                                    _v_l = str(u.get("email")).strip().lower()
+                                    if _v_l in _live_emails or _v_l in _used_emails:
+                                        _dropped_emails += 1
+                                        continue
+                                    _used_emails.add(_v_l)
                                 _sets.append(_c + " = COALESCE(" + _c + ", %s)")
                                 _vals.append(u.get(_c))
                         if _sets:
@@ -2986,6 +3008,16 @@ def db_import_backup(data):
                     _uvals = []
                     for _c in _ucols:
                         _v = u.get(_c)
+                        if _c == "email" and _v is not None:
+                            # ختم 112-إصلاح: بريد محجوز لمستخدم حي أو مكرر داخل
+                            # النسخة → الصف يُدرَج بلا بريد ولا يُسقط الاستيراد
+                            # (ON CONFLICT (id) لا يغطي users_email_uniq).
+                            _v_l = str(_v).strip().lower()
+                            if _v_l in _live_emails or _v_l in _used_emails:
+                                _v = None
+                                _dropped_emails += 1
+                            else:
+                                _used_emails.add(_v_l)
                         if _v is None:
                             _v = {"role": "customer", "active": True,
                                   "can_extract": False, "banned": False,
@@ -2999,6 +3031,10 @@ def db_import_backup(data):
                         "ON CONFLICT (id) DO NOTHING", rows)
                 max_uid = max(u["id"] for u in users)
                 cur.execute("SELECT setval('users_id_seq', %s)", (max_uid,))
+                if _dropped_emails:
+                    logging.info("[IMPORT][ختم 112-إصلاح] تم تجاوز " + str(_dropped_emails)
+                                 + " بريداً متعارضاً في صفوف النسخة لحماية فهرس "
+                                 "users_email_uniq — الصفوف أُدرجت بلا بريد بدل فشل الاستيراد")
 
             # ── Import products ──
             products = data.get("products", [])
