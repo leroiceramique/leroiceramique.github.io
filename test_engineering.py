@@ -260,3 +260,66 @@ def test_owner_gate_still_first_class():
     # حماية صاحب البوت (v193) لم تُمس: الاسم موجود وضمان المالك قبل الفحص
     src = _BOT.read_text(encoding="utf-8")
     assert "_pwa_ensure_owner" in src and "_OWNER_LOGIN" in src
+
+
+# ═══════════════════ 7) ختم 117 (v240): الجرد الفعلي الشامل + مركز طلبات الانضمام ═══════════════════
+
+def test_stocktake_permission_exists_and_defaults_closed():
+    # الصلاحية الجديدة مسجلة بأسمها وملصقها، والافتراضي للفئات = مغلق
+    # (الجرد كان للمدراء حصراً — لا يتغير سلوك أحد حتى يمنحه المالك صراحة)
+    assert bot.PERM_STOCKTAKE == "stocktake"
+    assert bot.PERM_LABELS.get("stocktake") == "🧮 الجرد الفعلي الشامل"
+    assert "stocktake" not in bot.ROLE_PERM_CATALOG.get(bot.ROLE_STOCK, ())
+    assert "stocktake" not in bot.ROLE_PERM_CATALOG.get(bot.ROLE_SELLER, ())
+    # المدراء بالفئة يمتلكونها دائماً كما كل الصلاحيات
+    m = bot._pwa_perm_map({"role": bot.ROLE_ADMIN, "id": 1, "telegram_id": None})
+    assert m.get("stocktake") is True
+
+
+def test_stocktake_round_key_registered():
+    # مفتاح الجولة في app_settings — يُنشأ ذاتياً عند أول قراءة
+    assert bot._PWA_STK_ROUND_KEY == "stocktake_started_at"
+
+
+def test_stocktake_handlers_and_routes_wired():
+    # المعالجات موجودة والمسارات الخمسة مسجلة في register_pwa_routes
+    for name in ("_pwa_api_stocktake_list", "_pwa_api_stocktake_save",
+                 "_pwa_api_stocktake_start", "pwa_stocktake_handler",
+                 "pwa_stocktake_set_handler", "pwa_stocktake_start_handler",
+                 "_pwa_api_joinreqs", "_pwa_api_joinreq_reinstate",
+                 "pwa_joinreqs_handler", "pwa_joinreq_reinstate_handler"):
+        assert callable(getattr(bot, name, None)), "مفقود: " + name
+    src = _BOT.read_text(encoding="utf-8")
+    for route in ("/api/stocktake", "/api/stocktake/set", "/api/stocktake/start",
+                  "/api/joinreqs", "/api/joinreqs/reinstate"):
+        assert route in src, "مسار غير مسجل: " + route
+
+
+def test_stocktake_schema_table_and_ui_layers_present():
+    src = _BOT.read_text(encoding="utf-8")
+    # الجدول الجديد ضمن المخطط — CREATE IF NOT EXISTS فقط، بلا حذف
+    assert "CREATE TABLE IF NOT EXISTS pwa_stocktake" in src
+    assert "idx_pwa_stocktake_at" in src
+    # طبقتا الواجهة محقونتان بحصن الحقن الذاتي في كل نسخة صفحة
+    for marker in ("__v240jr", "__v240stk", 'id="v240jr"', 'id="v240stk"',
+                   "stkOpenBtn", "jrOpenBtn", "/api/stocktake/set",
+                   "/api/joinreqs/reinstate"):
+        assert marker in src, "طبقة الواجهة ناقصة: " + marker
+
+
+def test_reconcile_gate_uses_stocktake_permission():
+    # بوابة الجرد في _pwa_api_qty فُتحت لصاحب الصلاحية دون مساس سلوك المدراء
+    src = _BOT.read_text(encoding="utf-8")
+    m = re.search(r'elif qtype == "reconcile":(.{0,600})', src, re.S)
+    assert m, "بوابة reconcile مفقودة"
+    seg = m.group(1)
+    assert "PERM_STOCKTAKE" in seg and "الجرد للمدراء أو لمن يملك صلاحية الجرد الفعلي" in seg
+
+
+def test_stocktake_save_no_hard_delete():
+    # لا DELETE ولا DROP في كتلة الجرد/طلبات الانضمام — إنشاء وقراءة وتحديث حالة فقط
+    src = _BOT.read_text(encoding="utf-8")
+    start = src.index("_PWA_STK_ROUND_KEY = ")
+    seg = src[start:start + 60000]
+    assert "DROP " not in seg and "DELETE FROM pwa_stocktake" not in seg
+    assert "INSERT INTO pwa_stocktake" in src and "ON CONFLICT (product_id) DO UPDATE" in src
