@@ -1371,6 +1371,12 @@ const S = { user: null, perms: {}, installEvt: null, invQ: "", dlg: null, selfRe
   mov: { preset: "today", from: "", to: "", product: 0,
          product_name: "", type: "", correct: false, data: [], summary: null },
   invTab: "all", invData: [], serverVersion: "", };
+/* ختم 118 (إصلاح الجذر لبلاغات المالك): S معرّفة const فلا تُلحق بنافذة المتصفح —
+   وكل طبقات الواجهة المحقونة وقت التقديم (مركز طلبات الانضمام v240، الجرد
+   الفعلي الشامل v240، مركز النسخ الاحتياطي ختم 115، وطبقات v170/v174) تقرأ
+   window.S فيفشل الفحص دائماً حتى لأصحاب «👑 مدير النظام». التعرض الإجباري
+   هنا يصلح كل البوابات دفعة واحدة دون مساس بأي منطق قائم. */
+window.S = S;
 
 /* ── v206: هوية «إدارة المخزون» مضمّنة في الصفحة نفسها (data URI) — تُطبَّق
    إقلاعياً على كل مواضع الأيقونة (رأس الواجهة، شاشة الدخول، favicon،
@@ -2996,7 +3002,11 @@ function usrFilterHit(u) {
   return !!u.active;   /* الكل: النشطون في القائمة والمطرودون بقسم مطوي أسفلها */
 }
 function usrRow(u) {
-  const self = u.telegram_id === S.user.telegram_id;
+  /* ختم 118: «أنت» بهوية الصف (users.id) لا بمعرف تلغرام — النسخة المكررة
+     بنفس معرف تلغرام لم تعد تُعتبر حسابك أنت فلا تختفي أزرار إدارتها */
+  const self = (S.user && S.user.id != null && u.id != null && u.id === S.user.id)
+    || ((u.id == null || S.user.id == null) && u.telegram_id != null
+        && u.telegram_id === S.user.telegram_id);
   const hasTg = !!u.telegram_id;
   let acts = "";
   if (!self && hasTg && !u.protected) {

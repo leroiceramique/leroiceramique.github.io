@@ -323,3 +323,48 @@ def test_stocktake_save_no_hard_delete():
     seg = src[start:start + 60000]
     assert "DROP " not in seg and "DELETE FROM pwa_stocktake" not in seg
     assert "INSERT INTO pwa_stocktake" in src and "ON CONFLICT (product_id) DO UPDATE" in src
+
+
+# ═══════════════════ 8) ختم 118 (v241): إصلاح window.S + حذف الحساب المكرر ═══════════════════
+
+def test_session_state_exposed_on_window_in_both_pages():
+    # بلاغ المالك: «مركز طلبات الانضمام يرد عليّ للمديرين وأنا مدير النظام» +
+    # «الجرد الشامل لم يظهر» — الجذر: S معرّفة const فلا تُلحق بنافذة المتصفح،
+    # وكل الطبقات المحقونة تقرأ window.S فيفشل الفحص دائماً. التعرض الإجباري
+    # window.S = S إصلاح الجذر — غيابه في أي من الصفحتين يعيد الخلل.
+    for fname in ("index.html", "pwa.html"):
+        src = _read(fname)
+        assert re.search(r"window\.S\s*=\s*S\s*;", src), \
+            "window.S = S مفقود في " + fname + " — بوابات الطبقات ستفشل مجدداً"
+
+
+def test_me_payload_includes_row_id():
+    # بهوية الصف (users.id) يفرّق الفرق بين «حسابي أنت» والنسخة المكررة
+    # بنفس معرف تلغرام — أساس إصلاح حذف الحساب المكرر في الواجهة
+    src = _BOT.read_text(encoding="utf-8")
+    m = re.search(r'def _pwa_api_me.*?return \{"ok": True, "user": \{(.*?)\}, "perms"', src, re.S)
+    assert m, "بنية /api/me تغيرت"
+    assert '"id": user.get("id")' in m.group(1), "users.id مفقود من /api/me"
+
+
+def test_purge_allows_duplicate_rows_but_never_the_session_row():
+    # ختم 118: النسخة المكررة (نفس معرف تلغرام بصف users مختلف) قابلة للحذف
+    # النهائي — وصف الجلسة الحي ممنوع حذفه دائماً فضمان المالك سالم
+    src = _BOT.read_text(encoding="utf-8")
+    seg = src[src.index("def _pwa_api_user_purge"):src.index("def _pwa_api_users(")]
+    assert 'uid_v == user["id"]' in seg, "حارس صف الجلسة الحي مفقود"
+    assert "_dup_of_me" in seg, "منطق النسخة المكررة مفقود"
+    assert "_same_tid_left" in seg, "حارس الجداول المفتاحية بمعرف تلغرام مفقود"
+    # الجداول المفتاحية بمعرف تلغرام تُمسح فقط حين لا يبقى صف آخر بنفس المعرف
+    assert seg.index("_same_tid_left") < seg.index('_del("user_permissions"'), \
+        "مسح الصلاحيات بمعرف تلغرام لم يتقيّد ببقاء الصف الأساسي"
+    # تدقيق user_purge يوثّق سياق النسخة المكررة
+    assert "res.get(\"duplicate\")" in src, "تدقيق الحذف لا يوثّق سياق المكرر"
+
+
+def test_usrrow_self_by_row_identity():
+    # بطاقة المستخدم: «أنت» بهوية الصف لا بمعرف تلغرام — النسخة المكررة
+    # بنفس معرف تلغرام لم تعد تختفي أزرار إدارتها
+    for fname in ("index.html", "pwa.html"):
+        src = _read(fname)
+        assert "u.id === S.user.id" in src, "مقارنة هوية الصف مفقودة في " + fname

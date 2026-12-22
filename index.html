@@ -2437,6 +2437,13 @@ const S = { user: null, perms: {}, installEvt: null, invQ: "", dlg: null, selfRe
   mov: { preset: "today", from: "", to: "", product: 0,
          product_name: "", type: "", correct: false, data: [], summary: null },
   invTab: "all", invData: [], serverVersion: "", invSort: "name", };
+/* ختم 118 (إصلاح الجذر لبلاغات المالك): S معرّفة const فلا تُلحق بنافذة المتصفح —
+   وكل طبقات الواجهة المحقونة (مركز طلبات الانضمام v240، الجرد الفعلي الشامل
+   v240، مركز النسخ الاحتياطي ختم 115، وطبقات v170/v174) تقرأ window.S فيفشل
+   الفحص دائماً حتى لأصحاب «👑 مدير النظام»: مركز الطلبات يرد بالرسالة
+   «للمديرين» وزر «🧮 الجرد الفعلي» يُخفى إلى الأبد. التعرض الإجباري هنا
+   يصلح كل البوابات دفعة واحدة دون مساس بأي منطق قائم. */
+window.S = S;
 
 /* ── v206: هوية «إدارة المخزون» مضمّنة في الصفحة نفسها (data URI) — تُطبَّق
    إقلاعياً على كل مواضع الأيقونة (رأس الواجهة، شاشة الدخول، favicon،
@@ -4120,7 +4127,11 @@ function usrFilterHit(u) {
   return !!u.active;   /* الكل: النشطون في القائمة والمطرودون بقسم مطوي أسفلها */
 }
 function usrRow(u) {
-  const self = u.telegram_id === S.user.telegram_id;
+  /* ختم 118: «أنت» بهوية الصف (users.id) لا بمعرف تلغرام — النسخة المكررة
+     بنفس معرف تلغرام لم تعد تُعتبر حسابك أنت فلا تختفي أزرار إدارتها */
+  const self = (S.user && S.user.id != null && u.id != null && u.id === S.user.id)
+    || ((u.id == null || S.user.id == null) && u.telegram_id != null
+        && u.telegram_id === S.user.telegram_id);
   const hasTg = !!u.telegram_id;
   let acts = "";
   if (!self && hasTg && !u.protected) {
@@ -5580,7 +5591,7 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "117";
+const APP_VER = "118";
 S.updDismissed = (function(){try{return localStorage.getItem("pwa_upd_seen")||""}catch(e){return ""}})();
 /* ─── v168: التحديث الذاتي — الإصلاح الدائم لتعارض «الإصدار قديم/الخادم جديد» ───
    نسخة Pages ملفها ثابت لا يتغير إلا بإعادة النشر اليدوي؛ لذا عند اكتشاف إصدار
@@ -12097,7 +12108,14 @@ window.renderUsers = function () {
 
 /* ── 3) بطاقة المستخدم: حيوية النشاط + أصل الحساب + زرا التفاصيل والحذف النهائي ── */
 window.usrRow = function (u) {
-  var self = u.telegram_id === S.user.telegram_id;
+  /* ختم 118: «أنت» بهوية الصف (users.id) لا بمعرف تلغرام — بلاغ المالك:
+     «وجدت حسابين لي» وكان الزر يختفي عن النسخة المكررة لأن المقارنة كانت
+     بمعرف تلغرام فقط. الآن النسخة المكررة (نفس معرف تلغرام بصف users مختلف)
+     تُعتبر حساباً قابلاً للحذف، وصف جلستك الحي يبقى محمياً كما هو. */
+  var self = (S.user && S.user.id != null && u.id != null && u.id === S.user.id)
+    || ((u.id == null || S.user.id == null) && u.telegram_id != null
+        && u.telegram_id === S.user.telegram_id);
+  var dupOfMe = !self && u.telegram_id != null && u.telegram_id === S.user.telegram_id;
   var hasTg = !!u.telegram_id;
   var acts = "";
   if (!self && !u.protected) {
@@ -12108,9 +12126,12 @@ window.usrRow = function (u) {
         ? '<button class="btn mini red" data-tg="' + u.telegram_id + '" data-to="0">🚫 إيقاف</button>'
         : '<button class="btn mini green" data-tg="' + u.telegram_id + '" data-to="1">✅ إعادة تنشيط</button>';
     }
-    if (S.user && S.user.role === "admin") {
-      acts += '<button class="btn mini red" data-v167purge="1" data-uid="' + (u.id || "") + '" data-tid="' + (u.telegram_id || "") + '" data-n="' + esc(u.name) + '">🗑️ حذف نهائي</button>';
-    }
+  }
+  /* ختم 118: زر الحذف النهائي يشمل النسخة المكررة من حسابي حتى لو كانت
+     محمية (نفس معرف تلغرام) — الخادم يتحقق بنفس القاعدة ويحفظ الصف الحي
+     الذي تحميه الجلسة، فضمان المالك لا يتأثر إطلاقاً */
+  if (!self && S.user && S.user.role === "admin" && (!u.protected || dupOfMe)) {
+    acts += '<button class="btn mini red" data-v167purge="1" data-uid="' + (u.id || "") + '" data-tid="' + (u.telegram_id || "") + '" data-n="' + esc(u.name) + '">' + (u.protected ? "🗑️ حذف النسخة المكررة" : "🗑️ حذف نهائي") + '</button>';
   }
   if (!self && !u.protected && u.web && u.telegram_id) {
     acts += '<button class="btn mini red" data-delweb="' + (u.telegram_id || 0) + '" data-n="' + esc(u.name) + '">🗑️ حذف من التطبيق</button>';
@@ -12216,7 +12237,8 @@ window.v167Purge = function (uid, tid, name) {
     .then(function (d) {
       var im = d.impact || {};
       var li = function (k, v) { return "<li>" + k + ": <b>" + v + "</b></li>"; };
-      $("#p167Body").innerHTML = '<p>سيُحذف <b>نهائياً ولا رجعة فيه</b> كل ما يلي لهذا الحساب:</p><ul class="v167imp">'
+      $("#p167Body").innerHTML = (d.note ? '<p class="v167dupnote">' + esc(d.note) + '</p>' : "")
+        + '<p>سيُحذف <b>نهائياً ولا رجعة فيه</b> كل ما يلي لهذا الحساب:</p><ul class="v167imp">'
         + li("حركات مخزون", im.txn || 0) + li("أوامر توريد", im.supply || 0)
         + li("طلبات سحب", im.extr || 0) + li("فواتير بصفته مديراً", im.inv_admin || 0)
         + li("سجلات عمليات", im.audit || 0) + li("طلبات تسجيل ببريده", im.regs || 0)
@@ -12255,6 +12277,8 @@ document.addEventListener("click", function (ev) {
 .v167sech{margin:12px 0 4px;font-weight:700;color:#1B6B7A;font-size:13px}
 .v167imp{padding-inline-start:20px;margin:6px 0}
 .v167imp li{margin:3px 0;font-size:13px}
+/* ختم 118: تنبيه النسخة المكررة داخل حوار الحذف النهائي */
+.v167dupnote{margin:0 0 8px;padding:9px 11px;border:1.5px solid #f0b429;background:rgba(240,180,41,.12);border-radius:10px;font-size:12.5px;font-weight:700;color:#7a5b00;line-height:1.7}
 .v167dlg{border:none;border-radius:14px;padding:16px;max-width:430px;width:92%;direction:rtl}
 .v167dlg h3{margin:0 0 10px}
 .v167dlgacts{display:flex;gap:8px;justify-content:flex-start;margin-top:14px}
