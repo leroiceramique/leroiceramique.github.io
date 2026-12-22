@@ -1,6 +1,6 @@
 // Service Worker — نسخة GitHub Pages (leroiceramique.github.io)
 // نفس منطق نسخة الخادم: الصفحات شبكة أولاً + API مرور مباشر بلا تخزين.
-const CACHE = "ceram-pwa-gp-v118";  /* ختم 118: كسر أي كاش قديم مع إصلاح window.S (v168: يُستبدل بالإصدار وقت توليد الحزمة فيتجدد الكاش مع كل نشر Pages) */   /* v154: الصلاحيات الحية لكل مستخدم — تجديد الغلاف */
+const CACHE = "ceram-pwa-gp-v119";  /* ختم 119: فحص النسخة الذاتي + زر «نعم» في الجرد + نسخة بعد التغيير (v168: يُستبدل بالإصدار وقت توليد الحزمة فيتجدد الكاش مع كل نشر Pages) */   /* v154: الصلاحيات الحية لكل مستخدم — تجديد الغلاف */
 const SHELL = ["/", "/icon.jpg", "/manifest.webmanifest"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -15,6 +15,9 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   /* تنزيل فاتورة PDF يُسلَّم للمتصفح الأصلي (أنبوب التنزيل المضمون — v100) */
   if (url.pathname === "/api/invoice/pdf") return;
+  /* ختم 119: فحص النسخة يمر للشبكة دائماً بلا أي كاش — لو خُزّن version.json
+     في الكاش لصار الفحص الذاتي يعرف نسخة قديمة من نفسه ويقتل التحديث نفسه */
+  if (url.pathname === "/version.json") return;
   if (url.pathname.startsWith("/api/")) {
     e.respondWith(fetch(e.request).catch(() =>
       new Response(JSON.stringify({ok: false, error: "لا يوجد اتصال — أعد المحاولة عند رجوع الشبكة."}),

@@ -757,6 +757,51 @@ img{-webkit-user-drag:none;user-select:none}</style>
       showSetup();
     }
   } catch (e) {}
+  /* ختم 119: فحص النسخة الذاتي من نفس النطاق (Pages) — الهاتف العالق على نسخة
+     قديمة مخزّنة (كاش WebView/SW) يكتشف version.json ويحدّث نفسه مرة واحدة
+     بلا تدخل، وبعدها يبقى متزامناً تلقائياً مع كل نشر جديد. لا يعتمد على
+     الخادم إطلاقاً ولا على واجهات النسخة القديمة نفسها: تعمل من pagesboot
+     الأقدم في الصفحة. حمايات: محاولة واحدة لكل إصدار (sessionStorage) ضد
+     الحلقات، وعند فشل التحديث مرتين بانر ثابت يشرح الحل اليدوي بدل الصمت. */
+  window.CERAM_STAMP = "119";
+  if (!ssoOt) (function () {
+    var MINE = String(window.CERAM_STAMP || "");
+    if (!MINE) return;
+    fetch("/version.json?ts=" + Date.now(), { cache: "no-store", credentials: "omit" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (v) {
+        var NEW = String((v && v.stamp) || "");
+        if (!NEW || NEW === MINE) {
+          try { if (/[?&]v=/.test(location.search)) history.replaceState(null, "", location.pathname); } catch (eC) {}
+          return;
+        }
+        var k = "ceram_vr_" + NEW, tried = "";
+        try { tried = sessionStorage.getItem(k) || ""; } catch (eS) {}
+        if (!tried) {
+          try { sessionStorage.setItem(k, "1"); } catch (eS2) {}
+          try { if (typeof window.toast === "function") window.toast("🔄 نسخة جديدة (" + NEW + ") — جارٍ التحديث…"); } catch (eT) {}
+          try { if (window.caches && caches.keys) caches.keys().then(function (ks) { ks.forEach(function (kk) { try { caches.delete(kk); } catch (eD) {} }); }).catch(function () {}); } catch (eC2) {}
+          try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { try { r.update(); } catch (eU) {} }); }).catch(function () {}); } catch (eS3) {}
+          setTimeout(function () {
+            try { location.replace(location.pathname + "?v=" + encodeURIComponent(NEW)); }
+            catch (eR) { try { location.reload(); } catch (eR2) {} }
+          }, 350);
+          return;
+        }
+        /* جربنا التحديث مرة ولم يكتمل — بانر ثابت بدل حلقة تحديث أو صمت */
+        var wait2 = setInterval(function () {
+          if (!document.body) return;
+          clearInterval(wait2);
+          if (document.getElementById("ceramStaleBar")) return;
+          var b = document.createElement("div");
+          b.id = "ceramStaleBar";
+          b.style.cssText = "position:fixed;bottom:0;left:0;right:0;z-index:2147483647;background:#b91c1c;color:#fff;padding:10px 14px;font-size:12.5px;font-weight:700;text-align:center;direction:rtl";
+          b.textContent = "⚠️ هذه النسخة قديمة (" + MINE + ") والأحدث " + NEW + " — أغلق التطبيق وافتحه من جديد، وإن استمرت المشكلة امسح بيانات التطبيق من إعدادات الهاتف.";
+          document.body.appendChild(b);
+        }, 200);
+      })
+      .catch(function () {});
+  })();
   /* v164 (واجهة 41): جسر الدخول الموحد SSO — التطبيق الأصلي يمرر رمزاً أحادي
      الاستخدام عبر ?sso= بعد نجاح دخول Google؛ نستبدله بجلسة ويب كاملة في
      ceram_sess ثم نعيد التحميل بلا المعامل — لا شاشة دخول ثانية أبداً. */
@@ -5591,7 +5636,7 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "118";
+const APP_VER = "119";
 S.updDismissed = (function(){try{return localStorage.getItem("pwa_upd_seen")||""}catch(e){return ""}})();
 /* ─── v168: التحديث الذاتي — الإصلاح الدائم لتعارض «الإصدار قديم/الخادم جديد» ───
    نسخة Pages ملفها ثابت لا يتغير إلا بإعادة النشر اليدوي؛ لذا عند اكتشاف إصدار
@@ -13310,6 +13355,11 @@ document.addEventListener("click", function (ev) {
 .stk-in{width:110px;border-radius:11px;border:1px solid rgba(127,127,127,.32);background:var(--card,#fff);
   color:var(--ink,#2e3338);padding:8px 10px;font-family:inherit;font-size:14px;font-weight:700;text-align:center}
 .stk-act .btn{flex:0 0 auto}
+/* ختم 119: زر «نعم» — تأكيد الجرد المطابق بنقرة واحدة بلا كتابة */
+.stk-act .btn.stk-yes{background:linear-gradient(135deg,#23a55a,#1d8f4d);color:#fff;border:0;font-weight:800;
+  min-width:64px}
+.stk-act .btn.stk-yes:disabled{opacity:.6}
+.stk-hint{display:block;font-size:10.5px;color:var(--mut,#6d6f78);margin-top:4px}
 .stk-zeromini{font-size:11.5px;color:var(--mut,#6d6f78);margin-top:6px}
 .stk-done{background:var(--bg,#f2f3f5);border-radius:15px;padding:11px 12px;margin:0 0 8px;
   border-right:3px solid var(--ok,#23a55a)}
@@ -13518,12 +13568,18 @@ document.addEventListener("click", function (ev) {
         h = rows.map(function (p) {
           var minNote = (p.min > 0 && p.qty <= p.min)
             ? '<span class="stk-zeromini">🔴 الكمية المسجلة عند حد النقص (' + p.qty + ' ≤ ' + p.min + ')</span>' : "";
+          /* ختم 119: الوحدة من اسم السلعة (علبة لـ parquet/pierre، قطعة/كرتون لغيرهما) */
+          var _unit = "";
+          try { if (typeof unitOf === "function") _unit = String(unitOf(p.name) || ""); } catch (_uE) {}
           return '<div class="stk-row" data-id="' + p.id + '">'
             + '<div class="stk-top"><div class="stk-info"><b>' + esc(p.name) + '</b>'
-            + '<span>⚖️ المسجل حالياً: <b>' + p.qty + '</b>'
+            + '<span>⚖️ المتوقع في الرف: <b>' + p.qty + (_unit ? " " + _unit : "") + '</b>'
             + (p.min > 0 ? " · 📊 الحد الأدنى: " + p.min : "")
-            + (p.location ? " · 📍 " + esc(p.location) : "") + '</span>' + minNote + '</div>'
-            + '<div class="stk-act"><input type="number" class="stk-in" inputmode="numeric" min="0" '
+            + (p.location ? " · 📍 " + esc(p.location) : "") + '</span>'
+            + '<span class="stk-hint">عدد العلب في الرف مطابق؟ اضغط «✅ نعم» مباشرة — مختلف؟ اكتب العدد الصحيح ثم «💾 حفظ»</span>' + minNote + '</div>'
+            + '<div class="stk-act">'
+            + '<button type="button" class="btn mini stk-yes" data-id="' + p.id + '" data-qty="' + (+p.qty || 0) + '">✅ نعم</button>'
+            + '<input type="number" class="stk-in" inputmode="numeric" min="0" '
             + 'placeholder="العدّ الفعلي" data-id="' + p.id + '">'
             + '<button type="button" class="btn mini stk-save" data-id="' + p.id + '">💾 حفظ</button></div></div>'
             + '</div>';
@@ -13551,6 +13607,12 @@ document.addEventListener("click", function (ev) {
     body.querySelectorAll(".stk-save").forEach(function (b) {
       b.addEventListener("click", function () { saveItem(+b.getAttribute("data-id"), b); });
     });
+    /* ختم 119: «نعم» — الكمية الفعلية = المتوقعة نفسها، بلا كتابة */
+    body.querySelectorAll(".stk-yes").forEach(function (b) {
+      b.addEventListener("click", function () {
+        saveItemQty(+b.getAttribute("data-id"), parseInt(b.getAttribute("data-qty"), 10) || 0, b);
+      });
+    });
     body.querySelectorAll(".stk-in").forEach(function (inp) {
       inp.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter") {
@@ -13566,16 +13628,30 @@ document.addEventListener("click", function (ev) {
     var row = document.querySelector('.stk-row[data-id="' + pid + '"]');
     var inp = row ? row.querySelector(".stk-in") : null;
     var val = inp ? String(inp.value || "").trim() : "";
-    if (val === "" || isNaN(Number(val))) { toast("اكتب العدّ الفعلي للسلعة أولاً.", true); return; }
+    if (val === "" || isNaN(Number(val))) { toast("اكتب العدّ الفعلي للسلعة أولاً — أو اضغط «نعم» إن كان مطابقاً.", true); return; }
     var qty = parseInt(val, 10);
     if (isNaN(qty) || qty < 0) { toast("الكمية الفعلية لا تقبل قيماً سالبة.", true); return; }
+    saveItemQty(pid, qty, btn);
+  }
+
+  /* ختم 119: الحفظ الفعلي — يستقبل الكمية صراحة (من «نعم» أو من الحقل) */
+  function saveItemQty(pid, qty, btn) {
+    if (isNaN(qty) || qty < 0) { toast("الكمية الفعلية لا تقبل قيماً سالبة.", true); return; }
     if (!guard("stk:" + pid)) return;
+    var row = document.querySelector('.stk-row[data-id="' + pid + '"]');
+    /* هل الكمية المحفوظة مطابقة للمتوقعة؟ (زر «نعم» أو صادف الحقل العدد نفسه) */
+    var _same = false;
+    try {
+      var _rec = null;
+      (W.data && W.data.remaining || []).some(function (p) { if (p.id === pid) { _rec = p; return true; } return false; });
+      _same = !!(_rec && _rec.qty != null && parseInt(_rec.qty, 10) === qty);
+    } catch (_se) {}
     if (btn) { btn.disabled = true; btn.textContent = "جارٍ الحفظ…"; }
     api("/api/stocktake/set", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ product_id: pid, quantity: qty, reason: W.reason || "" })
     }).then(function (d) {
-      toast("⚖️ " + (d.message || "تم الحفظ."));
+      toast("⚖️ " + (d.message || "تم الحفظ.") + (_same ? " — مطابق ✅" : ""));
       try { if (typeof window.loadInventory === "function") window.loadInventory(); } catch (e2) {}
       /* اختفاء فوري: أزل الصف من القائمة محلياً وحدّث العدّادات قبل انتظار التحديث */
       var d2 = W.data;
@@ -13617,7 +13693,8 @@ document.addEventListener("click", function (ev) {
   window.addEventListener("focus", function () {
     try { if (W.open) refresh(); } catch (e) {}
   });
-  try { ensureEntry(); } catch (e) {}
+  /* ختم 119: الظهور الفوري عند الإقلاع — لا انتظار أول نبضة 4 ثوانٍ */
+  try { var _b0 = ensureEntry(); if (_b0) _b0.style.display = canSee() ? "" : "none"; } catch (e) {}
 })();
 
 </script>
