@@ -2622,14 +2622,14 @@ def _db_v180_user_dep_tables():
         release_connection(conn)
 
 
-def _db_v57_restore_user_deps(cur, data):
+def _db_v57_restore_user_deps(cur, data, strict=True, deps_override=None):
     """v57: استعادة عامة لكل جداول FK→users الموجودة في النسخة
     (التشات، المصروفات، الصلاحيات، OTP، تذكر الدخول...). حذف users أعلاه
     مسحها بالـ CASCADE فتُعاد هنا بترتيب توبولوجي بينها (المجموعة قبل رسائلها)،
     مع تقاطع الأعمدة مع المخطط الفعلي (لا يُسقط جدول أحدث/أقدم) وsavepoint
-    لكل جدول (سطر شاذ يُتخطى ولا يُسقط الاستيراد) وتصفير تسلسلات id.
-    يعيد عدد الصفوف المستعادة إجمالاً."""
-    deps = data.get("user_deps")
+    لكل جدول (وفي الوضع الصارم strict=True يُرفع الخطأ للتراجع الذري الكامل)
+    وتصفير تسلسلات id. يعيد عدد الصفوف المستعادة إجمالاً."""
+    deps = deps_override if deps_override is not None else data.get("user_deps")
     if not isinstance(deps, dict):
         return 0
     deps = {k: v for k, v in deps.items() if isinstance(v, list) and v}
@@ -2637,12 +2637,14 @@ def _db_v57_restore_user_deps(cur, data):
         return 0
     # ترتيب توبولوجي من قيود المخطط: الطفل يُدرج بعد الأب الذي يشير إليه
     _order = sorted(deps.keys())
+    cur.execute("SAVEPOINT sv_dep_topo")
     try:
         cur.execute("SELECT conrelid::regclass::text, confrelid::regclass::text "
                     "FROM pg_constraint WHERE contype = 'f'")
         _norm = lambda x: str(x).replace('"', '').split('.')[-1]
         _pairs = [(_norm(a), _norm(b)) for a, b in cur.fetchall()
                   if _norm(a) in deps and _norm(b) in deps and _norm(a) != _norm(b)]
+        cur.execute("RELEASE SAVEPOINT sv_dep_topo")
         if _pairs:
             _indeg = {t: 0 for t in deps}
             _adj = {t: [] for t in deps}
@@ -2660,54 +2662,79 @@ def _db_v57_restore_user_deps(cur, data):
                         _q.append(_n)
             _order += [t for t in sorted(deps) if t not in _order]
     except Exception as _fk_err:
+        cur.execute("ROLLBACK TO SAVEPOINT sv_dep_topo")
         logging.warning("[BACKUP][v57] ترتيب توبولوجي فشل — أبجدي: " + str(_fk_err))
     total = 0
+    _failed = []
     for _t in _order:
         rows = deps.get(_t) or []
         _sv = "sv_dep_" + "".join(c if c.isalnum() else "_" for c in _t)[:40]
+        cur.execute("SAVEPOINT " + _sv + "_prep")
         try:
             cur.execute("SELECT column_name FROM information_schema.columns "
                         "WHERE table_schema='public' AND table_name=%s", (_t,))
             _cols = {r[0] for r in cur.fetchall()}
-            if not _cols:
+            cur.execute("RELEASE SAVEPOINT " + _sv + "_prep")
+        except Exception as _ce:
+            cur.execute("ROLLBACK TO SAVEPOINT " + _sv + "_prep")
+            logging.warning("[BACKUP][v57] جدول " + _t + ": فشل تجهيز — " + str(_ce))
+            if strict:
+                raise RuntimeError("فشل تجهيز جدول تابع " + _t + ": " + str(_ce)[:200])
+            continue
+        if not _cols:
+            if strict and rows:
+                _failed.append((_t, len(rows), "الجدول غير موجود في المخطط"))
+            continue
+        _bad_in_t = [i for i, r in enumerate(rows) if not isinstance(r, dict)]
+        if _bad_in_t:
+            if strict:
+                raise ValueError("صفوف غير صالحة (ليست dict) في جدول " + _t + ": " + str(len(_bad_in_t)))
+            rows = [r for r in rows if isinstance(r, dict)]
+            if not rows:
                 continue
-            _keys = [k for k in rows[0].keys() if k in _cols]
-            if not _keys:
-                continue
-            _colsql = ", ".join('"' + k + '"' for k in _keys)
-            _ph = ", ".join(["%s"] * len(_keys))
-            cur.execute("SAVEPOINT " + _sv)
-            try:
-                # v193: دمج إضافي — لا DELETE نهائياً: الكلمات والجلسات والتشات
-                # والمصروفات والصلاحيات القائمة لا تُمس، والناقص يُستكمل من النسخة
-                cur.executemany('INSERT INTO "' + _t + '" (' + _colsql + ') VALUES (' + _ph + ') '
-                                'ON CONFLICT DO NOTHING',
-                                [tuple(r.get(k) for k in _keys) for r in rows])
-                total += len(rows)
-            except Exception as _te:
-                cur.execute("ROLLBACK TO SAVEPOINT " + _sv)
-                logging.warning("[BACKUP][v57] جدول " + _t + ": تخطي " + str(len(rows)) + " صف — " + str(_te))
+        _keys = [k for k in rows[0].keys() if k in _cols]
+        if not _keys:
+            if strict and rows:
+                _failed.append((_t, len(rows), "لا توجد أعمدة مشتركة مع المخطط"))
+            continue
+        _colsql = ", ".join('"' + k.replace('"', '') + '"' for k in _keys)
+        _ph = ", ".join(["%s"] * len(_keys))
+        cur.execute("SAVEPOINT " + _sv)
+        try:
+            # v193: دمج إضافي — لا DELETE نهائياً: الكلمات والجلسات والتشات
+            # والمصروفات والصلاحيات القائمة لا تُمس، والناقص يُستكمل من النسخة
+            cur.executemany('INSERT INTO "' + _t + '" (' + _colsql + ') VALUES (' + _ph + ') '
+                            'ON CONFLICT DO NOTHING',
+                            [tuple(r.get(k) for k in _keys) for r in rows])
             cur.execute("RELEASE SAVEPOINT " + _sv)
-            # ── v57: تصفير التسلسل داخل savepoint خاص — أي خطأ هنا (عمود id
-            # غائب كما جرى مع notification_reads) كان يجهض المعاملة كلها
-            # بصمت ويُسقط كل الجداول التالية، لأن except: pass يبتلع الخطأ
-            # دون تراجع عن حالة الإجهاد في PostgreSQL.
+            total += len(rows)
+        except Exception as _te:
+            cur.execute("ROLLBACK TO SAVEPOINT " + _sv)
+            logging.warning("[BACKUP][v57] جدول " + _t + ": تخطي " + str(len(rows)) + " صف — " + str(_te))
+            if strict:
+                raise RuntimeError("فشل استعادة جدول تابع " + _t + " (" + str(len(rows)) + " صف): " + str(_te)[:200])
+            _failed.append((_t, len(rows), str(_te)[:120]))
+        # ── v57: تصفير التسلسل داخل savepoint خاص — أي خطأ هنا (عمود id
+        # غائب كما جرى مع notification_reads) كان يجهض المعاملة كلها
+        # بصمت ويُسقط كل الجداول التالية، لأن except: pass يبتلع الخطأ
+        # دون تراجع عن حالة الإجهاد في PostgreSQL.
+        try:
+            cur.execute("SAVEPOINT " + _sv + "_seq")
             try:
-                cur.execute("SAVEPOINT " + _sv + "_seq")
-                try:
-                    cur.execute("SELECT pg_get_serial_sequence(%s, 'id')", (_t,))
-                    _seq = cur.fetchone()[0]
-                    if _seq and "id" in _cols:
-                        cur.execute('SELECT COALESCE(MAX(id), 0) FROM "' + _t + '"')
-                        _mx = cur.fetchone()[0] or 0
-                        cur.execute("SELECT setval(%s, %s, %s)", (_seq, _mx if _mx > 0 else 1, _mx > 0))
-                except Exception:
-                    cur.execute("ROLLBACK TO SAVEPOINT " + _sv + "_seq")
+                cur.execute("SELECT pg_get_serial_sequence(%s, 'id')", (_t,))
+                _seq = cur.fetchone()[0]
+                if _seq and "id" in _cols:
+                    cur.execute('SELECT COALESCE(MAX(id), 0) FROM "' + _t + '"')
+                    _mx = cur.fetchone()[0] or 0
+                    cur.execute("SELECT setval(%s, %s, %s)", (_seq, _mx if _mx > 0 else 1, _mx > 0))
                 cur.execute("RELEASE SAVEPOINT " + _sv + "_seq")
             except Exception:
-                pass
-        except Exception as _ce:
-            logging.warning("[BACKUP][v57] جدول " + _t + ": فشل تجهيز — " + str(_ce))
+                cur.execute("ROLLBACK TO SAVEPOINT " + _sv + "_seq")
+        except Exception:
+            pass
+    if strict and _failed:
+        raise RuntimeError("تعذر استعادة جداول تابعة دون فقدان بيانات: " +
+                           ", ".join(f"{t} ({n}: {r})" for t, n, r in _failed))
     return total
 
 
@@ -2812,15 +2839,16 @@ def db_export_backup():
         release_connection(conn)
 
 
-def _v180_pwa_table_insert(cur, table, rows, restored_uids, null_link=False, remap_fn=None):
+def _v180_pwa_table_insert(cur, table, rows, restored_uids, null_link=False, remap_fn=None,
+                           strict=True, require_user=False):
     """v180: إدخال صفوف جداول المصادقة من النسخة مع حماية الروابط.
 
-    pwa_auth/pwa_sessions: user_id إلزامي (FK) — الصف الذي لا مستخدم له في
-    القاعدة المستعادة يُتخطى (وإلا رفض قيد FK يُسقط الاستيراد كله).
+    pwa_auth/pwa_sessions: user_id إلزامي (FK) — لا تُستورد جلسة أو صلاحية
+    دون وجود المستخدم المرتبط بها. في الوضع الصارم strict=True يُرفع خطأ
+    ليتراجع الاستيراد ذرياً بدل التجاهل الصامت.
     pwa_registrations: user_id يجوز أن يصير NULL (سلوك ON DELETE SET NULL نفسه).
-    أسماء الأعمدة تؤخذ من ملف النسخة نفسه فتطابق مخطط القاعدة دائماً.
-    ختم 115: remap_fn — مراجع الحسابات المدموجة تتبع الناجي تلقائياً
-    (كلمة الدخول والجلسات والتسجيلات تنتقل للحساب الحي، لا تُتخطى).
+    أسماء الأعمدة تُقاطع مع مخطط القاعدة الفعلي.
+    ختم 115: remap_fn — مراجع الحسابات المدموجة تتبع الناجي تلقائياً.
     """
     _n = 0
     if not rows:
@@ -2832,26 +2860,40 @@ def _v180_pwa_table_insert(cur, table, rows, restored_uids, null_link=False, rem
                     "WHERE table_schema='public' AND table_name=%s", (table,))
         _live_cols = {r[0] for r in cur.fetchall()}
         cur.execute("RELEASE SAVEPOINT v180_cols_check")
-    except Exception:
+    except Exception as _ce:
         cur.execute("ROLLBACK TO SAVEPOINT v180_cols_check")
+        if strict:
+            raise RuntimeError("تعذر فحص أعمدة جدول " + table + ": " + str(_ce)[:160])
         return 0
     if not _live_cols:
+        if strict and rows:
+            raise RuntimeError("جدول المصادقة غير موجود في المخطط: " + table)
         return 0
     _sv = "v180_ins_" + "".join(c if c.isalnum() else "_" for c in table)[:32]
-    for _r in rows or []:
+    for _idx, _r in enumerate(rows or []):
         if not isinstance(_r, dict):
+            if strict:
+                raise ValueError(f"صف غير صالح في جدول {table} (الموضع {_idx}): ليس dict")
             continue
         _cols = [c for c in _r.keys() if c in _live_cols]
         if not _cols:
+            if strict:
+                raise ValueError(f"صف بلا أعمدة متطابقة في جدول {table} (الموضع {_idx})")
             continue
         _vals = [_r.get(_c) for _c in _cols]
+        if require_user and ("user_id" not in _cols or _r.get("user_id") is None):
+            raise ValueError(f"رفض استيراد صف في {table} (الموضع {_idx}) بدون user_id مرتبط بمستخدم موجود")
         if "user_id" in _cols:
             _rid = _r.get("user_id")
             if remap_fn is not None and _rid is not None:
                 _rid = remap_fn(_rid)
                 _vals[_cols.index("user_id")] = _rid
             if _rid not in restored_uids:
+                if require_user:
+                    raise ValueError(f"رفض استيراد صف في {table} (الموضع {_idx}): المستخدم #{_rid} غير موجود في users")
                 if not null_link:
+                    if strict:
+                        raise ValueError(f"رفض استيراد صف في {table} (الموضع {_idx}): المستخدم #{_rid} غير موجود في users")
                     continue
                 _vals[_cols.index("user_id")] = None
         _colsql = ", ".join('"' + c.replace('"', '') + '"' for c in _cols)
@@ -2866,6 +2908,8 @@ def _v180_pwa_table_insert(cur, table, rows, restored_uids, null_link=False, rem
         except Exception as _ins_err:
             cur.execute("ROLLBACK TO SAVEPOINT " + _sv)
             logging.warning("[IMPORT][v180] تخطي صف في " + table + ": " + str(_ins_err)[:120])
+            if strict:
+                raise RuntimeError(f"فشل إدراج صف في {table} (الموضع {_idx}): " + str(_ins_err)[:200])
     return _n
 
 
@@ -2899,7 +2943,7 @@ def _inventory_category_summary(rows):
                      for k in ("motif", "12060", "plante", "parquet", "pierre", "other"))
 
 
-def db_import_backup(data):
+def db_import_backup(data, strict=True):
     """Restore data from a backup dict. Returns summary string.
 
     Uses executemany for bulk inserts — much faster than row-by-row.
@@ -2922,7 +2966,38 @@ def db_import_backup(data):
          كمية صفر بدل فشل FK.
       4) تفريغ أسماء المستخدمين المكررة قبل الفهرس الفريد الجزئي.
     الاستيراد يبقى ذريًا: أي فشل غير متوقع = rollback كامل بلا ضرر.
+    strict=True (افتراضي): أي صف تالف أو فشل إدراج يرفع خطأ ويتراجع ذرياً.
     """
+    if not isinstance(data, dict):
+        raise ValueError("ملف النسخة الاحتياطية ليس قاموس JSON صالحاً.")
+    if strict:
+        _req_id_tables = ("users", "products", "transactions", "invoices",
+                          "invoice_items", "extraction_requests",
+                          "incoming_orders", "pending_deliveries")
+        for _tn in _req_id_tables:
+            _tv = data.get(_tn)
+            if _tv is None:
+                continue
+            if not isinstance(_tv, list):
+                raise ValueError(f"حقل {_tn} في النسخة الاحتياطية ليس قائمة صالحة.")
+            for _i, _row in enumerate(_tv):
+                if not isinstance(_row, dict):
+                    raise ValueError(f"صف غير صالح في جدول {_tn} (الموضع {_i}): ليس كائناً.")
+                if _row.get("id") is None:
+                    raise ValueError(f"صف بدون معرّف id في جدول {_tn} (الموضع {_i}).")
+                if _tn == "invoice_items" and _row.get("invoice_id") is None:
+                    raise ValueError(f"عنصر فاتورة بدون invoice_id (الموضع {_i}).")
+        for _atn in ("pwa_auth", "pwa_sessions", "pwa_registrations"):
+            _atv = data.get(_atn)
+            if _atv is None:
+                continue
+            if not isinstance(_atv, list):
+                raise ValueError(f"حقل {_atn} في النسخة الاحتياطية ليس قائمة صالحة.")
+            for _i, _row in enumerate(_atv):
+                if not isinstance(_row, dict):
+                    raise ValueError(f"صف غير صالح في جدول {_atn} (الموضع {_i}): ليس كائناً.")
+                if _atn in ("pwa_auth", "pwa_sessions") and _row.get("user_id") is None:
+                    raise ValueError(f"صف في جدول {_atn} بدون user_id (الموضع {_i}) — لا تُستورد جلسة أو كلمة دخول بلا مستخدم.")
     conn = get_connection()
     try:
         with conn.cursor() as cur:
@@ -2988,7 +3063,9 @@ def db_import_backup(data):
             # يُسقط الاستيراد كله (ملفات ناقصة أو محرّرة يدوياً).
             users = [u for u in users
                      if isinstance(u, dict) and u.get("id") is not None]
-            _remap = {}           # v87.1: معرف مكرر (خاسر) → معرف الناجي
+            _remap = {}           # v87.1: معرف مكرر داخل النسخة → الناجي داخل النسخة
+            _remap_to_live = {}   # تدقيق نهائي: معرف النسخة → معرّف حي نهائي (لا يُعبر بعده أبداً)
+            _remap_id_alloc = {}  # تدقيق نهائي: معرف النسخة المتعارض مع id حي → معرّف جديد مخصص
             _canonical_ids = set()
             _used_usernames = set()
             # ختم 115: عدّادات تقرير الاستيراد — مهما كان شكل النسخة
@@ -3013,10 +3090,14 @@ def db_import_backup(data):
                     if _tg is not None:
                         _seen[_tg] = u  # last occurrence wins (freshest state)
                     else:
-                        _seen[("none", str(u.get("id")))] = u
                         _em = u.get("email")
-                        if _em:
-                            _seen_email[str(_em).strip().lower()] = u
+                        _em_k = str(_em).strip().lower() if _em else ""
+                        if _em_k:
+                            _prev = _seen_email.get(_em_k)
+                            if _prev is not None:
+                                _seen.pop(("none", str(_prev.get("id"))), None)
+                            _seen_email[_em_k] = u
+                        _seen[("none", str(u.get("id")))] = u
                 users = list(_seen.values())
                 _canonical_ids = {u["id"] for u in users}
                 # v87.1: كل معرف ضاع بفك التكرار يُربط بحساب نفس الشخص الناجي
@@ -3091,8 +3172,8 @@ def db_import_backup(data):
                         # رفض FK «Key (user_id)=(x) is not present in users».
                         _live_id = _live_id_by_tg.get(u.get("telegram_id"))
                         if (_live_id is not None and u["id"] != _live_id
-                                and u["id"] not in _remap):
-                            _remap[u["id"]] = _live_id
+                                and u["id"] not in _remap_to_live):
+                            _remap_to_live[u["id"]] = _live_id
                         # v193: موجود حياً — استكمال الناقص فقط، لا مساس بالقائم
                         # (telegram_id = None يذهب لمسار الإدراج: لا يوثق أنه
                         # نفس صف حي، والمطابقة بـ = NULL لا تصيب شيئاً أصلاً).
@@ -3150,8 +3231,8 @@ def db_import_backup(data):
                     if _em_l and _em_l in _live_id_by_email:
                         _live_eid = _live_id_by_email[_em_l]
                         if (u.get("id") is not None and u.get("id") != _live_eid
-                                and u.get("id") not in _remap):
-                            _remap[u["id"]] = _live_eid
+                                and u.get("id") not in _remap_to_live):
+                            _remap_to_live[u["id"]] = _live_eid
                         _sets, _vals = [], []
                         _un115 = _normalize_username(u.get("username"))
                         if (_un115 and "username" in _live_ucols
@@ -3177,26 +3258,60 @@ def db_import_backup(data):
                         _mg_pairs_em.append((u.get("id"), _live_eid))
                         _used_emails.add(_em_l)
                         continue
-                    # ── ختم 115: نفس المعرف موجود حياً = نفس الصف — دمج لا إسقاط صامت ──
-                    # (كان ON CONFLICT (id) DO NOTHING يهمل الصف بهدوء فيضيع
-                    # بياناته ويُفهم من التقرير أنه «استُورد» — الآن يُدمَج صراحة)
-                    if u.get("id") is not None and u.get("id") in _live_ids:
-                        _sets, _vals = [], []
-                        for _c in ("email", "first_name", "can_extract"):
-                            if _c in _live_ucols and u.get(_c) is not None:
-                                if _c == "email":
-                                    _v_l = str(u.get("email")).strip().lower()
-                                    if _v_l in _live_emails or _v_l in _used_emails:
-                                        _dropped_emails += 1
-                                        continue
-                                    _used_emails.add(_v_l)
-                                _sets.append(_c + " = COALESCE(" + _c + ", %s)")
-                                _vals.append(u.get(_c))
-                        if _sets:
-                            cur.execute("UPDATE users SET " + ", ".join(_sets)
-                                        + " WHERE id = %s", _vals + [u["id"]])
-                        _n_mg_id += 1
-                        continue
+                    # ── ختم 115 + تدقيق نهائي: تعارض المعرف الحي ──
+                    # إذا كان id موجوداً حياً: نتحقق إن كان نفس الشخص فعلاً
+                    # (نفس username غير فارغ مع telegram_id=None لكليهما، أو نفس
+                    # telegram_id/email — وكلاهما يُطابق أعلاه أصلاً). إن كان
+                    # شخصاً مختلفاً (مثلاً المالك المزروع id=1 مع مستخدم النسخة id=1)
+                    # لا ندمجهما ولا نفقد الحساب، بل نُخصّص له معرّفاً جديداً من
+                    # التسلسل ونربط كل مراجع معرّفه القديم به عبر _remap!
+                    _target_id = u["id"]
+                    if _target_id is not None and _target_id in _live_ids:
+                        _same_person = False
+                        _lv_info = _live_by_id.get(_target_id) if "_live_by_id" in locals() else None
+                        if _lv_info is None:
+                            cur.execute("SELECT telegram_id, lower(email), lower(username) FROM users WHERE id = %s", (_target_id,))
+                            _lv_info = cur.fetchone()
+                        _b_tg = u.get("telegram_id")
+                        _b_em = str(u.get("email")).strip().lower() if u.get("email") else ""
+                        _b_un = (_normalize_username(u.get("username")) or "").lower()
+                        if _lv_info is not None:
+                            _l_tg, _l_em, _l_un = _lv_info[0], (_lv_info[1] or ""), (_lv_info[2] or "")
+                            if _b_tg is None and _l_tg is None and not _b_em and not _l_em and _b_un and _b_un == _l_un:
+                                _same_person = True
+                            elif _b_tg is None and _l_tg is None and not _b_em and not _l_em and not _b_un and not _l_un:
+                                _same_person = True
+                        if _same_person:
+                            _sets, _vals = [], []
+                            for _c in ("email", "first_name", "can_extract"):
+                                if _c in _live_ucols and u.get(_c) is not None:
+                                    if _c == "email":
+                                        _v_l = str(u.get("email")).strip().lower()
+                                        if _v_l in _live_emails or _v_l in _used_emails:
+                                            _dropped_emails += 1
+                                            continue
+                                        _used_emails.add(_v_l)
+                                    _sets.append(_c + " = COALESCE(" + _c + ", %s)")
+                                    _vals.append(u.get(_c))
+                            if _sets:
+                                cur.execute("UPDATE users SET " + ", ".join(_sets)
+                                            + " WHERE id = %s", _vals + [_target_id])
+                            _n_mg_id += 1
+                            continue
+                        # شخص مختلف يحمل نفس المعرّف — خصّص معرّفاً جديداً ولا تفقد الحساب
+                        cur.execute("SELECT GREATEST((SELECT COALESCE(MAX(id), 1) FROM users), %s)",
+                                    (max((x["id"] for x in users if isinstance(x.get("id"), int)), default=1),))
+                        _base_max = cur.fetchone()[0] or 1
+                        cur.execute("SELECT setval('users_id_seq', GREATEST(COALESCE((SELECT last_value FROM users_id_seq), 1), %s))",
+                                    (_base_max,))
+                        cur.execute("SELECT nextval('users_id_seq')")
+                        _new_uid = cur.fetchone()[0]
+                        while _new_uid in _live_ids or _new_uid in _canonical_ids:
+                            cur.execute("SELECT nextval('users_id_seq')")
+                            _new_uid = cur.fetchone()[0]
+                        _remap_id_alloc[_target_id] = _new_uid
+                        _target_id = _new_uid
+                        _canonical_ids.add(_new_uid)
                     _un = _normalize_username(u.get("username"))
                     if _un:
                         if _un.lower() in _used_usernames:
@@ -3207,7 +3322,12 @@ def db_import_backup(data):
                             _used_usernames.add(_un.lower())
                     _uvals = []
                     for _c in _ucols:
-                        _v = u.get(_c)
+                        if _c == "id":
+                            _v = _target_id
+                        elif _c == "username":
+                            _v = _un
+                        else:
+                            _v = u.get(_c)
                         if _c == "email" and _v is not None:
                             # ختم 112-إصلاح: بريد محجوز لمستخدم حي أو مكرر داخل
                             # النسخة → الصف يُدرَج بلا بريد ولا يُسقط الاستيراد
@@ -3230,9 +3350,8 @@ def db_import_backup(data):
                         "VALUES (" + ", ".join(["%s"] * len(_ucols)) + ") "
                         "ON CONFLICT (id) DO NOTHING", rows)
                     _n_usr_new = len(rows)
+                _canonical_ids |= _live_ids
                 # ختم 115: التسلسل لا يُخفَض أبداً — أعلى معرف حي أو مستورد
-                # (القديم setval(max_uid) كان يخفض التسلسل لو كانت القاعدة تحمل
-                # معرفات أعلى من النسخة فيصطدم التسجيل الجديد بمعرفات موجودة)
                 cur.execute("SELECT setval('users_id_seq', GREATEST("
                             "(SELECT COALESCE(MAX(id), 1) FROM users), %s))",
                             (max(u["id"] for u in users),))
@@ -3343,15 +3462,19 @@ def db_import_backup(data):
             _orphan_pids = set()
 
             def _ref_uid(v):
-                """معرف مستخدم: مكرر → الناجي النهائي بسلسلة كاملة (ختم 113:
-                ‎68→30→1 تنتهي عند 1 بدل مستوى واحد يُرجع 30 غير المُدرج فيرفض
-                FK)؛ يتيم → يُحصر للstub؛ سليم → كما هو."""
+                """معرف مستخدم: فك تكرار داخل النسخة ← مطابقة حي نهائية (_remap_to_live)
+                ← تخصيص معرّف جديد عند تعارض id (_remap_id_alloc) — بلا عبور خاطئ
+                من معرّف حي إلى مستخدم آخر."""
                 if v is None:
                     return None
                 _seen_r = set()
                 while v in _remap and v not in _seen_r:
                     _seen_r.add(v)
                     v = _remap[v]
+                if v in _remap_to_live:
+                    v = _remap_to_live[v]
+                elif v in _remap_id_alloc:
+                    v = _remap_id_alloc[v]
                 if v not in _canonical_ids:
                     _orphan_uids.add(v)
                 return v
@@ -3499,6 +3622,7 @@ def db_import_backup(data):
         # الإدراج، وتُحدَّث _restored_uids قبل جداول المصادقة فتنجو جلساتها
         # وكلماتها أيضاً بدل تخطيها.
         _user_fk_cols = set()
+        cur.execute("SAVEPOINT fk_query_113")
         try:
             cur.execute(
                 "SELECT conrelid::regclass::text, a.attname "
@@ -3508,7 +3632,9 @@ def db_import_backup(data):
                 "WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass")
             for _r in cur.fetchall():
                 _user_fk_cols.add((str(_r[0]).replace('"', "").split(".")[-1], _r[1]))
+            cur.execute("RELEASE SAVEPOINT fk_query_113")
         except Exception as _fkq_err:
+            cur.execute("ROLLBACK TO SAVEPOINT fk_query_113")
             logging.warning("[IMPORT][ختم 113-إصلاح] فحص أعمدة FK→users فشل — قائمة احتياطية: "
                             + str(_fkq_err)[:120])
         if not _user_fk_cols:
@@ -3518,37 +3644,54 @@ def db_import_backup(data):
                              for c in ("user_id", "worker_id", "admin_id", "requester_id")}
 
         def _res113(v):
-            """سلسلة إعادة الربط كاملة (68→30→1 تنتهي عند 1) — ختم 113-إصلاح."""
+            """سلسلة إعادة الربط كاملة (فك التكرار ← حي نهائي ← تخصيص معرّف جديد) — تدقيق نهائي."""
             _seen113 = set()
             while v is not None and v in _remap and v not in _seen113:
                 _seen113.add(v)
                 v = _remap[v]
+            if v in _remap_to_live:
+                return _remap_to_live[v]
+            if v in _remap_id_alloc:
+                return _remap_id_alloc[v]
             return v
 
         _deps_src = data.get("user_deps")
+        _deps_remapped = {}
         _deps_orphans = set()
         _deps_relinked = 0
         if isinstance(_deps_src, dict):
             try:
                 for _t, _trows in _deps_src.items():
                     if not isinstance(_trows, list):
+                        if strict and _trows is not None:
+                            raise ValueError(f"جدول user_deps.{_t} ليس قائمة صالحة")
                         continue
+                    _new_rows = []
                     for _r in _trows:
                         if not isinstance(_r, dict):
+                            if strict:
+                                raise ValueError(f"صف غير صالح في user_deps.{_t}: ليس dict")
                             continue
-                        for _k in list(_r.keys()):
+                        _rc = dict(_r)
+                        for _k in list(_rc.keys()):
                             if (_t, _k) not in _user_fk_cols:
                                 continue
-                            _v0 = _r.get(_k)
+                            _v0 = _rc.get(_k)
                             _v1 = _res113(_v0)
                             if _v1 != _v0:
-                                _r[_k] = _v1
+                                _rc[_k] = _v1
                                 _deps_relinked += 1
                             if _v1 is not None and _v1 not in _restored_uids:
                                 _deps_orphans.add(_v1)
+                        _new_rows.append(_rc)
+                    _deps_remapped[_t] = _new_rows
+            except (ValueError, RuntimeError):
+                raise
             except Exception as _deps_walk_err:
                 logging.warning("[IMPORT][ختم 113-إصلاح] فحص مراجع user_deps فشل جزئياً: "
                                 + str(_deps_walk_err)[:120])
+                if strict:
+                    raise RuntimeError("فشل فحص مراجع user_deps: " + str(_deps_walk_err)[:160])
         for _oid in sorted(_deps_orphans,
                            key=lambda x: (0, x, "") if isinstance(x, int) else (1, 0, str(x))):
             cur.execute("SAVEPOINT dep_stub_113")
@@ -3566,6 +3709,8 @@ def db_import_backup(data):
                 logging.warning("[IMPORT][ختم 113-إصلاح] حساب مسترجع #" + str(_oid)
                                 + " فشل — صفوفه اليتيمة ستُتخطى لا تُسقط الاستيراد: "
                                 + str(_stub_err)[:120])
+                if strict:
+                    raise RuntimeError("فشل إنشاء حساب مسترجع #" + str(_oid) + ": " + str(_stub_err)[:160])
         if _deps_orphans:
             cur.execute("SAVEPOINT dep_seq_113")
             try:
@@ -3614,21 +3759,29 @@ def db_import_backup(data):
                     cur.execute("SELECT user_id, lower(username) FROM pwa_auth")
                     _live_auth = {r[0]: r[1] for r in cur.fetchall()}
                 cur.execute("RELEASE SAVEPOINT pa_live_115")
-            except Exception:
+            except Exception as _pa_live_err:
                 cur.execute("ROLLBACK TO SAVEPOINT pa_live_115")
+                if strict:
+                    raise RuntimeError("تعذر فحص جدول pwa_auth: " + str(_pa_live_err)[:160])
             for _r in _pwa_auth_rows:
                 if _live_auth_cols:
                     _cols_a = [c for c in _r.keys() if c in _live_auth_cols]
                 else:
                     _cols_a = list(_r.keys())
                 if "user_id" not in _cols_a or _r.get("user_id") is None:
+                    if strict:
+                        raise ValueError("رفض استيراد صف pwa_auth بدون user_id")
                     continue
                 _vals_a = [_r.get(_c) for _c in _cols_a]
                 _rid = _res113(_r.get("user_id"))
                 if _rid is None:
+                    if strict:
+                        raise ValueError("رفض استيراد صف pwa_auth بمعرف user_id فارغ بعد إعادة الربط")
                     continue
                 _vals_a[_cols_a.index("user_id")] = _rid
                 if _rid not in _restored_uids:
+                    if strict:
+                        raise ValueError(f"رفض استيراد كلمة دخول (pwa_auth) للمستخدم #{_rid}: المستخدم غير موجود")
                     continue
                 _colsql_a = ", ".join('"' + c.replace('"', '') + '"' for c in _cols_a)
                 _lu = _live_auth.get(_rid)
@@ -3652,6 +3805,8 @@ def db_import_backup(data):
                             cur.execute("ROLLBACK TO SAVEPOINT pa_owner_115")
                             logging.warning("[IMPORT][ختم 115] استبدال دخول المالك الثابت فشل — يبقى الدخول الثابت: "
                                             + str(_pa_err)[:120])
+                            if strict:
+                                raise RuntimeError("فشل تحديث دخول المالك في pwa_auth: " + str(_pa_err)[:160])
                     else:
                         _pwa_auth_kept += 1
                     continue
@@ -3668,12 +3823,16 @@ def db_import_backup(data):
                     cur.execute("ROLLBACK TO SAVEPOINT pa_row_115")
                     logging.warning("[IMPORT][ختم 115] صف دخول مستخدم #" + str(_rid)
                                     + " فشل — يُتخطى ولا يُسقط الاستيراد: " + str(_pa2_err)[:120])
+                    if strict:
+                        raise RuntimeError(f"فشل إدراج صف pwa_auth للمستخدم #{_rid}: " + str(_pa2_err)[:160])
         _pwa_auth_n = _pwa_auth_moved
         _pwa_sess_n = _v180_pwa_table_insert(cur, "pwa_sessions", _pwa_sess_src,
-                                             _restored_uids, remap_fn=_res113)
+                                             _restored_uids, remap_fn=_res113,
+                                             strict=strict, require_user=True)
         _pwa_regs_n = _v180_pwa_table_insert(cur, "pwa_registrations", _pwa_regs_src,
-                                             _restored_uids, null_link=True, remap_fn=_res113)
-        _deps_n = _db_v57_restore_user_deps(cur, data)  # v57: كل جداول users الديناميكية
+                                             _restored_uids, null_link=True, remap_fn=_res113,
+                                             strict=strict, require_user=False)
+        _deps_n = _db_v57_restore_user_deps(cur, data, strict=strict, deps_override=_deps_remapped)  # v57: كل جداول users الديناميكية
 
         # ── ختم 115: عدّ «بعد الاستيراد» للتقرير ──
         _post_counts = {}
