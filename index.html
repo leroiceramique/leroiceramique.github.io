@@ -761,7 +761,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
      الخادم إطلاقاً ولا على واجهات النسخة القديمة نفسها: تعمل من pagesboot
      الأقدم في الصفحة. حمايات: محاولة واحدة لكل إصدار (sessionStorage) ضد
      الحلقات، وعند فشل التحديث مرتين بانر ثابت يشرح الحل اليدوي بدل الصمت. */
-  window.CERAM_STAMP = "125";
+  window.CERAM_STAMP = "126";
   if (!ssoOt) (function () {
     var MINE = String(window.CERAM_STAMP || "");
     if (!MINE) return;
@@ -967,7 +967,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       الدخول بحساب Google</button>
     <p class="hint">حساب جديد؟ أرسل طلب انضمام وتُفعّل عضويتك بعد موافقة الإدارة<br>
       بعد التثبيت يعمل التطبيق من أيقونته على الشاشة الرئيسية<br>
-      <span style="opacity:.65">الإصدار 125</span></p>
+      <span style="opacity:.65">الإصدار 126</span></p>
   </div>
   <p class="reglink" id="lnkRegisterWrap" style="display:none"><a href="#" id="lnkRegister">🆕 حساب جديد — انضم كـ بائع أو عامل مخزون</a></p>
   <div class="card" id="regCard" style="display:none">
@@ -1083,7 +1083,10 @@ img{-webkit-user-drag:none;user-select:none}</style>
     <button id="btnSet" title="الإعدادات والملف الشخصي">⚙️</button>
     <img src="/icon.jpg" alt="">
     <div class="t"><b>مخزون السيراميك</b><span id="hUser">—</span></div>
-    <div class="gswrap"><span class="gsic">🔍</span><input id="gSearch" class="ginp" type="search" placeholder="ابحث عن سلعة أو مقاس… ثم Enter" autocomplete="off"></div>
+    <!-- ختم 126 بطلب المالك: صندوق البحث العالمي حُذف من الهيدر نهائياً —
+         كان يظهر أعلى كل الواجهات على كل الأزرار (بلاغ المالك: «محرك بحث
+         أعلى الشاشة يظهر على كل الأزرار بشكل كارثي»). بحث المخزون الحقيقي
+         #qSearch داخل واجهة المخزون باقٍ كما هو ولا شيء يتغير فيه. -->
     <div class="bellwrap"><button id="btnNotif" title="الإشعارات">🔔</button><span id="nBadge">0</span></div>
   </header>
   <main>
@@ -1098,7 +1101,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       <div id="homeOrd"><div class="row" id="homeOrdRow" style="cursor:pointer"><div class="info"><b>الطلبات</b><span>⏳ جارٍ تحديث عدد الطلبات…</span></div><span class="badge">عرض ←</span></div></div>
       <div id="homeOil"></div>
       <div id="installBox"></div>
-      <p class="hint" style="margin-top:16px;opacity:.65">الإصدار 125</p>
+      <p class="hint" style="margin-top:16px;opacity:.65">الإصدار 126</p>
     </section>
     <!-- المخزون -->
     <section class="view" id="v-inv">
@@ -5691,7 +5694,7 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "125";
+const APP_VER = "126";
 S.updDismissed = (function(){try{return localStorage.getItem("pwa_upd_seen")||""}catch(e){return ""}})();
 /* ─── v168: التحديث الذاتي — الإصلاح الدائم لتعارض «الإصدار قديم/الخادم جديد» ───
    نسخة Pages ملفها ثابت لا يتغير إلا بإعادة النشر اليدوي؛ لذا عند اكتشاف إصدار
@@ -10182,7 +10185,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
     bar.setAttribute("role", "note");
     bar.innerHTML = '<span class="ric">📦</span>'
       + '<span>سجّل كل حركة في التطبيق فوراً — التسجيل الفوري يمنع التقلبات بين التطبيق والمخزون الفعلي</span>';
-    document.body.insertBefore(bar, document.body.firstChild);
+    /* ختم 126 بطلب المالك: الشريط داخل قسم واجهة المخزون #v-inv نفسه —
+       إخفاؤه عن كل واجهة أخرى أصبح من قاعدة التنقل الأساسية
+       .view{display:none}.view.on{display:block} فلا يعتمد على CSS متأخر
+       ولا على أي JS على أي متصفح (نهاية التسرب إلى الرئيسية وكل الأزرار). */
+    var __invHost126 = document.getElementById("v-inv");
+    if (__invHost126) __invHost126.insertBefore(bar, __invHost126.firstChild);
+    else document.body.insertBefore(bar, document.body.firstChild);
     var setH = function () {
       try { document.documentElement.style.setProperty("--v141remind-h",
             Math.max(34, bar.offsetHeight) + "px"); } catch (e) {}
@@ -10195,7 +10204,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 </script>
 <style id="v141css">/* ═══ v141: شريط تذكير المخزون الثابت + الإنذار الأحمر عند كل فتح جديد ═══ */
 :root{--v141remind-h:34px}
-.v141remind{position:fixed;top:0;left:0;right:0;z-index:8;min-height:var(--v141remind-h);
+.v141remind{position:relative;z-index:8;min-height:var(--v141remind-h);
+  margin:0 0 10px;border-radius:0 0 14px 14px;
   display:flex;align-items:center;justify-content:center;gap:7px;padding:6px 12px;
   background:linear-gradient(90deg,#92400e,#d97706 30%,#f59e0b 50%,#d97706 70%,#92400e);
   color:#fff;font-size:12.5px;font-weight:700;line-height:1.45;text-align:center;
@@ -10204,7 +10214,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .v141remind span:last-child{min-width:0}
 @keyframes v141blink{0%,100%{opacity:1}50%{opacity:.4}}
 html[data-theme="dark"] .v141remind{background:linear-gradient(90deg,#7c2d12,#c2410c 35%,#ea580c 55%,#c2410c 75%,#7c2d12)}
-header{top:var(--v141remind-h) !important}
+header{top:0 !important}   /* ختم 126: الشريط داخل التدفق فلا حاجة لدفع الهيدر */
 /* v141: الإنذار الأحمر الثابت انتقل لمحرك v142 الذكي (طبقة v142css) */
 /* v140: بطاقة «تمت المعالجة مباشرة» في لوحة البلاغات (كما هي) */
 .bugai.fixmode{border-inline-start:4px solid #16a34a;background:linear-gradient(180deg,rgba(22,163,74,.09),transparent)}
@@ -13760,10 +13770,8 @@ document.addEventListener("click", function (ev) {
    يُخفى عن كل واجهة أخرى وينكسر أي فراغ ارتفاعي كان يحمّله الهيدر. ── */
 body:not(.lroi-on-inv) .v141remind{display:none !important}
 body:not(.lroi-on-inv){--v141remind-h:0px}
-/* الشريط fixed لا يحجز ارتفاعاً في التدفق — لذا الدفع الفعلي للتطبيق كله
-   أسفل الشريط في المخزون فقط: الهيدر يلتصق أسفل الشريط والمحتوى يبدأ بعده
-   بلا أي تداخل — نهاية «نصف الأزرار مخفي خلف الهيدر» */
-body.lroi-on-inv #app{margin-top:var(--v141remind-h,34px)}
+/* ختم 126: الشريط انتقل إلى داخل قسم المخزون (التدفق) فيحجز ارتفاعه
+   طبيعياً — دفع #app أصبح غير مطلوب وأُلغي (كان يخلق فراغاً مزدوجاً). */
 
 /* ── ختم 125 (2) بطلب المالك: أزرار رأس شاشة المخزون فوق البحث متساوية
    ولا تُقص — كانت تتكدس أفقياً فيظهر نصفها فقط و«إضافة سلعة» تلتف لسطرين
@@ -13815,6 +13823,14 @@ body.lroi-on-inv #app{margin-top:var(--v141remind-h,34px)}
   setInterval(apply, 1500);   /* شبكة أمان — أي تغيير يُلمَس خلال ثانية ونصف */
 })();
 </script>
+<!-- ═══ ختم 126: الشريط البرتقالي داخل واجهة المخزون فقط + حذف صندوق البحث من الهيدر ═══ -->
+<style id="lr-v126-css">
+/* ختم 126 بطلب المالك — الجذر: الشريط يُولد داخل #v-inv فإخفاؤه عن بقية
+   الواجهات يأتي من .view{display:none} الأساسية. القاعدتان أدناه حزام
+   أمان أخير على أي مسار استثنائي مهما كان المتصفح أو الكاش: */
+body > .v141remind{display:none !important}
+body:not(.lroi-on-inv) .v141remind{display:none !important}
+</style>
 <!-- ═══ ختم 124: صانع الصور الجاهزة + الإصلاح الجذري لزر «تغيير الصورة» ═══ -->
 <style id="lr-avp-124">
 #avPresetWrap{position:fixed;inset:0;z-index:9999;background:rgba(15,17,38,.55);
