@@ -7001,4 +7001,45 @@ button.wizFac .wfchg{font-size:10.5px;color:var(--mut);background:var(--card);
 })();
 }
 </script>
-
+<style id="v127guardcss">/* ═══ ختم 127 بطلب المالك: حصن نهائي — بلا محرك بحث علوي عالمي، والشريط البرتقالي داخل واجهة المخزون فقط ═══ */
+header .gswrap{display:none !important}
+body > .v141remind{display:none !important}
+</style>
+<script id="v127guard">
+/* ═══ ختم 127 بطلب المالك — حارس الواجهة النظيفة ═══
+   1) أي صندوق بحث عالمي محقون (v128: #gSearch/.gswrap) يُحذف فوراً أينما ظهر —
+      محرك البحث الوحيد والأصلي هو #qSearch داخل واجهة المخزون.
+   2) أي شريط برتقالي .v141remind خارج واجهة المخزون #v-inv يُحذف فوراً —
+      الشريط يظهر داخل قسم المخزون فقط ولا شيء آخر. */
+(function () {
+  "use strict";
+  var __pend = false;
+  function clean() {
+    try {
+      var gs = document.getElementById("gSearch");
+      if (gs) { var w = gs.closest(".gswrap") || gs; if (w.parentNode) w.parentNode.removeChild(w); }
+      var gws = document.querySelectorAll(".gswrap");
+      for (var i = 0; i < gws.length; i++) { var g = gws[i]; if (g.parentNode) g.parentNode.removeChild(g); }
+      var bars = document.querySelectorAll(".v141remind");
+      for (var j = 0; j < bars.length; j++) {
+        var b = bars[j];
+        try { if (!(b.closest && b.closest("#v-inv")) && b.parentNode) b.parentNode.removeChild(b); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  function schedule() {
+    if (__pend) return; __pend = true;
+    try {
+      (window.requestAnimationFrame || setTimeout)(function () { __pend = false; clean(); });
+    } catch (e) { __pend = false; try { clean(); } catch (e2) {} }
+  }
+  try { clean(); } catch (e) {}
+  try { document.addEventListener("DOMContentLoaded", schedule); } catch (e) {}
+  try { window.addEventListener("load", schedule); } catch (e) {}
+  /* مراقبة الحقن المتأخر: أي محاولة إعادة إدراج تُحذف في أول إطار */
+  try {
+    var mo = new MutationObserver(schedule);
+    mo.observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+})();
+</script>
