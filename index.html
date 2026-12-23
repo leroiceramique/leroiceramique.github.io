@@ -761,7 +761,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
      الخادم إطلاقاً ولا على واجهات النسخة القديمة نفسها: تعمل من pagesboot
      الأقدم في الصفحة. حمايات: محاولة واحدة لكل إصدار (sessionStorage) ضد
      الحلقات، وعند فشل التحديث مرتين بانر ثابت يشرح الحل اليدوي بدل الصمت. */
-  window.CERAM_STAMP = "124";
+  window.CERAM_STAMP = "125";
   if (!ssoOt) (function () {
     var MINE = String(window.CERAM_STAMP || "");
     if (!MINE) return;
@@ -967,7 +967,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       الدخول بحساب Google</button>
     <p class="hint">حساب جديد؟ أرسل طلب انضمام وتُفعّل عضويتك بعد موافقة الإدارة<br>
       بعد التثبيت يعمل التطبيق من أيقونته على الشاشة الرئيسية<br>
-      <span style="opacity:.65">الإصدار 124</span></p>
+      <span style="opacity:.65">الإصدار 125</span></p>
   </div>
   <p class="reglink" id="lnkRegisterWrap" style="display:none"><a href="#" id="lnkRegister">🆕 حساب جديد — انضم كـ بائع أو عامل مخزون</a></p>
   <div class="card" id="regCard" style="display:none">
@@ -1098,7 +1098,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       <div id="homeOrd"><div class="row" id="homeOrdRow" style="cursor:pointer"><div class="info"><b>الطلبات</b><span>⏳ جارٍ تحديث عدد الطلبات…</span></div><span class="badge">عرض ←</span></div></div>
       <div id="homeOil"></div>
       <div id="installBox"></div>
-      <p class="hint" style="margin-top:16px;opacity:.65">الإصدار 124</p>
+      <p class="hint" style="margin-top:16px;opacity:.65">الإصدار 125</p>
     </section>
     <!-- المخزون -->
     <section class="view" id="v-inv">
@@ -2108,6 +2108,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
         </div>
         <div class="row2">
           <button class="btn mini gold" id="btnAvChange">📷 تغيير الصورة</button>
+          <button class="btn mini gray" id="avPresetProf" title="اختيار صورة جاهزة">🎨 جاهزة</button>
           <button class="btn mini gray" id="btnAvRemove" style="display:none">إزالة</button>
         </div>
         <div class="fld" style="width:100%;margin:10px 0 8px"><label>الاسم المعروض (كما يراه فريقك)</label>
@@ -2191,12 +2192,13 @@ img{-webkit-user-drag:none;user-select:none}</style>
       </div>
       <div class="spacts">
         <button class="btn mini gold" id="spAvChange">📷 تغيير الصورة</button>
+        <button class="btn mini gray" id="avPresetSp" title="اختيار صورة جاهزة">🎨 جاهزة</button>
         <span class="badge n" id="spRole">—</span>
       </div>
       <div class="spquick">
         <p class="spqlbl">الأقسام</p>
         <div class="spqgrid">
-          <button class="spitem" id="tabMov"><span class="spi">📋</span><span class="spt"><b>الحركة</b><small>سجل إدخال وإخراج المخزون</small></span></button>
+          <button class="spitem" id="tabOil"><span class="spi">🧾</span><span class="spt"><b>إنشاء فاتورة</b><small>فاتورة بيع جديدة بالسلع والكميات</small></span></button>
           <button class="spitem" id="tabOrders"><span class="spi">🚚</span><span class="spt"><b>الطلبات</b><small>طلبات التوريد المعلقة والشاحنات</small></span></button>
         </div>
       </div>
@@ -2219,7 +2221,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
     <button data-v="v-home" class="on"><span class="ic">🏠</span>الرئيسية</button>
     <button data-v="v-inv"><span class="ic">📦</span>المخزون</button>
     <button class="dockc" id="dockC" title="لوحة التحكم"><span class="ic">⚙️</span><span class="dl">المركز</span></button>
-    <button data-v="v-oil" id="tabOil"><span class="ic">🧾</span>الفاتورة</button>
+    <button data-v="v-mov" id="tabMov"><span class="ic">📋</span>الحركة</button>
     <button data-v="v-users" id="tabUsers"><span class="ic">👥</span>المستخدمون</button>
   </nav>
 </div>
@@ -5689,7 +5691,7 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "124";
+const APP_VER = "125";
 S.updDismissed = (function(){try{return localStorage.getItem("pwa_upd_seen")||""}catch(e){return ""}})();
 /* ─── v168: التحديث الذاتي — الإصلاح الدائم لتعارض «الإصدار قديم/الخادم جديد» ───
    نسخة Pages ملفها ثابت لا يتغير إلا بإعادة النشر اليدوي؛ لذا عند اكتشاف إصدار
@@ -13751,6 +13753,225 @@ document.addEventListener("click", function (ev) {
 })();
 
 </script>
+<!-- ═══ ختم 125: (1) شريط الحركة في المخزون فقط (2) أزرار رأس المخزون متساوية (3) صانع الصور الجاهزة المنقول من pwa.html المجرّب ═══ -->
+<style id="lr-v125-css">
+/* ── ختم 125 (1) بطلب المالك: شريط «سجّل كل حركة في التطبيق فوراً» يظهر في
+   واجهة المخزون فقط — كان يظهر فوق تسجيل الدخول وكل الشاشات وهذا خطأ.
+   يُخفى عن كل واجهة أخرى وينكسر أي فراغ ارتفاعي كان يحمّله الهيدر. ── */
+body:not(.lroi-on-inv) .v141remind{display:none !important}
+body:not(.lroi-on-inv){--v141remind-h:0px}
+/* الشريط fixed لا يحجز ارتفاعاً في التدفق — لذا الدفع الفعلي للتطبيق كله
+   أسفل الشريط في المخزون فقط: الهيدر يلتصق أسفل الشريط والمحتوى يبدأ بعده
+   بلا أي تداخل — نهاية «نصف الأزرار مخفي خلف الهيدر» */
+body.lroi-on-inv #app{margin-top:var(--v141remind-h,34px)}
+
+/* ── ختم 125 (2) بطلب المالك: أزرار رأس شاشة المخزون فوق البحث متساوية
+   ولا تُقص — كانت تتكدس أفقياً فيظهر نصفها فقط و«إضافة سلعة» تلتف لسطرين
+   فيختلف ارتفاعها. الآن: عنوان بسطر مستقل على الهاتف + شبكة أزرار متساوية
+   الارتفاع والعرض داخل الشاشة أبداً. ── */
+.invhead{flex-wrap:wrap;gap:8px}
+.invhead h2{min-width:0;white-space:nowrap;line-height:1.6;padding-top:2px}
+.invhead .btn,.invhead .btn.mini{
+  flex:0 0 auto;white-space:nowrap;height:38px;min-height:38px;
+  padding:0 14px;font-size:12.5px;line-height:1;border-radius:13px}
+@media (max-width:560px){
+  .invhead h2{flex:1 1 100%}
+  .invhead .btn,.invhead .btn.mini{flex:1 1 calc(50% - 4px);max-width:100%}
+}
+@media (min-width:561px){
+  .invhead h2{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
+}
+</style>
+<script id="lr-v125-js">
+/* ═══ ختم 125 — الشريط في المخزون فقط: مراقب حيّ على واجهة المخزون
+   بلا أي مساس بمنطق التنقل أو طبقة v141 الأصلية ═══ */
+(function () {
+  "use strict";
+  function apply() {
+    try {
+      var inv = document.getElementById("v-inv");
+      var on = !!(inv && inv.classList.contains("on"));
+      document.body.classList.toggle("lroi-on-inv", on);
+      /* مزامنة ارتفاع الشريط الحقيقي — طبقة v141 تقيس مرة واحدة وقد يتفوق النص
+         لسطرين فتتداخل بطاقة الهيدر مع سطر الشريط الثاني. القياس هنا حيّ. */
+      if (on) {
+        var bar = document.querySelector(".v141remind");
+        if (bar) {
+          var h = Math.max(34, Math.round(bar.getBoundingClientRect().height));
+          document.body.style.setProperty("--v141remind-h", h + "px");
+        }
+      } else {
+        document.body.style.removeProperty("--v141remind-h");
+      }
+    } catch (e) {}
+  }
+  apply();
+  try {
+    var inv = document.getElementById("v-inv");
+    if (inv && window.MutationObserver)
+      new MutationObserver(apply).observe(inv, { attributes: true, attributeFilter: ["class"] });
+  } catch (e) {}
+  window.addEventListener("resize", function () { setTimeout(apply, 0); });
+  setInterval(apply, 1500);   /* شبكة أمان — أي تغيير يُلمَس خلال ثانية ونصف */
+})();
+</script>
+<!-- ═══ ختم 124: صانع الصور الجاهزة + الإصلاح الجذري لزر «تغيير الصورة» ═══ -->
+<style id="lr-avp-124">
+#avPresetWrap{position:fixed;inset:0;z-index:9999;background:rgba(15,17,38,.55);
+  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
+  display:none;align-items:center;justify-content:center;padding:20px}
+#avPresetCard{background:var(--card,#fff);color:var(--ink,#1a1c33);border-radius:22px;
+  max-width:430px;width:100%;padding:18px;box-shadow:0 24px 60px rgba(10,12,32,.45)}
+.avp-head{display:flex;align-items:center;justify-content:space-between;font-weight:900;font-size:16px}
+#avPresetClose{background:none;border:none;font-size:16px;cursor:pointer;color:var(--mut,#6e7391);padding:4px}
+.avp-sub{font-size:12.5px;color:var(--mut,#6e7391);margin:8px 0 12px;line-height:1.8}
+.avp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.avp-item{aspect-ratio:1;border-radius:16px;border:none;color:#fff;font-size:26px;font-weight:800;
+  cursor:pointer;box-shadow:0 6px 14px rgba(10,12,32,.18);transition:transform .15s ease}
+.avp-item:active{transform:scale(.92)}
+.avp-foot{margin-top:12px;text-align:center}
+</style>
+<div id="avPresetWrap" role="dialog" aria-label="صورة جاهزة">
+  <div id="avPresetCard">
+    <div class="avp-head">🎨 صورة جاهزة<button id="avPresetClose" title="إغلاق">✕</button></div>
+    <p class="avp-sub">اختر صورة جاهزة تُرسم فوراً وتُحفظ في حسابك — تعمل في كل الأجهزة حتى لو كان نافذ الملفات معطّلاً.</p>
+    <div class="avp-grid" id="avPresetGrid"></div>
+    <div class="avp-foot"><button type="button" class="btn mini gray" id="avPresetCancel">إلغاء</button></div>
+  </div>
+</div>
+
+<script id="lr-avp-124-js">
+/* ═══ ختم 124: زر «تغيير الصورة» الميت — التشخيص والحل الجذري ═══
+   الأعراض: الزر بلا أي استجابة. الأسباب الجذرية الثلاثة:
+   1) أي استثناء قديم أعلى السكربت الأساسي يقتل الربط قبل سطر spAvChange —
+      لذا الربط هنا يُعاد من الصفر بنهاية الملف (استنساخ الزر يقتل المستمعات القديمة).
+   2) نافذ الملفات ميت أصلاً في أغلفة WebView (APK) بلا onShowFileChooser —
+      لذا داخل WebView يفتح «صانع الصور الجاهزة» مباشرة بلا نظام ملفات.
+   3) إن فشل النافذ صامتاً في متصفح عادي يظهر تلميح يوجّه إلى «صورة جاهزة». */
+(function () {
+  "use strict";
+  var $id = function (s) { return document.getElementById(s); };
+  function isWV() { try { return /; wv\)/i.test(navigator.userAgent || ""); } catch (e) { return false; } }
+  function vib8() { try { if (typeof vib === "function") vib(8); } catch (e) {} }
+  function toastT(m, bad) { try { if (typeof toast === "function") toast(m, bad); } catch (e) {} }
+
+  /* ── صانع الصور الجاهزة: 12 صورة تُرسم بمحرك Canvas داخل الجهاز ── */
+  var PAL = [
+    ["#191b3a", "#3d4284"], ["#1e2148", "#5b5fd0"], ["#14162e", "#3a3f6e"],
+    ["#23264d", "#55597e"], ["#0f4c46", "#18a595"], ["#4a1d3a", "#a0427e"],
+    ["#4a2415", "#c26a2b"], ["#123a5e", "#2e7fc2"], ["#2e1d4d", "#6d4fc2"],
+    ["#3a1220", "#b04a5a"], ["#1d3a1a", "#3f9a46"], ["#3a3512", "#a89a2e"]
+  ];
+  function makeAvatar(letter, c1, c2) {
+    try {
+      var cv = document.createElement("canvas");
+      cv.width = 192; cv.height = 192;
+      var g = cv.getContext("2d");
+      var gr = g.createLinearGradient(0, 0, 192, 192);
+      gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 192, 192);
+      g.fillStyle = "rgba(255,255,255,.16)";
+      g.beginPath(); g.arc(150, 42, 60, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#ffffff";
+      g.font = "800 92px system-ui,-apple-system,'Segoe UI',sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(letter, 96, 104);
+      return cv.toDataURL("image/png");
+    } catch (e) { return ""; }
+  }
+  function myLetter() {
+    var name = "";
+    try { name = ((S.user && S.user.name) || "").trim(); } catch (e0) {}
+    return (name.charAt(0) || "ل").toUpperCase();
+  }
+  function renderPresets() {
+    var box = $id("avPresetGrid");
+    if (!box || box.childElementCount) return;
+    var letter = myLetter();
+    var html = "";
+    for (var i = 0; i < PAL.length; i++) {
+      html += '<button type="button" class="avp-item" data-av="' + i
+        + '" style="background:linear-gradient(135deg,' + PAL[i][0] + ',' + PAL[i][1] + ')">' + letter + "</button>";
+    }
+    box.innerHTML = html;
+  }
+  function openPreset() {
+    var w = $id("avPresetWrap");
+    if (!w) return;
+    renderPresets();
+    w.style.display = "flex";
+  }
+  function closePreset() { var w = $id("avPresetWrap"); if (w) w.style.display = "none"; }
+  async function saveAvatar(dataUrl) {
+    if (!dataUrl) { toastT("تعذر رسم الصورة", true); return; }
+    toastT("جارٍ حفظ الصورة…");
+    try {
+      var d = await api("/api/profile", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatar: dataUrl })
+      });
+      toastT(d.message || "تم حفظ الصورة ✅");
+      closePreset();
+      try { if (typeof refreshMe === "function") await refreshMe(); } catch (eR) {}
+      try { if (typeof renderProfile === "function") renderProfile(); } catch (eP) {}
+    } catch (e) { toastT(e.message || "تعذر حفظ الصورة", true); }
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    if (t.closest("#avPresetClose") || t.closest("#avPresetCancel")) { vib8(); closePreset(); return; }
+    if (t.id === "avPresetWrap") { closePreset(); return; }
+    var it = t.closest(".avp-item");
+    if (it) {
+      var i = Number(it.getAttribute("data-av"));
+      if (PAL[i]) saveAvatar(makeAvatar(myLetter(), PAL[i][0], PAL[i][1]));
+    }
+  });
+
+  /* ── الربط الجذري: استنساخ الزر يقتل كل مستمع قديم ثم ربط واحد مضمون ── */
+  function openPickerFlow(inp) {
+    var got = false;
+    var hintT = null;
+    function onChange() { got = true; cleanup(); }
+    function onCancel() { got = true; cleanup(); }
+    function cleanup() {
+      try { inp.removeEventListener("change", onChange); } catch (e0) {}
+      try { inp.removeEventListener("cancel", onCancel); } catch (e1) {}
+      if (hintT) { clearTimeout(hintT); hintT = null; }
+    }
+    try { inp.addEventListener("change", onChange, { once: true }); } catch (eA) { inp.addEventListener("change", onChange); }
+    try { inp.addEventListener("cancel", onCancel, { once: true }); } catch (eB) { inp.addEventListener("cancel", onCancel); }
+    try { inp.value = ""; } catch (eV) {}
+    try { inp.click(); } catch (eC) { openPreset(); return; }
+    hintT = setTimeout(function () {
+      if (got) return;
+      if (isWV()) { openPreset(); return; }   /* الناخب ميت في WebView → الصانع فوراً */
+      toastT("لم يفتح نافذ الملفات؟ جرّب زر «🎨 جاهزة» بجانب الزر", false);
+    }, 2500);
+  }
+  function bindAvatarBtn(bid, mode) {
+    var b = $id(bid);
+    if (!b) return;
+    var b2 = b.cloneNode(true);
+    b.parentNode.replaceChild(b2, b);
+    b2.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      vib8();
+      if (mode === "preset") { openPreset(); return; }
+      var inp = $id("avatarFile");
+      if (!inp) { openPreset(); return; }
+      if (isWV()) { openPreset(); return; }    /* WebView: النافذ ميت — الصانع مباشرة */
+      openPickerFlow(inp);
+    }, true);
+  }
+  bindAvatarBtn("spAvChange", "picker");
+  bindAvatarBtn("btnAvChange", "picker");
+  bindAvatarBtn("avPresetSp", "preset");
+  bindAvatarBtn("avPresetProf", "preset");
+})();
+</script>
 </body>
 </html>
 
@@ -13769,7 +13990,7 @@ document.addEventListener("click", function (ev) {
   function _go(view) {
     return function () { VIB(8); closeSetPanel(); switchView(view); };
   }
-  var MAP = { tabMov: "v-mov", tabOil: "v-oil", tabOrders: "v-ord" };
+  var MAP = { tabOil: "v-oil", tabOrders: "v-ord" };   /* ختم 125: tabMov صار زر شريط سفلي بـ data-v — حُذف من الخريطة كي لا يُحمَّل سجل الحركة مرتين */
   Object.keys(MAP).forEach(function (tid) {
     var el = document.getElementById(tid);
     if (el) el.addEventListener("click", _go(MAP[tid]));

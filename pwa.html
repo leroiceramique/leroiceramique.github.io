@@ -5742,7 +5742,22 @@ try {
 </script>
 
 </body>
-</html>
+<style id="lr-v125-invhead">
+/* ── ختم 125: أزرار رأس شاشة المخزون فوق البحث متساوية ولا تُقص (نفس طبقة index.html) ── */
+.invhead{flex-wrap:wrap;gap:8px}
+.invhead h2{min-width:0;white-space:nowrap;line-height:1.6;padding-top:2px}
+.invhead .btn,.invhead .btn.mini{
+  flex:0 0 auto;white-space:nowrap;height:38px;min-height:38px;
+  padding:0 14px;font-size:12.5px;line-height:1;border-radius:13px}
+@media (max-width:560px){
+  .invhead h2{flex:1 1 100%}
+  .invhead .btn,.invhead .btn.mini{flex:1 1 calc(50% - 4px);max-width:100%}
+}
+@media (min-width:561px){
+  .invhead h2{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
+}
+</style>
+
 
 <script id="lr-v122-js">
 /* ═══ ختم 122: عقد الدوك السفلي ولوحة التحكم السفلية — الربط الوحيد الجديد ═══
