@@ -761,7 +761,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
      الخادم إطلاقاً ولا على واجهات النسخة القديمة نفسها: تعمل من pagesboot
      الأقدم في الصفحة. حمايات: محاولة واحدة لكل إصدار (sessionStorage) ضد
      الحلقات، وعند فشل التحديث مرتين بانر ثابت يشرح الحل اليدوي بدل الصمت. */
-  window.CERAM_STAMP = "123";
+  window.CERAM_STAMP = "124";
   if (!ssoOt) (function () {
     var MINE = String(window.CERAM_STAMP || "");
     if (!MINE) return;
@@ -967,7 +967,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       الدخول بحساب Google</button>
     <p class="hint">حساب جديد؟ أرسل طلب انضمام وتُفعّل عضويتك بعد موافقة الإدارة<br>
       بعد التثبيت يعمل التطبيق من أيقونته على الشاشة الرئيسية<br>
-      <span style="opacity:.65">الإصدار 123</span></p>
+      <span style="opacity:.65">الإصدار 124</span></p>
   </div>
   <p class="reglink" id="lnkRegisterWrap" style="display:none"><a href="#" id="lnkRegister">🆕 حساب جديد — انضم كـ بائع أو عامل مخزون</a></p>
   <div class="card" id="regCard" style="display:none">
@@ -1098,7 +1098,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       <div id="homeOrd"><div class="row" id="homeOrdRow" style="cursor:pointer"><div class="info"><b>الطلبات</b><span>⏳ جارٍ تحديث عدد الطلبات…</span></div><span class="badge">عرض ←</span></div></div>
       <div id="homeOil"></div>
       <div id="installBox"></div>
-      <p class="hint" style="margin-top:16px;opacity:.65">الإصدار 123</p>
+      <p class="hint" style="margin-top:16px;opacity:.65">الإصدار 124</p>
     </section>
     <!-- المخزون -->
     <section class="view" id="v-inv">
@@ -5689,7 +5689,7 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "123";
+const APP_VER = "124";
 S.updDismissed = (function(){try{return localStorage.getItem("pwa_upd_seen")||""}catch(e){return ""}})();
 /* ─── v168: التحديث الذاتي — الإصلاح الدائم لتعارض «الإصدار قديم/الخادم جديد» ───
    نسخة Pages ملفها ثابت لا يتغير إلا بإعادة النشر اليدوي؛ لذا عند اكتشاف إصدار
@@ -13799,45 +13799,45 @@ document.addEventListener("click", function (ev) {
 
 /* ─── 1) التوكنات — الهوية الوحيدة ─── */
 :root{
-  --lg-ink:#262015;            /* حبر دافئ داكن — روح الفيديوهين */
-  --lg-mut:#8a7f6d;            /* نص ثانوي */
-  --lg-brand:#221c13;          /* الحبر الفعّال الدافئ */
-  --lg-brand2:#4a3f30;
-  --lg-brandsoft:rgba(34,28,20,.08);
-  --lg-pill:#171310;           /* الزر الأساسي الداكن — كبسولة الفيديو */
-  --lg-pillsoft:rgba(23,19,16,.06);
+  --lg-ink:#1a1c33;            /* حبر دافئ داكن — روح الفيديوهين */
+  --lg-mut:#6e7391;            /* نص ثانوي */
+  --lg-brand:#1e2148;          /* الحبر الفعّال الدافئ */
+  --lg-brand2:#3a3f6e;
+  --lg-brandsoft:rgba(30,33,72,.08);
+  --lg-pill:#191b3a;           /* الزر الأساسي الداكن — كبسولة الفيديو */
+  --lg-pillsoft:rgba(25,27,58,.06);
   --lg-glass:rgba(255,255,255,.74);
   --lg-glass2:rgba(255,255,255,.86);
   --lg-glassline:rgba(255,255,255,.78);
-  --lg-line:rgba(60,50,32,.13);
-  --lg-chip:rgba(60,50,32,.06);
-  --lg-ring:rgba(23,19,16,.15);
-  --lg-shadow:0 10px 30px rgba(96,72,30,.10), 0 2px 10px rgba(60,50,32,.06);
-  --lg-shadow-up:0 18px 44px rgba(46,36,16,.24), 0 4px 14px rgba(46,36,16,.10);
+  --lg-line:rgba(35,38,80,.13);
+  --lg-chip:rgba(35,38,80,.06);
+  --lg-ring:rgba(25,27,58,.15);
+  --lg-shadow:0 10px 30px rgba(30,33,72,.10), 0 2px 10px rgba(35,38,80,.06);
+  --lg-shadow-up:0 18px 44px rgba(23,26,58,.24), 0 4px 14px rgba(23,26,58,.10);
   --lg-ok:#0eab74; --lg-bad:#e5484d; --lg-warn:#e79c13;
-  --lg-grad:linear-gradient(135deg,#3a3128 0%,#171310 100%);
-  --lg-under:linear-gradient(90deg,#b98a2f 0%,#e0b64c 70%,transparent 100%);
+  --lg-grad:linear-gradient(135deg,#3d4284 0%,#191b3a 100%);
+  --lg-under:linear-gradient(90deg,#5b5fd0 0%,#8f93e8 70%,transparent 100%);
   --lg-bg:
-    radial-gradient(900px 480px at 88% -8%, rgba(224,182,76,.14), transparent 62%),
+    radial-gradient(900px 480px at 88% -8%, rgba(124,127,208,.14), transparent 62%),
     radial-gradient(780px 430px at 4% 2%, rgba(255,183,128,.10), transparent 56%),
-    radial-gradient(1100px 720px at 50% 118%, rgba(185,138,47,.10), transparent 62%),
-    linear-gradient(168deg,#faf7f0 0%,#f7f2e8 52%,#f1eadb 100%);
+    radial-gradient(1100px 720px at 50% 118%, rgba(91,95,208,.10), transparent 62%),
+    linear-gradient(168deg,#f5f6fb 0%,#eef0f9 52%,#e7e9f6 100%);
 
   /* ربط التوكنات القديمة بالهوية الجديدة — كل الواجهة القديمة تتبدل حرفياً */
-  --bg:#f7f3ea; --card:#ffffff; --ink:var(--lg-ink); --mut:var(--lg-mut);
+  --bg:#f3f4fb; --card:#ffffff; --ink:var(--lg-ink); --mut:var(--lg-mut);
   --brand:var(--lg-brand); --brand2:var(--lg-brand2); --brandsoft:var(--lg-brandsoft);
-  --h1:#2b2417; --h2:var(--lg-brand);
-  --gold:#c9a227; --goldsoft:rgba(201,162,39,.12); --goldline:rgba(201,162,39,.38);
+  --h1:#1f2246; --h2:var(--lg-brand);
+  --gold:#5b5fd0; --goldsoft:rgba(91,95,208,.12); --goldline:rgba(91,95,208,.38);
   --ok:var(--lg-ok); --bad:var(--lg-bad); --warn:var(--lg-warn);
   --oksoft:rgba(14,171,116,.10); --okline:rgba(14,171,116,.30);
   --badsoft:rgba(229,72,77,.09); --badline:rgba(229,72,77,.30);
-  --edsoft:rgba(34,28,20,.09); --edline:rgba(34,28,20,.30); --edink:var(--lg-brand2);
+  --edsoft:rgba(30,33,72,.09); --edline:rgba(30,33,72,.30); --edink:var(--lg-brand2);
   --line:var(--lg-line); --chip:var(--lg-chip); --radius:20px;
   --shadow:var(--lg-shadow);
 }
 
 /* ─── 2) الجسم — الخلفية الكريمية الدافئة (روح الفيديوهين المرجعيين) ─── */
-html,body{background:#f7f3ea}
+html,body{background:#f3f4fb}
 body{
   background:var(--lg-bg) fixed !important;
   color:var(--lg-ink);
@@ -13918,7 +13918,7 @@ body{
 .lg-step i{
   flex-shrink:0;width:22px;height:22px;border-radius:50%;
   display:flex;align-items:center;justify-content:center;font-style:normal;
-  font-size:11.5px;font-weight:900;color:#171310;background:rgba(255,255,255,.92);
+  font-size:11.5px;font-weight:900;color:#191b3a;background:rgba(255,255,255,.92);
 }
 .lg-step b{display:block;font-size:12px;font-weight:800;line-height:1.4}
 .lg-step small{display:block;font-size:10px;line-height:1.45;color:rgba(255,255,255,.78)}
@@ -13934,8 +13934,8 @@ body{
   backdrop-filter:blur(26px) saturate(1.3);
 }
 #login .lg-form .logo,#login .lg-form h1,#login .lg-form .wm{display:none}
-.lg-hello{margin:2px 0 0;text-align:center;font-size:26px;font-weight:900;color:#1c1710;letter-spacing:-.2px}
-#login .lg-form .sub{margin:4px 0 14px;text-align:center;font-size:13px;color:#7d7466;font-weight:600}
+.lg-hello{margin:2px 0 0;text-align:center;font-size:26px;font-weight:900;color:#14162e;letter-spacing:-.2px}
+#login .lg-form .sub{margin:4px 0 14px;text-align:center;font-size:13px;color:#7a7fa0;font-weight:600}
 /* انتصار مؤكد على قاعدة 122 القديمة ‎#login #regCard‎ (معرّفان) — نضيف صيغ المعرّفات نفسها */
 #login .lg-form .card,#login .lg-form #loginCard,#login .lg-form #regCard,#login .lg-form #regWaitCard,#login .lg-form #forgotCard,#login .lg-form #gJoinCard,#login .lg-form #gWaitCard,#login .lg-form #setupCard{
   background:transparent !important;border:none !important;box-shadow:none !important;
@@ -13946,55 +13946,55 @@ body{
 /* عنوان بطاقة الانضمام الذاتي مكرر مع «انضم إلينا» — نُخفيه لتبقى لوحة العنوان واحدة كالفيديو */
 #login .lg-form #regCard > p:first-of-type{display:none}
 #login .lg-form .reglink{margin:12px 0 0;text-align:center}
-#login .lg-form .reglink a{font-size:13px;font-weight:700;color:#3c352a;text-decoration:underline;text-underline-offset:3px}
-#login .lg-form .fld label{font-size:12px;font-weight:700;color:#6e6555;margin-bottom:6px}
+#login .lg-form .reglink a{font-size:13px;font-weight:700;color:#23264d;text-decoration:underline;text-underline-offset:3px}
+#login .lg-form .fld label{font-size:12px;font-weight:700;color:#61667f;margin-bottom:6px}
 #login .lg-form .fld input,#login .lg-form #fUser,#login .lg-form #fPass,#login .lg-form #rName,#login .lg-form #rUser,#login .lg-form #rPass,#login .lg-form #rPass2,#login .lg-form #fForgotUser,#login .lg-form #sUser,#login .lg-form #sPass,#login .lg-form #sPass2{
   height:46px;padding:0 14px;border-radius:13px;
   background:rgba(255,255,255,.66);
   border:1px solid rgba(255,255,255,.95);
   box-shadow:0 1px 3px rgba(40,30,12,.10), inset 0 0 0 1px rgba(120,100,60,.10);
-  color:#241d12;font-size:15px;font-weight:600;
+  color:#1f2246;font-size:15px;font-weight:600;
   transition:border-color .18s ease, background .18s ease, box-shadow .18s ease;
 }
-#login .lg-form .fld input::placeholder{color:#a99f8e;font-weight:500}
+#login .lg-form .fld input::placeholder{color:#9ba0bd;font-weight:500}
 #login .lg-form .fld input:focus{
-  outline:none;background:#fffdf9;
+  outline:none;background:#fdfeff;
   border-color:rgba(28,23,16,.65);
   box-shadow:0 2px 8px rgba(40,30,12,.12);
 }
 #login .lg-form .btn,#login .lg-form #btnLogin,#login .lg-form #btnRegister,#login .lg-form #btnForgot,#login .lg-form #btnSetup,#login .lg-form #btnGJoin,#login .lg-form #btnRemember{
-  height:47px;border-radius:14px;background:#171310;color:#fff;
+  height:47px;border-radius:14px;background:#191b3a;color:#fff;
   font-size:15px;font-weight:800;letter-spacing:.2px;
-  box-shadow:0 12px 26px rgba(23,19,16,.30);
+  box-shadow:0 12px 26px rgba(25,27,58,.30);
   transition:transform .16s cubic-bezier(.34,1.4,.64,1), box-shadow .16s ease;
 }
-#login .lg-form .btn:hover{transform:translateY(-1px);box-shadow:0 14px 30px rgba(23,19,16,.34)}
+#login .lg-form .btn:hover{transform:translateY(-1px);box-shadow:0 14px 30px rgba(25,27,58,.34)}
 #login .lg-form .btn:active{transform:scale(.975)}
 #login .lg-form .btn.gray{
-  background:rgba(255,255,255,.72);color:#3c352a;border:1px solid rgba(255,255,255,.95);
+  background:rgba(255,255,255,.72);color:#23264d;border:1px solid rgba(255,255,255,.95);
   box-shadow:0 4px 14px rgba(40,30,12,.10);
 }
 #login .lg-form .gbtn{
-  background:rgba(255,255,255,.82);color:#26211a;border:1px solid rgba(255,255,255,.98);
+  background:rgba(255,255,255,.82);color:#23264a;border:1px solid rgba(255,255,255,.98);
   box-shadow:0 4px 16px rgba(40,30,12,.12);font-weight:800;
 }
-#login .lg-form #gDiv div{background:rgba(60,50,32,.16) !important}
-#login .lg-form #gDiv span{color:#8a8172}
-#login .lg-form a{color:#5d5342;font-weight:700}
-#login .lg-form .hint{font-size:11.5px;line-height:1.85;color:#8a8172;margin:12px 0 0}
+#login .lg-form #gDiv div{background:rgba(35,38,80,.16) !important}
+#login .lg-form #gDiv span{color:#8b90ad}
+#login .lg-form a{color:#55597e;font-weight:700}
+#login .lg-form .hint{font-size:11.5px;line-height:1.85;color:#8b90ad;margin:12px 0 0}
 #login .lg-form .hint a{font-size:12.5px}
 #login .lg-form .rchip{
   background:rgba(255,255,255,.60);border:1px solid rgba(255,255,255,.95);
-  color:#4c4436;font-weight:700;border-radius:12px;
+  color:#494d75;font-weight:700;border-radius:12px;
 }
-#login .lg-form .rchip.on{background:#171310;color:#fff;border-color:#171310;box-shadow:0 6px 16px rgba(23,19,16,.26)}
+#login .lg-form .rchip.on{background:#191b3a;color:#fff;border-color:#191b3a;box-shadow:0 6px 16px rgba(25,27,58,.26)}
 #login .lg-form .lg-foot{
   margin:16px 0 0;text-align:center;font-size:10.5px;letter-spacing:.4px;
-  color:#a1957f;font-weight:600;
+  color:#9297b8;font-weight:600;
 }
 #login .lg-form .lg-foot::before{
   content:"";display:block;height:1px;margin:0 auto 12px;width:56px;
-  background:linear-gradient(90deg,transparent,#c9a227,transparent);
+  background:linear-gradient(90deg,transparent,#5b5fd0,transparent);
 }
 /* محرّك الوضعين — وضع «الانضمام» يبدّل لوحة الصورة والنصوص (كفيديو: تبديل الجانبين) */
 #login .lg-m-reg{display:none !important}
@@ -14282,7 +14282,7 @@ dialog::backdrop{background:rgba(28,29,58,.42); backdrop-filter:blur(4px)}
 #login .logo{
   width:116px; height:116px; border-radius:30px;
   border:3px solid rgba(255,255,255,.92) !important;
-  box-shadow:0 18px 44px rgba(31,32,64,.22), 0 0 0 8px rgba(201,162,39,.16) !important;
+  box-shadow:0 18px 44px rgba(31,32,64,.22), 0 0 0 8px rgba(91,95,208,.16) !important;
 }
 #login h1{color:var(--lg-ink); font-weight:900}
 #login .card,#login #regCard,#login #regWaitCard,#login #forgotCard,#login #gJoinCard,#login #remCard{
@@ -14295,7 +14295,7 @@ dialog::backdrop{background:rgba(28,29,58,.42); backdrop-filter:blur(4px)}
   padding:22px 20px;
 }
 .wm{color:var(--lg-brand)}
-.wm::before,.wm::after{background:rgba(185,138,47,.40)}
+.wm::before,.wm::after{background:rgba(91,95,208,.40)}
 .reglink a{color:var(--lg-brand)}
 
 /* ─── 13) التجاوب — سطح المكتب: توسيط أنيق بلا شريط جانبي ─── */
