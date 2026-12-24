@@ -110,19 +110,10 @@ input,select,textarea{font-family:inherit;font-size:16px}
   cursor:pointer;font-family:inherit;color:var(--ink)}
 .thmode.on{border-color:var(--brand);background:var(--brandsoft);color:var(--brand)}
 .thmode .tl{font-size:11.5px;font-weight:800;white-space:nowrap}
-/* ═══ ختم 130 — قسم «العرض»: شبكة الخيارين + شارة «جديد» + منطقة الأفكار القابلة للتوسعة ═══ */
+/* ═══ ختم 131 — قسم «العرض»: شبكة الخيارين + شارة «جديد» — منطقة الأفكار أُزيلت نهائياً بطلب المالك ═══ */
 #lrThemeCard .thmodes{grid-template-columns:repeat(2,1fr)}
 .newtag{background:var(--lg-grad,#191b3a);color:#fff;font-size:10px;font-weight:900;border-radius:99px;padding:3px 9px;margin-inline-start:auto;letter-spacing:.2px;flex-shrink:0}
-.ideazone{border:1.5px dashed rgba(124,131,245,.38);border-radius:16px;padding:12px;margin-top:4px;background:rgba(124,131,245,.05)}
-.ideazone .iztitle{font-size:12px;font-weight:900;color:var(--brand);display:flex;align-items:center;gap:7px;margin-bottom:9px}
-.ideachips{display:flex;flex-direction:column;gap:7px}
-.ideachip{display:flex;align-items:center;gap:9px;border:1px dashed rgba(124,131,245,.32);border-radius:12px;background:var(--chip,#e9ebef);padding:9px 12px}
-.ideachip .ici{width:30px;height:30px;border-radius:10px;background:rgba(124,131,245,.12);display:flex;align-items:center;justify-content:center;font-size:14px;flex:none}
-.ideachip b{font-size:12.5px;color:var(--ink);display:block}
-.ideachip small{font-size:10.5px;color:var(--mut);display:block}
-.ideachip .soon{margin-inline-start:auto;background:var(--chip,#e9ebef);border:1px solid var(--line,#e3e5e8);border-radius:99px;padding:3px 9px;font-size:10px;font-weight:800;color:var(--mut);flex-shrink:0;white-space:nowrap}
-.addidea{display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px dashed rgba(124,131,245,.42);border-radius:12px;padding:10px;font-size:12px;font-weight:800;color:var(--brand);background:rgba(124,131,245,.07);margin-top:2px;cursor:pointer;font-family:inherit;transition:background .18s}
-.addidea:hover{background:rgba(124,131,245,.14)}
+/* ختم 131: قواعد منطقة الأفكار (ideazone/ideachip/addidea) أُزيلت نهائياً بطلب المالك — لا آلية إضافة يدوية */
 /* ختم 130 — مبدّل تبويبات شاشة الدخول: «تسجيل الدخول / حساب جديد» بدل الرابط السفلي */
 .lgtabs{display:flex;gap:4px;background:var(--chip,#e9ebef);border:1px solid var(--line,#e3e5e8);border-radius:16px;padding:4px;margin-bottom:14px}
 .lgtabs button{flex:1;border:none;background:transparent;border-radius:12px;padding:10px 8px;font-size:13px;font-weight:800;color:var(--mut);font-family:inherit;cursor:pointer;transition:background .18s,color .18s}
@@ -1893,7 +1884,8 @@ img{-webkit-user-drag:none;user-select:none}</style>
         <button class="btn" id="btnOrgThemeSave">✨ اعتماد ثيمي الشخصي</button>
       </div>
       <!-- ختم 129 بطلب المالك: قسم شكل التطبيق — الثيم الثاني القابل للتبديل (البطاقة القديمة #orgThemeCard ميتة بطلب المالك في ختم 122 وتبقى كذلك)
-           ختم 130 بطلب المالك: الاسم الرسمي صار «العرض» بدل «الثيمات»، والبوابة من لوحة الإعدادات، ومنطقة أفكار قابلة للتوسعة داخل البطاقة -->
+           ختم 130 بطلب المالك: الاسم الرسمي صار «العرض» بدل «الثيمات»، والبوابة من لوحة الإعدادات
+           ختم 131 بطلب المالك: منطقة الأفكار القابلة للتوسعة أُزيلت من البطاقة نهائياً — لا احتاجها -->
       <div class="card" id="lrThemeCard" style="margin-bottom:12px">
         <p class="sect">🎨 العرض — شكل التطبيق</p>
         <p class="hint" style="margin:2px 0 10px">اختر كيف تتنقل بين واجهات التطبيق — يُطبَّق فوراً ويُحفَظ على هذا الجهاز، والعودة متاحة في أي وقت.</p>
@@ -1909,23 +1901,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
           </button>
         </div>
         <p class="hint" style="margin:6px 0 4px">الشريط الجانبي: بطاقة زجاجية داكنة قابلة للطي على يمين الشاشة تُغني عن الشريط السفلي — وعلى شاشات الجوال يصبح درجاً يُفتح من زر ☰ في الأعلى.</p>
-        <!-- ختم 130: قابلية التوسعة — كل فكرة جديدة تُضاف كبطاقة «جاهز للربط» هنا دون تغيير التصميم -->
-        <div class="ideazone">
-          <p class="iztitle">💡 أفكار جديدة تُضاف هنا — دون تغيير التصميم</p>
-          <div class="ideachips">
-            <div class="ideachip">
-              <span class="ici">🌗</span>
-              <span style="flex:1;min-width:0"><b>وضع العرض — نهاري / ليلي</b><small>يقلب التطبيق كاملاً حسب اختيارك</small></span>
-              <span class="soon" style="flex-shrink:0">جاهز للربط</span>
-            </div>
-            <div class="ideachip">
-              <span class="ici">🎯</span>
-              <span style="flex:1;min-width:0"><b>لون الهوية</b><small>لمسة لونية شخصية فوق أي نمط</small></span>
-              <span class="soon" style="flex-shrink:0">جاهز للربط</span>
-            </div>
-            <div class="addidea" id="btnAddIdea" role="button" tabindex="0">＋ أضف فكرة جديدة هنا — بنقرة واحدة</div>
-          </div>
-        </div>
+        <!-- ختم 131: منطقة الأفكار («جاهز للربط» + «أضف فكرة جديدة هنا») أُزيلت نهائياً بطلب المالك من هذا المكان — لا آلية إضافة يدوية -->
       </div>
       <div class="card" id="setSecCard" style="margin-bottom:12px">
         <p class="sect">🔒 الأمان والحساب</p>
@@ -4782,8 +4758,7 @@ $("#spProfile").addEventListener("click", () => gotoSetCard("setProfCard", true)
    لكن بلا أي بوابة — ربط «الثيمات» أُزيل في ختم 122 ولم يُعَد عند إضافة القسم الجديد.
    البوابة الآن: لوحة الإعدادات ← 🎨 العرض (بشارة «جديد») ← بطاقة القسم في وضع البطاقة الواحدة */
 $("#spTheme").addEventListener("click", () => gotoSetCard("lrThemeCard", true));
-/* ختم 130: «أضف فكرة جديدة» في منطقة الأفكار يفتح نموذج الاقتراحات — الفكرة تصل للإدارة فوراً */
-$("#btnAddIdea").addEventListener("click", openBugUI);
+/* ختم 131: زر «أضف فكرة جديدة» ومعالجه أُزيلوا نهائياً بطلب المالك — لا آلية إضافة أفكار يدوية بعد اليوم */
 $("#spNotif").addEventListener("click", () => { closeSetPanel(); openNotifCenter(); });
 $("#spBcast").addEventListener("click", openBcastUI);
 $("#spBug").addEventListener("click", openBugUI);
@@ -7196,7 +7171,7 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
   </div>
   <div class="lr-search"><span aria-hidden="true">🔍</span><input id="sbFilter" type="text" placeholder="تصفية بنود القائمة..." aria-label="تصفية بنود القائمة فقط"></div>
   <nav class="lr-menu" id="sbMenu"></nav>
-  <p class="lr-foot">ختم 130 — Le Roi Ceramique</p>
+  <p class="lr-foot">ختم 131 — Le Roi Ceramique</p>
 </aside>
 <div id="sbBackdrop"></div>
 <script id="lrSbJs">
