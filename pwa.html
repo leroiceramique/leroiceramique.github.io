@@ -110,6 +110,25 @@ input,select,textarea{font-family:inherit;font-size:16px}
   cursor:pointer;font-family:inherit;color:var(--ink)}
 .thmode.on{border-color:var(--brand);background:var(--brandsoft);color:var(--brand)}
 .thmode .tl{font-size:11.5px;font-weight:800;white-space:nowrap}
+/* ═══ ختم 130 — قسم «العرض»: شبكة الخيارين + شارة «جديد» + منطقة الأفكار القابلة للتوسعة ═══ */
+#lrThemeCard .thmodes{grid-template-columns:repeat(2,1fr)}
+.newtag{background:var(--lg-grad,#191b3a);color:#fff;font-size:10px;font-weight:900;border-radius:99px;padding:3px 9px;margin-inline-start:auto;letter-spacing:.2px;flex-shrink:0}
+.ideazone{border:1.5px dashed rgba(124,131,245,.38);border-radius:16px;padding:12px;margin-top:4px;background:rgba(124,131,245,.05)}
+.ideazone .iztitle{font-size:12px;font-weight:900;color:var(--brand);display:flex;align-items:center;gap:7px;margin-bottom:9px}
+.ideachips{display:flex;flex-direction:column;gap:7px}
+.ideachip{display:flex;align-items:center;gap:9px;border:1px dashed rgba(124,131,245,.32);border-radius:12px;background:var(--chip,#e9ebef);padding:9px 12px}
+.ideachip .ici{width:30px;height:30px;border-radius:10px;background:rgba(124,131,245,.12);display:flex;align-items:center;justify-content:center;font-size:14px;flex:none}
+.ideachip b{font-size:12.5px;color:var(--ink);display:block}
+.ideachip small{font-size:10.5px;color:var(--mut);display:block}
+.ideachip .soon{margin-inline-start:auto;background:var(--chip,#e9ebef);border:1px solid var(--line,#e3e5e8);border-radius:99px;padding:3px 9px;font-size:10px;font-weight:800;color:var(--mut);flex-shrink:0;white-space:nowrap}
+.addidea{display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px dashed rgba(124,131,245,.42);border-radius:12px;padding:10px;font-size:12px;font-weight:800;color:var(--brand);background:rgba(124,131,245,.07);margin-top:2px;cursor:pointer;font-family:inherit;transition:background .18s}
+.addidea:hover{background:rgba(124,131,245,.14)}
+/* ختم 130 — مبدّل تبويبات شاشة الدخول: «تسجيل الدخول / حساب جديد» بدل الرابط السفلي */
+.lgtabs{display:flex;gap:4px;background:var(--chip,#e9ebef);border:1px solid var(--line,#e3e5e8);border-radius:16px;padding:4px;margin-bottom:14px}
+.lgtabs button{flex:1;border:none;background:transparent;border-radius:12px;padding:10px 8px;font-size:13px;font-weight:800;color:var(--mut);font-family:inherit;cursor:pointer;transition:background .18s,color .18s}
+.lgtabs button.on{background:var(--lg-pill,#191b3a);color:#fff;box-shadow:0 6px 16px rgba(23,24,43,.30)}
+/* ختم 130: رابط «حساب جديد» القديم أسفل النموذج صار بلا حاجة — التبويبات فوق البطاقة تحل محله */
+#lnkRegisterWrap{display:none !important}
 .thprev{width:100%;height:34px;border-radius:8px;border:1px solid var(--line);
   display:flex;flex-direction:column;gap:3px;padding:5px;overflow:hidden}
 .thprev i{display:block;border-radius:3px;height:7px;flex:none}
@@ -772,6 +791,11 @@ img{-webkit-user-drag:none;user-select:none}</style>
     <img class="logo" src="/icon.png" alt="">
     <h1>مخزون السيراميك</h1>
     <div class="wm">LE ROI · DE LA CÉRAMIQUE</div>
+  <!-- ختم 130: مبدّل التبويبات — بوابة واضحة لتسجيل الدخول وإنشاء الحساب الجديد -->
+  <div class="lgtabs" id="lgTabs" role="tablist" aria-label="تسجيل الدخول أو حساب جديد">
+    <button type="button" id="lgTabLogin" class="on">🔐 تسجيل الدخول</button>
+    <button type="button" id="lgTabReg">🆕 حساب جديد</button>
+  </div>
   <div class="card" id="loginCard">
     <div id="loginErr"></div>
     <div id="rememberCard" style="display:none;margin-bottom:12px">
@@ -801,7 +825,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
     <button class="btn gbtn" id="btnGoogle" type="button" style="display:none">
       <svg width="18" height="18" viewBox="0 0 48 48" style="flex-shrink:0"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
       الدخول بحساب Google</button>
-    <p class="hint">حساب جديد؟ أرسل طلب انضمام وتُفعّل عضويتك بعد موافقة الإدارة<br>
+    <p class="hint">حساب جديد؟ انتقل إلى تبويب «🆕 حساب جديد» أعلى البطاقة — تُفعّل عضويتك بعد موافقة الإدارة<br>
       بعد التثبيت يعمل التطبيق من أيقونته على الشاشة الرئيسية<br>
       <span style="opacity:.65">الإصدار __PWA_VER__</span></p>
   </div>
@@ -901,6 +925,13 @@ img{-webkit-user-drag:none;user-select:none}</style>
     var reg = REG_IDS.some(vis);
     var lg = LOGIN_IDS.some(vis);
     root.classList.toggle("lg-reg", reg && !lg);
+    /* ختم 130: تزامن تبويبات «تسجيل الدخول / حساب جديد» مع البطاقة الظاهرة فعلاً */
+    var lt = document.getElementById("lgTabLogin"), rt = document.getElementById("lgTabReg");
+    if (lt && rt) {
+      var regOpen = vis("regCard") || vis("gJoinCard");
+      lt.classList.toggle("on", !regOpen);
+      rt.classList.toggle("on", regOpen);
+    }
   }
   if (window.MutationObserver) {
     new MutationObserver(sync).observe(root, { subtree: true, attributes: true, attributeFilter: ["style"] });
@@ -1861,10 +1892,11 @@ img{-webkit-user-drag:none;user-select:none}</style>
         <div id="orgThemeGrid" class="thgrid"></div>
         <button class="btn" id="btnOrgThemeSave">✨ اعتماد ثيمي الشخصي</button>
       </div>
-      <!-- ختم 129 بطلب المالك: قسم الثيمات الحي — الثيم الثاني القابل للتبديل (البطاقة القديمة #orgThemeCard ميتة بطلب المالك في ختم 122 وتبقى كذلك) -->
+      <!-- ختم 129 بطلب المالك: قسم شكل التطبيق — الثيم الثاني القابل للتبديل (البطاقة القديمة #orgThemeCard ميتة بطلب المالك في ختم 122 وتبقى كذلك)
+           ختم 130 بطلب المالك: الاسم الرسمي صار «العرض» بدل «الثيمات»، والبوابة من لوحة الإعدادات، ومنطقة أفكار قابلة للتوسعة داخل البطاقة -->
       <div class="card" id="lrThemeCard" style="margin-bottom:12px">
-        <p class="sect">🎨 الثيمات — شكل التطبيق</p>
-        <p class="hint" style="margin:2px 0 10px">ثيم حقيقي يعمل فوراً: اختر كيف تتنقل بين واجهات التطبيق — اختيارك يُحفَظ بهذا الجهاز ويُطبَّق عند كل إقلاع بعد الدخول، والعودة متاحة في أي وقت.</p>
+        <p class="sect">🎨 العرض — شكل التطبيق</p>
+        <p class="hint" style="margin:2px 0 10px">اختر كيف تتنقل بين واجهات التطبيق — يُطبَّق فوراً ويُحفَظ على هذا الجهاز، والعودة متاحة في أي وقت.</p>
         <p class="thmode-t">نمط التنقل — كيف تتنقل بين الواجهات</p>
         <div class="thmodes">
           <button type="button" class="thmode" id="layoutTabs">
@@ -1877,6 +1909,23 @@ img{-webkit-user-drag:none;user-select:none}</style>
           </button>
         </div>
         <p class="hint" style="margin:6px 0 4px">الشريط الجانبي: بطاقة زجاجية داكنة قابلة للطي على يمين الشاشة تُغني عن الشريط السفلي — وعلى شاشات الجوال يصبح درجاً يُفتح من زر ☰ في الأعلى.</p>
+        <!-- ختم 130: قابلية التوسعة — كل فكرة جديدة تُضاف كبطاقة «جاهز للربط» هنا دون تغيير التصميم -->
+        <div class="ideazone">
+          <p class="iztitle">💡 أفكار جديدة تُضاف هنا — دون تغيير التصميم</p>
+          <div class="ideachips">
+            <div class="ideachip">
+              <span class="ici">🌗</span>
+              <span style="flex:1;min-width:0"><b>وضع العرض — نهاري / ليلي</b><small>يقلب التطبيق كاملاً حسب اختيارك</small></span>
+              <span class="soon" style="flex-shrink:0">جاهز للربط</span>
+            </div>
+            <div class="ideachip">
+              <span class="ici">🎯</span>
+              <span style="flex:1;min-width:0"><b>لون الهوية</b><small>لمسة لونية شخصية فوق أي نمط</small></span>
+              <span class="soon" style="flex-shrink:0">جاهز للربط</span>
+            </div>
+            <div class="addidea" id="btnAddIdea" role="button" tabindex="0">＋ أضف فكرة جديدة هنا — بنقرة واحدة</div>
+          </div>
+        </div>
       </div>
       <div class="card" id="setSecCard" style="margin-bottom:12px">
         <p class="sect">🔒 الأمان والحساب</p>
@@ -1938,6 +1987,8 @@ img{-webkit-user-drag:none;user-select:none}</style>
       </div>
       <div class="spmenu">
         <button class="spitem" id="spProfile"><span class="spi">👤</span><span class="spt"><b>الملف الشخصي</b><small>الصورة الشخصية، الاسم المعروض، اسم الدخول</small></span></button>
+        <!-- ختم 130: بوابة قسم «العرض» — كانت مفقودة منذ ختم 122 فبقي القسم بلا ظهور -->
+        <button class="spitem" id="spTheme"><span class="spi">🎨</span><span class="spt"><b>العرض</b><small>نمط التنقل وشكل التطبيق — سفلي أو جانبي</small></span><span class="newtag">جديد</span></button>
         <button class="spitem" id="spNotif"><span class="spi">🔔</span><span class="spt"><b>الإشعارات</b><small>مركز الإشعارات — آخر الأحداث والتنبيهات</small></span></button>
         <button class="spitem" id="spBcast" style="display:none"><span class="spi">📣</span><span class="spt"><b>تنبيه المستخدمين</b><small>رسالة جماعية للجميع: داخل التطبيق وتلغرام</small></span></button>
         <button class="spitem" id="spBackups" style="display:none"><span class="spi">💾</span><span class="spt"><b>النسخ الاحتياطي</b><small>تصدير واستعادة نسخ قناة تلغرام من هنا — بلا فتح تلغرام</small></span></button>
@@ -2530,7 +2581,8 @@ function showLogin(setupMode) {
   renderRememberCard();   /* v47: حسابك الموثوق يظهر حتى بعد الخروج أو انتهاء الجلسة */
   $("#regCard").style.display = "none"; $("#regWaitCard").style.display = "none";
   $("#forgotCard").style.display = "none";
-  $("#lnkRegisterWrap").style.display = (!setupMode && S.selfRegister) ? "" : "none";
+  $("#lnkRegisterWrap").style.display = (!setupMode && S.selfRegister) ? "" : "none";   /* ختم 130: مخفي بالـCSS دائماً — تبويبات الدخول تحل محله */
+  try { $("#lgTabs").style.display = setupMode ? "none" : ""; } catch (e130a) {}   /* ختم 130: تبويبات الدخول/حساب جديد تُخفى في شاشة الإعداد الأول */
   $("#gJoinCard").style.display = "none"; $("#gWaitCard").style.display = "none";
   $("#loginErr").style.display = "none";
   $("#fPass").value = "";
@@ -2557,6 +2609,17 @@ $("#lnkRegister").addEventListener("click", (e) => { e.preventDefault();
 $("#lnkBackLogin").addEventListener("click", (e) => { e.preventDefault();
   $("#regCard").style.display = "none"; $("#loginCard").style.display = "";
   $("#lnkRegisterWrap").style.display = S.selfRegister ? "" : "none"; });
+/* ختم 130: تبويبات شاشة الدخول — «🔐 تسجيل الدخول» و«🆕 حساب جديد» بنفس موضع البطاقة.
+   مصدر الحقيقة هو البطاقات نفسها: مراقب lg-reg يزامن التبويبات والمحتوى الجانبي تلقائياً
+   مع كل تغيير ظهور، فكل المسارات القديمة (الرابط، نسيت كلمة المرور، جوجل) تظل تعمل كما هي. */
+$("#lgTabReg").addEventListener("click", () => {
+  if (!S.selfRegister) { toast("🔐 التسجيل الذاتي معطّل من الإدارة حالياً — تواصل مع الإدارة لتفعيل عضويتك", true); return; }
+  $("#loginCard").style.display = "none"; $("#regCard").style.display = "";
+  $("#regErr").style.display = "none"; $("#regErr").textContent = "";
+});
+$("#lgTabLogin").addEventListener("click", () => {
+  $("#regCard").style.display = "none"; $("#loginCard").style.display = "";
+});
 function showRegWaitCard(username) {
   $("#rwUser").textContent = username || "";
   ["#loginCard", "#regCard", "#forgotCard", "#gJoinCard", "#gWaitCard", "#setupCard"]
@@ -2851,6 +2914,9 @@ function switchView(id) {
   if (id === "v-users") loadUsers();
   if (id === "v-home") loadHome();
   if (id === "v-set") renderProfile();
+  /* ختم 130: عنوان صفحة الإعدادات يعود دائماً إلى «الإعدادات» عند كل تنقل —
+     صفحة «العرض» تضع عنوانها الخاص بعد التنقل مباشرة (انظر gotoSetCard) */
+  if (id === "v-set") { const _vt130 = document.querySelector("#v-set .vt"); if (_vt130) _vt130.textContent = "الإعدادات"; }
 }
 document.querySelectorAll("nav.tabs button[data-v]").forEach((b) =>
   b.addEventListener("click", () => switchView(b.dataset.v)));
@@ -4701,6 +4767,8 @@ function gotoSetCard(cardId, single) {
   setSingleMode(single === true ? cardId : (single || null));   /* v208: بطاقة أو مجموعة */
 
   switchView("v-set");
+  /* ختم 130: صفحة «العرض» تحمل عنوانها الخاص بعد التنقل مباشرة — switchView يعيد «الإعدادات» أولاً */
+  if (cardId === "lrThemeCard") { const _vtg = document.querySelector("#v-set .vt"); if (_vtg) _vtg.textContent = "العرض"; }
   setTimeout(() => {
     const c = $("#" + cardId);
     if (!c) return;
@@ -4710,7 +4778,12 @@ function gotoSetCard(cardId, single) {
   }, 60);
 }
 $("#spProfile").addEventListener("click", () => gotoSetCard("setProfCard", true));   /* v208: الملف الشخصي فقط */
-/* ختم 122: ربط «الثيمات» أُزيل مع إزالة الثيمات كلياً — لا بوابة ثيمات بعد اليوم */
+/* ختم 130 — سبب «القسم لا يظهر» المُبلَّغ عنه: قسم «العرض» كان موجوداً في الصفحة منذ ختم 129
+   لكن بلا أي بوابة — ربط «الثيمات» أُزيل في ختم 122 ولم يُعَد عند إضافة القسم الجديد.
+   البوابة الآن: لوحة الإعدادات ← 🎨 العرض (بشارة «جديد») ← بطاقة القسم في وضع البطاقة الواحدة */
+$("#spTheme").addEventListener("click", () => gotoSetCard("lrThemeCard", true));
+/* ختم 130: «أضف فكرة جديدة» في منطقة الأفكار يفتح نموذج الاقتراحات — الفكرة تصل للإدارة فوراً */
+$("#btnAddIdea").addEventListener("click", openBugUI);
 $("#spNotif").addEventListener("click", () => { closeSetPanel(); openNotifCenter(); });
 $("#spBcast").addEventListener("click", openBcastUI);
 $("#spBug").addEventListener("click", openBugUI);
@@ -7123,7 +7196,7 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
   </div>
   <div class="lr-search"><span aria-hidden="true">🔍</span><input id="sbFilter" type="text" placeholder="تصفية بنود القائمة..." aria-label="تصفية بنود القائمة فقط"></div>
   <nav class="lr-menu" id="sbMenu"></nav>
-  <p class="lr-foot">ختم 129 — Le Roi Ceramique</p>
+  <p class="lr-foot">ختم 130 — Le Roi Ceramique</p>
 </aside>
 <div id="sbBackdrop"></div>
 <script id="lrSbJs">
@@ -7246,7 +7319,7 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
       if (lsGet(CKEY) === "1") document.body.classList.add("lr-sb-col");
       sb.style.display = "flex";
       document.body.classList.add("lr-sb-on");
-      try { if (typeof toast === "function" && !quiet) toast("🧭 تم التبديل إلى الشريط الجانبي — يمكنك العودة من قسم الثيمات في الإعدادات"); } catch (e) {}
+      try { if (typeof toast === "function" && !quiet) toast("🧭 تم التبديل إلى الشريط الجانبي — يمكنك العودة من قسم العرض في الإعدادات (⚙️ ← العرض)"); } catch (e) {}
     } else {
       sb.style.display = "none";
       document.body.classList.remove("lr-sb-on", "lr-sb-col", "lr-sb-open");
@@ -7282,7 +7355,8 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
     var bell = q("#sbNotif");
     if (bell) bell.addEventListener("click", function () { var t = q("#btnNotif"); if (t) t.click(); drawerClose(); });
     var usr = q("#sbUser");
-    if (usr) usr.addEventListener("click", function () { if (typeof window.switchView === "function") window.switchView("v-set"); drawerClose(); });
+    /* ختم 130: بطاقة المستخدم في الشريط الجانبي تفتح الإعدادات الكاملة — تُلغي أولاً وضع البطاقة الواحدة المتبقي من أي بند سابق */
+    if (usr) usr.addEventListener("click", function () { try { if (typeof setSingleMode === "function") setSingleMode(null); } catch (e130u) {} if (typeof window.switchView === "function") window.switchView("v-set"); drawerClose(); });
     var bg = q("#sbBackdrop");
     if (bg) bg.addEventListener("click", drawerClose);
     var brg = q("#lrSbBurger");
