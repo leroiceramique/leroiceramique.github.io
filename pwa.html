@@ -7095,6 +7095,8 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
   body.lr-sb-on #lrSidebar{width:288px;transform:translateX(105%);transition:transform .28s ease}
   body.lr-sb-on.lr-sb-col #lrSidebar{width:288px}
   body.lr-sb-on.lr-sb-open #lrSidebar{transform:translateX(0)}
+/* ختم 129 وصول: بلا حركة لمن يفضّل تقليل الحركة — اتساقاً مع كتلة reduced-motion للتطبيق */
+@media (prefers-reduced-motion: reduce){#lrSidebar,#app{transition:none !important}}
   body.lr-sb-on.lr-sb-col #lrSidebar .lr-brand,body.lr-sb-on.lr-sb-col #lrSidebar .lr-umeta,
   body.lr-sb-on.lr-sb-col #lrSidebar .lr-chev,body.lr-sb-on.lr-sb-col #lrSidebar .lr-search,
   body.lr-sb-on.lr-sb-col #lrSidebar .lr-grp{display:block}
@@ -7299,7 +7301,9 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
       try {
         if (getLayout() === "sidebar") {
           var sb = sbEl();
-          if (sb && sb.style.display === "none") applyLayout("sidebar", true);
+          /* ختم 129 تقوية: القراءة بالـ computed style — تغطي إخفاء CSS البدئي
+             والإخفاء السطري معاً، فالتركيب يتم عند أول تنقل مهما كان مسار الدخول */
+          if (sb && getComputedStyle(sb).display === "none") applyLayout("sidebar", true);
         }
         syncActive(id); drawerClose();
       } catch (e) {}
