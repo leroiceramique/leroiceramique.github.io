@@ -761,7 +761,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
      الخادم إطلاقاً ولا على واجهات النسخة القديمة نفسها: تعمل من pagesboot
      الأقدم في الصفحة. حمايات: محاولة واحدة لكل إصدار (sessionStorage) ضد
      الحلقات، وعند فشل التحديث مرتين بانر ثابت يشرح الحل اليدوي بدل الصمت. */
-  window.CERAM_STAMP = "128";   /* ختم 128: إصلاح وسم إغلاق قسم الفاتورة المفقود في pwa.html — صفحة الملف الشخصي وصفحة التحديثات (والطلبات والمستخدمون) تعرض محتواها */
+  window.CERAM_STAMP = "129";   /* ختم 129: الشريط الجانبي — ثيم نمط التنقل الثاني من قسم الثيمات (طي + درج جوال + تصفية بنود القائمة بلا أي بحث عالمي) */   /* ختم 128: إصلاح وسم إغلاق قسم الفاتورة المفقود في pwa.html — صفحة الملف الشخصي وصفحة التحديثات (والطلبات والمستخدمون) تعرض محتواها */
   if (!ssoOt) (function () {
     var MINE = String(window.CERAM_STAMP || "");
     if (!MINE) return;
@@ -2147,6 +2147,23 @@ img{-webkit-user-drag:none;user-select:none}</style>
         <p class="thmode-t">لون الهوية — فوق الوضع لا بديلاً عنه</p>
         <div id="orgThemeGrid" class="thgrid"></div>
         <button class="btn" id="btnOrgThemeSave">✨ اعتماد ثيمي الشخصي</button>
+      </div>
+      <!-- ختم 129 بطلب المالك: قسم الثيمات الحي — الثيم الثاني القابل للتبديل (البطاقة القديمة #orgThemeCard ميتة بطلب المالك في ختم 122 وتبقى كذلك) -->
+      <div class="card" id="lrThemeCard" style="margin-bottom:12px">
+        <p class="sect">🎨 الثيمات — شكل التطبيق</p>
+        <p class="hint" style="margin:2px 0 10px">ثيم حقيقي يعمل فوراً: اختر كيف تتنقل بين واجهات التطبيق — اختيارك يُحفَظ بهذا الجهاز ويُطبَّق عند كل إقلاع بعد الدخول، والعودة متاحة في أي وقت.</p>
+        <p class="thmode-t">نمط التنقل — كيف تتنقل بين الواجهات</p>
+        <div class="thmodes">
+          <button type="button" class="thmode" id="layoutTabs">
+            <span class="thprev thprev-tabs"><i></i><i></i><i></i></span>
+            <span class="tl">📱 الشريط السفلي</span>
+          </button>
+          <button type="button" class="thmode" id="layoutSidebar">
+            <span class="thprev thprev-sb"><i></i><i></i></span>
+            <span class="tl">🧭 الشريط الجانبي</span>
+          </button>
+        </div>
+        <p class="hint" style="margin:6px 0 4px">الشريط الجانبي: بطاقة زجاجية داكنة قابلة للطي على يمين الشاشة تُغني عن الشريط السفلي — وعلى شاشات الجوال يصبح درجاً يُفتح من زر ☰ في الأعلى.</p>
       </div>
       <div class="card" id="setSecCard" style="margin-bottom:12px">
         <p class="sect">🔒 الأمان والحساب</p>
@@ -10231,6 +10248,313 @@ html[data-theme="dark"] .bugfixchip{background:rgba(22,163,74,.18);color:#4ade80
 header .gswrap{display:none !important}
 body > .v141remind{display:none !important}
 </style>
+<style id="lrSbCss">
+/* ═══ ختم 129 — ثيم الشريط الجانبي (نمط التنقل الثاني من قسم الثيمات) ═══ */
+body.lr-sb-on nav.tabs{display:none !important}
+body.lr-sb-on{--sbw:288px}
+body.lr-sb-on.lr-sb-col{--sbw:84px}
+#app{transition:padding .28s ease}
+body.lr-sb-on #app{padding-right:var(--sbw)}
+#lrSidebar{position:fixed;top:0;right:0;bottom:0;width:288px;z-index:45;display:none;flex-direction:column;gap:10px;
+  padding:14px 12px 12px;box-sizing:border-box;background:rgba(23,23,29,.94);
+  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  border-left:1px solid rgba(255,255,255,.10);box-shadow:-18px 0 44px rgba(12,12,22,.35);
+  color:#fff;font-family:inherit;transition:width .28s ease}
+body.lr-sb-col #lrSidebar{width:84px}
+#lrSidebar .lr-top{display:flex;align-items:center;gap:8px;padding:2px 4px 10px}
+#lrSidebar .lr-dots{display:flex;gap:5px}
+#lrSidebar .lr-dots i{width:9px;height:9px;border-radius:50%;display:block}
+#lrSidebar .lr-dots i:nth-child(1){background:rgba(255,90,90,.85)}
+#lrSidebar .lr-dots i:nth-child(2){background:rgba(255,200,80,.85)}
+#lrSidebar .lr-dots i:nth-child(3){background:rgba(90,220,130,.85)}
+#lrSidebar .lr-brand{flex:1;min-width:0}
+#lrSidebar .lr-brand b{display:block;font-size:12.5px;line-height:1.2}
+#lrSidebar .lr-brand span{display:block;font-size:10.5px;color:rgba(255,255,255,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lrSidebar .lr-bell{position:relative;background:rgba(255,255,255,.08);border:none;color:#fff;border-radius:10px;padding:6px 8px;cursor:pointer;font-size:14px}
+#lrSidebar .lr-ndot{position:absolute;top:-4px;left:-4px;min-width:16px;height:16px;border-radius:999px;background:#e50914;color:#fff;font-size:9.5px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 3px}
+#lrSidebar .lr-col{position:absolute;top:52px;left:-13px;z-index:2;background:#fff;color:#111;border:none;border-radius:999px;padding:4px 9px;font-size:10px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);font-family:inherit}
+#lrSidebar .lr-user{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:9px 10px;cursor:pointer;transition:background .2s}
+#lrSidebar .lr-user:hover{background:rgba(255,255,255,.11)}
+#lrSidebar .lr-uwrap{display:flex;align-items:center;gap:9px;min-width:0}
+#lrSidebar .lr-av{width:36px;height:36px;border-radius:50%;background:var(--brand2,#1e1b4b);border:1px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;flex:none;background-size:cover;background-position:center;color:#fff}
+#lrSidebar .lr-av.img{color:transparent}
+#lrSidebar .lr-umeta{min-width:0}
+#lrSidebar .lr-umeta b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lrSidebar .lr-umeta small{display:block;font-size:10.5px;color:rgba(255,255,255,.45)}
+#lrSidebar .lr-chev{color:rgba(255,255,255,.4);font-size:14px}
+#lrSidebar .lr-search{display:flex;align-items:center;gap:7px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:7px 10px;color:rgba(255,255,255,.4);font-size:12px}
+#lrSidebar .lr-search input{flex:1;min-width:0;background:none;border:none;outline:none;color:#fff;font-size:12px;font-family:inherit}
+#lrSidebar .lr-search input::placeholder{color:rgba(255,255,255,.32)}
+#lrSidebar .lr-menu{display:flex;flex-direction:column;gap:3px;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-left:2px}
+#lrSidebar .lr-grp{margin:9px 8px 3px;font-size:9.5px;font-weight:700;letter-spacing:.14em;color:rgba(255,255,255,.32)}
+#lrSidebar .lr-item{display:flex;align-items:center;width:100%;background:none;border:none;cursor:pointer;color:rgba(255,255,255,.62);border-radius:13px;padding:9px 11px;font-size:13.5px;font-family:inherit;transition:background .18s,color .18s;text-align:right}
+#lrSidebar .lr-item:hover{background:rgba(255,255,255,.06);color:#fff}
+#lrSidebar .lr-item.on{background:linear-gradient(to left,var(--brand,#4f46e5),var(--brand2,#1e1b4b));color:#fff;font-weight:700;box-shadow:0 0 20px rgba(79,70,229,.45)}
+#lrSidebar .lr-item .ic{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:14px;background:rgba(255,255,255,.07);flex:none}
+#lrSidebar .lr-item.on .ic{background:rgba(255,255,255,.22)}
+#lrSidebar .lr-item .lb{flex:1;text-align:right;padding-right:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lrSidebar .lr-foot{margin:6px 0 0;padding:8px 6px 2px;font-size:10px;color:rgba(255,255,255,.35);text-align:center;border-top:1px solid rgba(255,255,255,.07)}
+body.lr-sb-col #lrSidebar .lr-brand,body.lr-sb-col #lrSidebar .lr-umeta,body.lr-sb-col #lrSidebar .lr-chev,body.lr-sb-col #lrSidebar .lr-search,body.lr-sb-col #lrSidebar .lr-grp{display:none}
+body.lr-sb-col #lrSidebar .lr-item{justify-content:center;padding:9px 8px}
+body.lr-sb-col #lrSidebar .lr-item .lb{display:none}
+body.lr-sb-col #lrSidebar .lr-user{justify-content:center}
+body.lr-sb-col #lrSidebar .lr-top{justify-content:center;padding-bottom:4px}
+#lrSbBurger{display:none}
+body.lr-sb-on #lrSbBurger{display:none}
+/* معاينات مصغرة لأزرار نمط التنقل في بطاقة الثيمات */
+.thprev-sb{display:flex;gap:2px;align-items:stretch;width:34px;height:22px;border-radius:5px;background:rgba(30,27,75,.92);padding:2px;box-sizing:border-box}
+.thprev-sb i{display:block;width:8px;border-radius:2px;background:linear-gradient(to bottom,#6d5ef0,#1e1b4b)}
+.thprev-sb i+i{flex:1;background:rgba(255,255,255,.18)}
+.thprev-tabs{display:flex;flex-direction:column;justify-content:flex-end;gap:2px;width:34px;height:22px;border-radius:5px;background:rgba(240,242,255,.92);padding:2px;box-sizing:border-box}
+.thprev-tabs i{display:block;height:6px;border-radius:2px;background:rgba(79,70,229,.75)}
+#sbBackdrop{position:fixed;inset:0;z-index:44;background:rgba(8,10,18,.5);display:none}
+body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
+@media (min-width:900px){ body.lr-sb-on #sbBackdrop{display:none !important} }
+@media (max-width:899px){
+  body.lr-sb-on #app{padding-right:0}
+  body.lr-sb-on #lrSbBurger{display:inline-flex;align-items:center;justify-content:center}
+  body.lr-sb-on #lrSidebar{width:288px;transform:translateX(105%);transition:transform .28s ease}
+  body.lr-sb-on.lr-sb-col #lrSidebar{width:288px}
+  body.lr-sb-on.lr-sb-open #lrSidebar{transform:translateX(0)}
+  body.lr-sb-on.lr-sb-col #lrSidebar .lr-brand,body.lr-sb-on.lr-sb-col #lrSidebar .lr-umeta,
+  body.lr-sb-on.lr-sb-col #lrSidebar .lr-chev,body.lr-sb-on.lr-sb-col #lrSidebar .lr-search,
+  body.lr-sb-on.lr-sb-col #lrSidebar .lr-grp{display:block}
+  body.lr-sb-on.lr-sb-col #lrSidebar .lr-item{justify-content:flex-start}
+  body.lr-sb-on.lr-sb-col #lrSidebar .lr-item .lb{display:inline;flex:1;text-align:right;padding-right:9px}
+  body.lr-sb-on.lr-sb-col #lrSidebar .lr-user{justify-content:space-between}
+  body.lr-sb-on.lr-sb-col #lrSidebar .lr-top{justify-content:flex-start}
+}
+</style>
+<!-- ختم 129: الشريط الجانبي — ثيم نمط التنقل الثاني (يُدار من بطاقة الثيمات في الإعدادات) -->
+<aside id="lrSidebar" dir="rtl" style="display:none" aria-label="القائمة الجانبية">
+  <div class="lr-top">
+    <div class="lr-dots"><i></i><i></i><i></i></div>
+    <div class="lr-brand"><b>Le Roi Ceramique</b><span>مخزون السيراميك</span></div>
+    <button type="button" class="lr-bell" id="sbNotif" title="الإشعارات">🔔<i class="lr-ndot" id="sbNdot" style="display:none">0</i></button>
+  </div>
+  <button type="button" class="lr-col" id="sbCollapse" title="طي / فتح الشريط">طي ❯</button>
+  <div class="lr-user" id="sbUser" role="button" tabindex="0" title="الملف الشخصي">
+    <div class="lr-uwrap">
+      <div class="lr-av" id="sbAv">ي</div>
+      <div class="lr-umeta"><b id="sbName">—</b><small id="sbRole">—</small></div>
+    </div>
+    <span class="lr-chev">‹</span>
+  </div>
+  <div class="lr-search"><span aria-hidden="true">🔍</span><input id="sbFilter" type="text" placeholder="تصفية بنود القائمة..." aria-label="تصفية بنود القائمة فقط"></div>
+  <nav class="lr-menu" id="sbMenu"></nav>
+  <p class="lr-foot">ختم 129 — Le Roi Ceramique</p>
+</aside>
+<div id="sbBackdrop"></div>
+<script id="lrSbJs">
+/* ═══ ختم 129 بطلب المالك: «طبق الفكرة واعتبرها ثيم ثاني يمكن تغييره من طرف المستخدم من قسم الثيمات» ═══
+   الشريط الجانبي = الثيم الثاني لنمط التنقل، يُدار من بطاقة الثيمات في الإعدادات:
+   - «نمط التنقل»: الشريط السفلي (الحالي) / الشريط الجانبي (الجديد) — يُطبَّق فوراً ويُحفَظ بهذا الجهاز (ceram_layout)
+   - روح تصميم الكود المرسل حرفياً: بطاقة زجاجية داكنة، نقاط نافذة، بطاقة مستخدم، خانة تصفية، توهج العنصر النشط، زر طي
+   - صلاحيات الأقسام نفسها من applyPerms (الفاتورة/الحركة/المستخدمون تظهر لأصحابها فقط)
+   - بدون أي محرك بحث عالمي (حصن ختم 127 قائم): خانة الشريط تُرشِّح بنود القائمة فقط ولا تلمس البيانات إطلاقاً
+   - شارة الجرس معكوسة حياً من شارة الإشعارات #nBadge — والعودة للشريط السفلي تعيد الواجهة السابقة حرفياً */
+(function () {
+  "use strict";
+  var LKEY = "ceram_layout", CKEY = "ceram_layout_col";
+  function q(s, r) { return (r || document).querySelector(s); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function sbEl() { return q("#lrSidebar"); }
+
+  var ITEMS = [
+    { grp: "التنقل" },
+    { id: "v-home", ic: "🏠", lb: "الرئيسية" },
+    { id: "v-inv", ic: "📦", lb: "المخزون" },
+    { id: "v-oil", ic: "🧾", lb: "إنشاء فاتورة", perm: ["invoice", "oil", "invoice_view"] },
+    { id: "v-ord", ic: "🚚", lb: "الطلبات" },
+    { id: "v-mov", ic: "📋", lb: "الحركة", perm: ["movements"] },
+    { id: "v-users", ic: "👥", lb: "المستخدمون", perm: ["users"] },
+    { grp: "الحساب" },
+    { id: "v-set", ic: "⚙️", lb: "الإعدادات" },
+    { act: "logout", ic: "🚪", lb: "تسجيل الخروج" }
+  ];
+
+  function allowed(it) {
+    if (!it.perm) return true;
+    var p = (window.S && window.S.perms) || {};
+    for (var i = 0; i < it.perm.length; i++) if (p[it.perm[i]]) return true;
+    return false;
+  }
+
+  function buildMenu() {
+    var m = q("#sbMenu"); if (!m) return;
+    var html = "";
+    for (var i = 0; i < ITEMS.length; i++) {
+      var it = ITEMS[i];
+      if (it.grp) { html += '<p class="lr-grp">' + it.grp + '</p>'; continue; }
+      if (!allowed(it)) continue;
+      html += '<button type="button" class="lr-item" data-v="' + (it.id || "") + '" data-act="' + (it.act || "") + '" title="' + it.lb + '">'
+        + '<span class="ic">' + it.ic + '</span><span class="lb">' + it.lb + '</span></button>';
+    }
+    m.innerHTML = html;
+    m.querySelectorAll(".lr-item").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var v = b.getAttribute("data-v"), act = b.getAttribute("data-act");
+        if (act === "logout") { var t = q("#btnLogout2"); if (t) t.click(); return; }
+        if (typeof window.switchView === "function" && v) window.switchView(v);
+      });
+    });
+    sbFilterReset();
+  }
+
+  function sbFilterReset() {
+    var f = q("#sbFilter"), m = q("#sbMenu");
+    if (!f || !m) return;
+    var t = (f.value || "").trim();
+    m.querySelectorAll(".lr-item").forEach(function (b) {
+      b.style.display = (!t || (b.textContent || "").indexOf(t) >= 0) ? "" : "none";
+    });
+    m.querySelectorAll(".lr-grp").forEach(function (g) {
+      var sib = g.nextElementSibling, any = false, n = 0;
+      while (sib && !sib.classList.contains("lr-grp") && n < 40) {
+        if (sib.classList.contains("lr-item") && sib.style.display !== "none") any = true;
+        sib = sib.nextElementSibling; n++;
+      }
+      g.style.display = any ? "" : "none";
+    });
+  }
+
+  function syncUser() {
+    try {
+      var u = (window.S && window.S.user) || null;
+      var nameEl = q("#sbName"), roleEl = q("#sbRole"), avEl = q("#sbAv");
+      if (!nameEl) return;
+      var nm = (u && (u.display_name || u.name || "")) || "";
+      if (!nm) { var sp = q("#spName"); nm = sp ? (sp.textContent || "").trim() : ""; }
+      if (nm && nm !== "—") nameEl.textContent = nm;
+      var rl = q("#spRole");
+      if (rl && roleEl) roleEl.textContent = (rl.textContent || "").trim() || "—";
+      var avImg = q("#spAv");
+      if (avImg && avImg.style.display !== "none" && avImg.getAttribute("src")) {
+        avEl.style.backgroundImage = 'url("' + avImg.getAttribute("src") + '")';
+        avEl.textContent = ""; avEl.classList.add("img");
+      } else {
+        avEl.classList.remove("img"); avEl.style.backgroundImage = "";
+        avEl.textContent = (nm && nm !== "—") ? nm.trim().charAt(0) : "ي";
+      }
+    } catch (e) {}
+  }
+
+  function syncActive(id) {
+    var m = q("#sbMenu"); if (!m) return;
+    m.querySelectorAll(".lr-item").forEach(function (b) {
+      b.classList.toggle("on", b.getAttribute("data-v") === id);
+    });
+    syncUser();
+  }
+
+  function syncBell() {
+    var n = q("#nBadge"), d = q("#sbNdot");
+    if (!n || !d) return;
+    var c = parseInt(n.textContent || "0", 10) || 0;
+    d.textContent = c > 99 ? "99+" : String(c);
+    d.style.display = c > 0 ? "" : "none";
+  }
+
+  function drawerClose() { document.body.classList.remove("lr-sb-open"); }
+
+  function applyLayout(v, quiet) {
+    var sb = sbEl(); if (!sb) return;
+    if (v === "sidebar") {
+      buildMenu(); syncUser(); syncBell();
+      if (lsGet(CKEY) === "1") document.body.classList.add("lr-sb-col");
+      sb.style.display = "flex";
+      document.body.classList.add("lr-sb-on");
+      try { if (typeof toast === "function" && !quiet) toast("🧭 تم التبديل إلى الشريط الجانبي — يمكنك العودة من قسم الثيمات في الإعدادات"); } catch (e) {}
+    } else {
+      sb.style.display = "none";
+      document.body.classList.remove("lr-sb-on", "lr-sb-col", "lr-sb-open");
+      try { if (typeof toast === "function" && !quiet) toast("📱 عاد نمط التنقل إلى الشريط السفلي"); } catch (e) {}
+    }
+    renderChips();
+  }
+
+  function getLayout() { return lsGet(LKEY) === "sidebar" ? "sidebar" : "tabs"; }
+
+  function renderChips() {
+    var cur = getLayout();
+    var a = q("#layoutTabs"), b = q("#layoutSidebar");
+    if (a) a.classList.toggle("on", cur !== "sidebar");
+    if (b) b.classList.toggle("on", cur === "sidebar");
+  }
+
+  function bindChips() {
+    var a = q("#layoutTabs"), b = q("#layoutSidebar");
+    if (a) a.addEventListener("click", function () { lsSet(LKEY, "tabs"); applyLayout("tabs"); });
+    if (b) b.addEventListener("click", function () { lsSet(LKEY, "sidebar"); applyLayout("sidebar"); });
+  }
+
+  function bindShell() {
+    var sb = sbEl(); if (!sb) return;
+    var col = q("#sbCollapse");
+    if (col) col.addEventListener("click", function () {
+      var on = document.body.classList.toggle("lr-sb-col");
+      lsSet(CKEY, on ? "1" : "0");
+    });
+    var f = q("#sbFilter");
+    if (f) f.addEventListener("input", sbFilterReset);
+    var bell = q("#sbNotif");
+    if (bell) bell.addEventListener("click", function () { var t = q("#btnNotif"); if (t) t.click(); drawerClose(); });
+    var usr = q("#sbUser");
+    if (usr) usr.addEventListener("click", function () { if (typeof window.switchView === "function") window.switchView("v-set"); drawerClose(); });
+    var bg = q("#sbBackdrop");
+    if (bg) bg.addEventListener("click", drawerClose);
+    var brg = q("#lrSbBurger");
+    if (brg) brg.addEventListener("click", function () { document.body.classList.add("lr-sb-open"); });
+    try {
+      var n = q("#nBadge");
+      if (n && window.MutationObserver) new MutationObserver(syncBell).observe(n, { childList: true, characterData: true, subtree: true });
+    } catch (e) {}
+  }
+
+  /* خطاف switchView: يُركِّب الشريط أول تنقل بعد الدخول ويزامن العنصر النشط ويغلق الدرج */
+  if (typeof window.switchView === "function") {
+    var _sw = window.switchView;
+    window.switchView = function (id) {
+      var r = _sw.apply(this, arguments);
+      try {
+        if (getLayout() === "sidebar") {
+          var sb = sbEl();
+          if (sb && sb.style.display === "none") applyLayout("sidebar", true);
+        }
+        syncActive(id); drawerClose();
+      } catch (e) {}
+      return r;
+    };
+  }
+  /* خطاف showLogin: عند الخروج أو شاشة الدخول يختفي الشريط كلياً، ويعود تلقائياً بعد الدخول التالي */
+  if (typeof window.showLogin === "function") {
+    var _sl = window.showLogin;
+    window.showLogin = function () {
+      var r = _sl.apply(this, arguments);
+      try {
+        var sb = sbEl();
+        if (sb) sb.style.display = "none";
+        document.body.classList.remove("lr-sb-on", "lr-sb-col", "lr-sb-open");
+      } catch (e) {}
+      return r;
+    };
+  }
+
+  /* زر ☰ في الهيدر — يظهر في وضع الشريط الجانبي على الشاشات الضيقة فقط (CSS) */
+  (function ensureBurger() {
+    if (q("#lrSbBurger")) return;
+    var h = q("#app header"); if (!h) return;
+    var b = document.createElement("button");
+    b.id = "lrSbBurger"; b.type = "button"; b.title = "القائمة"; b.textContent = "☰";
+    h.insertBefore(b, h.firstChild);
+  })();
+
+  bindChips();
+  bindShell();
+  renderChips();
+})();
+</script>
 <script id="v127guard">
 /* ═══ ختم 127 بطلب المالك — حارس الواجهة النظيفة ═══
    1) أي صندوق بحث عالمي محقون (v128: #gSearch/.gswrap) يُحذف فوراً أينما ظهر —
