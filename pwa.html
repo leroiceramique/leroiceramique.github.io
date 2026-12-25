@@ -1934,7 +1934,49 @@ img{-webkit-user-drag:none;user-select:none}</style>
         </div>
 
         <div class="disp-sec">
-          <p class="thmode-t"><span>نمط التنقل والهوية</span><small>7 أنماط متاحة</small></p>
+          <p class="thmode-t"><span>أنماط احترافية جديدة</span><small class="badge-new-sec">4 أنماط</small></p>
+          <div class="thmodes thmodes-pro">
+            <button type="button" class="thmode" id="layoutObsidian" data-accent="obsidian">
+              <span class="pv-new-tag">جديد</span>
+              <span class="thprev thprev-obsidian" aria-hidden="true">
+                <span class="pv-hd"></span>
+                <span class="pv-body"><i></i><i></i></span>
+                <span class="pv-arch-bar"><i class="on"></i><i></i><i></i><i></i></span>
+              </span>
+              <span class="tl">المعماري الداكن <span class="th-sub"><em class="sw" style="--c:#b45309"></em>أردوازي ونحاسي</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutBento" data-accent="bento">
+              <span class="pv-new-tag">جديد</span>
+              <span class="thprev thprev-bento" aria-hidden="true">
+                <i class="bt-hero"></i>
+                <i class="bt-sm"></i>
+                <i class="bt-sm alt"></i>
+              </span>
+              <span class="tl">لوحة بنتو <span class="th-sub"><em class="sw" style="--c:#9a6f2e"></em>رخامي وذهبي دافئ</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutSplit" data-accent="split">
+              <span class="pv-new-tag">جديد</span>
+              <span class="thprev thprev-split" aria-hidden="true">
+                <span class="pv-hd"></span>
+                <span class="pv-body"><i></i><i></i></span>
+                <span class="pv-split-bar"><i class="on"></i><i></i><i class="mid"></i></span>
+              </span>
+              <span class="tl">شريط متمدد عملي <span class="th-sub"><em class="sw" style="--c:#0f3b5c"></em>سافير معماري</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutMinimal" data-accent="minimal">
+              <span class="pv-new-tag">جديد</span>
+              <span class="thprev thprev-minimal" aria-hidden="true">
+                <span class="pv-hd"></span>
+                <span class="pv-body"><i></i><i></i></span>
+                <span class="pv-min-bar"><i class="on"></i><i></i><i></i></span>
+              </span>
+              <span class="tl">التنفيذي الصافي <span class="th-sub"><em class="sw" style="--c:#3f6212"></em>فحمي وزيتوني</span></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="disp-sec">
+          <p class="thmode-t"><span>الأنماط الأساسية والزجاجية</span><small>7 أنماط</small></p>
           <div class="thmodes thmodes-nav">
             <button type="button" class="thmode" id="layoutTabs" data-accent="navy">
               <span class="thprev thprev-tabs" aria-hidden="true">
@@ -1990,7 +2032,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
           </div>
         </div>
 
-        <p class="disp-note">💡 الأنماط الزجاجية الأربعة تمنح التطبيق بأكمله هوية لونية خاصة بنسختين نهارية وليلية، بينما يعيد «الشريط الجانبي» و«التنقل بالسحب» و«الشريط السفلي» الهوية الكحلية الأساسية. على الجوال يتحول الشريط الجانبي إلى درج يُفتح من زر ☰ في الأعلى.</p>
+        <p class="disp-note">💡 صُمّمت الأنماط الاحترافية الأربعة بهوية متناسقة لمتاجر ومخازن السيراميك مع وضوح عالٍ وسرعة لمس عملية، وتعمل جميعها بنسختين نهارية وليلية متكاملتين.</p>
       </div>
       <div class="card" id="setSecCard" style="margin-bottom:12px">
         <p class="sect">🔒 الأمان والحساب</p>
@@ -8609,19 +8651,456 @@ html[data-theme="dark"] nav.tabs button.dockc .dl{color:#c7cde0}
   background:rgba(20,22,40,.72) !important;
   border:1px solid rgba(255,255,255,.14);
 }
+
+/* ═══ الأنماط الاحترافية الأربعة الجديدة (Obsidian / Bento / Split / Minimal) ═══ */
+
+#lrThemeCard .thmodes.thmodes-pro{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  gap:10px !important;
+  margin:0 !important;
+}
+@media (min-width:880px){
+  #lrThemeCard .thmodes.thmodes-pro{
+    grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+    gap:12px !important;
+  }
+}
+#lrThemeCard .badge-new-sec{
+  background:linear-gradient(135deg,#9a6f2e,#c9943d) !important;
+  color:#fff !important;
+}
+#lrThemeCard .pv-new-tag{
+  position:absolute;
+  top:13px;
+  right:13px;
+  z-index:2;
+  font-size:9.5px;
+  font-weight:900;
+  color:#fff;
+  padding:2px 7px;
+  border-radius:999px;
+  background:linear-gradient(135deg,var(--tm-c),var(--tm-c2));
+  box-shadow:0 2px 6px var(--tm-glow);
+  line-height:1.2;
+}
+
+/* ألوان إبراز البطاقات الجديدة داخل #lrThemeCard */
+#lrThemeCard .thmode[data-accent="obsidian"]{--tm-c:#1e293b;--tm-c2:#b45309;--tm-ring:rgba(180,83,9,.28);--tm-soft:rgba(30,41,59,.08);--tm-glow:rgba(30,41,59,.24)}
+#lrThemeCard .thmode[data-accent="bento"]{--tm-c:#9a6f2e;--tm-c2:#c99640;--tm-ring:rgba(154,111,46,.30);--tm-soft:rgba(154,111,46,.09);--tm-glow:rgba(154,111,46,.24)}
+#lrThemeCard .thmode[data-accent="split"]{--tm-c:#0f3b5c;--tm-c2:#1e6fa3;--tm-ring:rgba(15,59,92,.28);--tm-soft:rgba(15,59,92,.08);--tm-glow:rgba(15,59,92,.24)}
+#lrThemeCard .thmode[data-accent="minimal"]{--tm-c:#3f6212;--tm-c2:#65a30d;--tm-ring:rgba(63,98,18,.28);--tm-soft:rgba(63,98,18,.08);--tm-glow:rgba(63,98,18,.22)}
+
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="obsidian"]{--tm-c:#f59e0b;--tm-c2:#fbbf24;--tm-ring:rgba(245,158,11,.32);--tm-soft:rgba(245,158,11,.13);--tm-glow:rgba(245,158,11,.24)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="bento"]{--tm-c:#e0b973;--tm-c2:#f0d290;--tm-ring:rgba(224,185,115,.32);--tm-soft:rgba(224,185,115,.13);--tm-glow:rgba(224,185,115,.22)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="split"]{--tm-c:#38bdf8;--tm-c2:#0ea5e9;--tm-ring:rgba(56,189,248,.32);--tm-soft:rgba(56,189,248,.13);--tm-glow:rgba(56,189,248,.24)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="minimal"]{--tm-c:#a3e635;--tm-c2:#84cc16;--tm-ring:rgba(163,230,53,.30);--tm-soft:rgba(163,230,53,.12);--tm-glow:rgba(163,230,53,.20)}
+
+/* ── معاينات الأنماط الاحترافية الأربعة (بنفس المقاس الموحّد 56px) ── */
+/* المعماري الداكن */
+#lrThemeCard .thprev-obsidian{
+  background:linear-gradient(150deg,#f1f5f9 0%,#e2e8f0 100%) !important;
+  border-color:rgba(30,41,59,.22) !important;
+}
+#lrThemeCard .thprev-obsidian .pv-hd{background:#64748b}
+#lrThemeCard .thprev-obsidian .pv-arch-bar{
+  display:flex;align-items:center;justify-content:space-around;gap:4px;
+  height:14px;padding:2px 5px;border-radius:6px;background:#1e293b;
+}
+#lrThemeCard .thprev-obsidian .pv-arch-bar i{
+  width:10px;height:5px;border-radius:2px;background:rgba(255,255,255,.32);
+}
+#lrThemeCard .thprev-obsidian .pv-arch-bar i.on{
+  width:16px;background:#f59e0b;box-shadow:0 0 6px rgba(245,158,11,.55);
+}
+html[data-theme="dark"] #lrThemeCard .thprev-obsidian{
+  background:linear-gradient(150deg,#17202e 0%,#0f172a 100%) !important;
+  border-color:rgba(245,158,11,.28) !important;
+}
+
+/* لوحة بنتو */
+#lrThemeCard .thprev-bento{
+  display:grid !important;
+  grid-template-columns:1.25fr 1fr !important;
+  grid-template-rows:1fr 1fr !important;
+  gap:4px !important;
+  padding:5px !important;
+  background:linear-gradient(150deg,#faf6ef 0%,#efe7d8 100%) !important;
+  border-color:rgba(154,111,46,.24) !important;
+}
+#lrThemeCard .thprev-bento i{
+  border-radius:7px !important;
+  width:100% !important;
+  height:100% !important;
+}
+#lrThemeCard .thprev-bento .bt-hero{
+  grid-row:1 / 3;
+  background:linear-gradient(145deg,#2c2520,#4a3a28) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18) !important;
+}
+#lrThemeCard .thprev-bento .bt-sm{
+  background:linear-gradient(135deg,#9a6f2e,#c99640) !important;
+}
+#lrThemeCard .thprev-bento .bt-sm.alt{
+  background:#fff !important;
+  border:1px solid rgba(154,111,46,.22) !important;
+}
+html[data-theme="dark"] #lrThemeCard .thprev-bento{
+  background:linear-gradient(150deg,#231d17 0%,#181410 100%) !important;
+  border-color:rgba(224,185,115,.26) !important;
+}
+html[data-theme="dark"] #lrThemeCard .thprev-bento .bt-sm.alt{
+  background:rgba(255,255,255,.10) !important;
+  border-color:rgba(224,185,115,.20) !important;
+}
+
+/* شريط متمدد عملي */
+#lrThemeCard .thprev-split{
+  background:linear-gradient(150deg,#eef5fa 0%,#dcebf5 100%) !important;
+  border-color:rgba(15,59,92,.22) !important;
+}
+#lrThemeCard .thprev-split .pv-hd{background:#648aa6}
+#lrThemeCard .thprev-split .pv-split-bar{
+  display:flex;align-items:center;gap:4px;height:14px;padding:2px 4px;
+  border-radius:999px;background:#fff;box-shadow:0 2px 7px rgba(15,59,92,.14);
+}
+#lrThemeCard .thprev-split .pv-split-bar i{
+  width:10px;height:8px;border-radius:999px;background:#cbdce8;
+}
+#lrThemeCard .thprev-split .pv-split-bar i.on{
+  flex:1 !important;background:linear-gradient(135deg,#0f3b5c,#1e6fa3);
+}
+#lrThemeCard .thprev-split .pv-split-bar i.mid{
+  width:14px;background:#0f3b5c;
+}
+html[data-theme="dark"] #lrThemeCard .thprev-split{
+  background:linear-gradient(150deg,#102536 0%,#0b1a26 100%) !important;
+  border-color:rgba(56,189,248,.28) !important;
+}
+html[data-theme="dark"] #lrThemeCard .thprev-split .pv-split-bar{
+  background:rgba(255,255,255,.09);
+}
+
+/* التنفيذي الصافي */
+#lrThemeCard .thprev-minimal{
+  background:linear-gradient(150deg,#f7f8f5 0%,#ecefe8 100%) !important;
+  border-color:rgba(63,98,18,.22) !important;
+}
+#lrThemeCard .thprev-minimal .pv-hd{background:#7d8876}
+#lrThemeCard .thprev-minimal .pv-min-bar{
+  display:flex;align-items:center;justify-content:space-around;gap:6px;
+  height:14px;padding:2px 8px;border-radius:4px;background:#fff;
+  border-top:2px solid #1f2933;
+}
+#lrThemeCard .thprev-minimal .pv-min-bar i{
+  width:12px;height:4px;border-radius:1px;background:#cfd6c9;
+}
+#lrThemeCard .thprev-minimal .pv-min-bar i.on{
+  width:18px;background:#3f6212;
+}
+html[data-theme="dark"] #lrThemeCard .thprev-minimal{
+  background:linear-gradient(150deg,#181d15 0%,#121610 100%) !important;
+  border-color:rgba(163,230,53,.26) !important;
+}
+html[data-theme="dark"] #lrThemeCard .thprev-minimal .pv-min-bar{
+  background:#1f241c;border-top-color:#a3e635;
+}
+html[data-theme="dark"] #lrThemeCard .thprev-minimal .pv-min-bar i.on{
+  background:#a3e635;
+}
+
+/* ═══ الهوية الكاملة للتطبيق — النسخة النهارية ═══ */
+body.lr-n7-obsidian{
+  --n7-g1:#1e293b;--n7-g2:#334155;--n7-acc:#b45309;--n7-glow:rgba(30,41,59,.30);--n7-ring:rgba(180,83,9,.32);
+  --lg-brand:#1e293b;--lg-brand2:#b45309;--lg-brandsoft:rgba(180,83,9,.10);--lg-pill:#1e293b;--lg-pillsoft:rgba(30,41,59,.07);
+  --lg-grad:linear-gradient(135deg,#1e293b 0%,#334155 100%);--lg-under:linear-gradient(90deg,#d97706 0%,#f59e0b 65%,transparent 100%);
+  --lg-ring:rgba(180,83,9,.22);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(180,83,9,.09),transparent 60%),linear-gradient(168deg,#f4f6f8 0%,#edf0f4 55%,#e6ebf0 100%);
+  --brand:#1e293b;--brand2:#b45309;--brandsoft:#e8edf2;--h1:#0f172a;--h2:#b45309;
+  --gold:#b45309;--goldsoft:rgba(180,83,9,.11);--goldline:rgba(180,83,9,.34);
+  --edsoft:rgba(30,41,59,.08);--edline:rgba(30,41,59,.24);--edink:#1e293b;
+}
+body.lr-n7-bento{
+  --n7-g1:#2c2520;--n7-g2:#9a6f2e;--n7-acc:#9a6f2e;--n7-glow:rgba(154,111,46,.28);--n7-ring:rgba(154,111,46,.32);
+  --lg-brand:#7a541d;--lg-brand2:#9a6f2e;--lg-brandsoft:rgba(154,111,46,.10);--lg-pill:#2c2520;--lg-pillsoft:rgba(44,37,32,.07);
+  --lg-grad:linear-gradient(135deg,#9a6f2e 0%,#6f4e1c 100%);--lg-under:linear-gradient(90deg,#c99640 0%,#e5c88f 70%,transparent 100%);
+  --lg-ring:rgba(154,111,46,.22);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(201,150,64,.14),transparent 60%),radial-gradient(760px 420px at 4% 4%,rgba(44,37,32,.05),transparent 58%),linear-gradient(168deg,#faf7f2 0%,#f5efe6 54%,#efe7da 100%);
+  --brand:#855d22;--brand2:#2c2520;--brandsoft:#f4ece0;--h1:#2c2520;--h2:#9a6f2e;
+  --gold:#9a6f2e;--goldsoft:rgba(154,111,46,.12);--goldline:rgba(154,111,46,.36);
+  --edsoft:rgba(154,111,46,.10);--edline:rgba(154,111,46,.30);--edink:#7a541d;
+}
+body.lr-n7-split{
+  --n7-g1:#0f3b5c;--n7-g2:#1e6fa3;--n7-acc:#0f3b5c;--n7-glow:rgba(15,59,92,.28);--n7-ring:rgba(30,111,163,.32);
+  --lg-brand:#0f3b5c;--lg-brand2:#1e6fa3;--lg-brandsoft:rgba(15,59,92,.09);--lg-pill:#0f3b5c;--lg-pillsoft:rgba(15,59,92,.07);
+  --lg-grad:linear-gradient(135deg,#1e6fa3 0%,#0f3b5c 100%);--lg-under:linear-gradient(90deg,#38bdf8 0%,#93c5fd 70%,transparent 100%);
+  --lg-ring:rgba(30,111,163,.22);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(30,111,163,.11),transparent 62%),linear-gradient(168deg,#f2f7fb 0%,#eaf2f8 54%,#e3eef6 100%);
+  --brand:#0f3b5c;--brand2:#1e6fa3;--brandsoft:#e1eff8;--h1:#0c2d48;--h2:#1e6fa3;
+  --gold:#1e6fa3;--goldsoft:rgba(30,111,163,.11);--goldline:rgba(30,111,163,.32);
+  --edsoft:rgba(15,59,92,.09);--edline:rgba(15,59,92,.26);--edink:#0f3b5c;
+}
+body.lr-n7-minimal{
+  --n7-g1:#1f2933;--n7-g2:#3f6212;--n7-acc:#3f6212;--n7-glow:rgba(63,98,18,.24);--n7-ring:rgba(63,98,18,.28);
+  --lg-brand:#3f6212;--lg-brand2:#4d7c0f;--lg-brandsoft:rgba(63,98,18,.09);--lg-pill:#1f2933;--lg-pillsoft:rgba(31,41,51,.06);
+  --lg-grad:linear-gradient(135deg,#3f6212 0%,#1f2933 100%);--lg-under:linear-gradient(90deg,#65a30d 0%,#bef264 70%,transparent 100%);
+  --lg-ring:rgba(63,98,18,.20);
+  --lg-bg:linear-gradient(180deg,#f7f8f5 0%,#f0f2ec 100%);
+  --brand:#3f6212;--brand2:#1f2933;--brandsoft:#e9f0df;--h1:#1f2933;--h2:#3f6212;
+  --gold:#4d7c0f;--goldsoft:rgba(77,124,15,.11);--goldline:rgba(77,124,15,.32);
+  --edsoft:rgba(63,98,18,.09);--edline:rgba(63,98,18,.28);--edink:#3f6212;
+}
+
+/* ═══ الهوية الكاملة للتطبيق — النسخة الليلية ═══ */
+html[data-theme="dark"] body.lr-n7-obsidian{
+  --n7-g1:#f59e0b;--n7-g2:#d97706;--n7-acc:#f59e0b;--n7-glow:rgba(245,158,11,.34);--n7-ring:rgba(245,158,11,.34);
+  --lg-brand:#fbbf24;--lg-brand2:#f59e0b;--lg-brandsoft:rgba(245,158,11,.15);--lg-pill:#334155;--lg-pillsoft:rgba(51,65,85,.32);
+  --lg-grad:linear-gradient(135deg,#f59e0b 0%,#b45309 100%);--lg-under:linear-gradient(90deg,#fbbf24 0%,#fde68a 70%,transparent 100%);
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(245,158,11,.10),transparent 62%),linear-gradient(168deg,#111722 0%,#0d121b 100%);
+  --brand:#f59e0b !important;--brand2:#fbbf24 !important;--brandsoft:rgba(245,158,11,.15) !important;
+  --h1:#fef3c7 !important;--h2:#fbbf24 !important;--gold:#fbbf24 !important;
+  --edsoft:rgba(245,158,11,.15) !important;--edline:rgba(245,158,11,.32) !important;--edink:#fde68a !important;
+}
+html[data-theme="dark"] body.lr-n7-bento{
+  --n7-g1:#e0b973;--n7-g2:#b08035;--n7-acc:#e0b973;--n7-glow:rgba(224,185,115,.30);--n7-ring:rgba(224,185,115,.32);
+  --lg-brand:#e8c98a;--lg-brand2:#c99640;--lg-brandsoft:rgba(224,185,115,.14);--lg-pill:#3a2f22;--lg-pillsoft:rgba(58,47,34,.35);
+  --lg-grad:linear-gradient(135deg,#c99640 0%,#8a6222 100%);--lg-under:linear-gradient(90deg,#e0b973 0%,#f5e3ba 70%,transparent 100%);
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(201,150,64,.12),transparent 62%),linear-gradient(168deg,#191511 0%,#13100d 100%);
+  --brand:#e0b973 !important;--brand2:#c99640 !important;--brandsoft:rgba(224,185,115,.14) !important;
+  --h1:#f5e6c8 !important;--h2:#e0b973 !important;--gold:#e0b973 !important;
+  --edsoft:rgba(224,185,115,.14) !important;--edline:rgba(224,185,115,.32) !important;--edink:#f3dfb6 !important;
+}
+html[data-theme="dark"] body.lr-n7-split{
+  --n7-g1:#38bdf8;--n7-g2:#0284c7;--n7-acc:#38bdf8;--n7-glow:rgba(56,189,248,.34);--n7-ring:rgba(56,189,248,.34);
+  --lg-brand:#7dd3fc;--lg-brand2:#38bdf8;--lg-brandsoft:rgba(56,189,248,.14);--lg-pill:#0f3b5c;--lg-pillsoft:rgba(15,59,92,.36);
+  --lg-grad:linear-gradient(135deg,#38bdf8 0%,#0369a1 100%);--lg-under:linear-gradient(90deg,#38bdf8 0%,#bae6fd 70%,transparent 100%);
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(56,189,248,.12),transparent 62%),linear-gradient(168deg,#0e1822 0%,#0a121a 100%);
+  --brand:#38bdf8 !important;--brand2:#0ea5e9 !important;--brandsoft:rgba(56,189,248,.14) !important;
+  --h1:#bae6fd !important;--h2:#38bdf8 !important;--gold:#7dd3fc !important;
+  --edsoft:rgba(56,189,248,.14) !important;--edline:rgba(56,189,248,.32) !important;--edink:#bae6fd !important;
+}
+html[data-theme="dark"] body.lr-n7-minimal{
+  --n7-g1:#a3e635;--n7-g2:#65a30d;--n7-acc:#a3e635;--n7-glow:rgba(163,230,53,.28);--n7-ring:rgba(163,230,53,.30);
+  --lg-brand:#bef264;--lg-brand2:#a3e635;--lg-brandsoft:rgba(163,230,53,.13);--lg-pill:#263022;--lg-pillsoft:rgba(38,48,34,.35);
+  --lg-grad:linear-gradient(135deg,#84cc16 0%,#3f6212 100%);--lg-under:linear-gradient(90deg,#a3e635 0%,#d9f99d 70%,transparent 100%);
+  --lg-bg:linear-gradient(180deg,#141712 0%,#10130e 100%);
+  --brand:#a3e635 !important;--brand2:#84cc16 !important;--brandsoft:rgba(163,230,53,.13) !important;
+  --h1:#ecfccb !important;--h2:#a3e635 !important;--gold:#bef264 !important;
+  --edsoft:rgba(163,230,53,.13) !important;--edline:rgba(163,230,53,.30) !important;--edink:#d9f99d !important;
+}
+
+/* ═══ تخطيط الأنماط الأربعة الجديدة عملياً ═══ */
+
+/* 1) المعماري الداكن (Obsidian): شريط سفلي معماري حاد وعالي التباين */
+body.lr-n7-obsidian nav.tabs{
+  left:10px !important;right:10px !important;bottom:calc(8px + env(safe-area-inset-bottom,0px)) !important;
+  border-radius:16px !important;
+  background:#1e293b !important;
+  border:1px solid rgba(255,255,255,.10) !important;
+  box-shadow:0 16px 36px rgba(15,23,42,.38) !important;
+  padding:6px 8px !important;gap:4px;
+}
+body.lr-n7-obsidian nav.tabs button{
+  color:rgba(241,245,249,.68) !important;
+  border-radius:11px !important;
+  min-height:52px !important;
+  position:relative;
+}
+body.lr-n7-obsidian nav.tabs button.on{
+  background:rgba(245,158,11,.18) !important;
+  color:#fbbf24 !important;
+  transform:none !important;
+  box-shadow:inset 0 2px 0 #f59e0b !important;
+}
+body.lr-n7-obsidian nav.tabs button.dockc{
+  margin-top:0 !important;flex:0 0 60px !important;
+}
+body.lr-n7-obsidian nav.tabs button.dockc .ic{
+  width:36px !important;height:36px !important;font-size:17px !important;
+  border-radius:10px !important;border:none !important;
+  background:linear-gradient(135deg,#f59e0b,#b45309) !important;color:#fff !important;
+  box-shadow:0 4px 12px rgba(245,158,11,.35) !important;
+}
+body.lr-n7-obsidian nav.tabs button.dockc .dl{color:#e2e8f0 !important;font-size:10px !important}
+
+/* 2) لوحة بنتو (Bento): بطاقات رئيسية منظمة مع بطاقة افتتاحية بارزة وزر عودة عائم */
+body.lr-n7-bento nav.tabs{display:none !important}
+body.lr-n7-bento #app{padding-bottom:96px}
+body.lr-n7-bento #lrGrid{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  gap:12px !important;
+  margin:14px 0 18px !important;
+}
+body.lr-n7-bento #lrGrid .n7t{
+  flex-direction:row !important;
+  justify-content:flex-start !important;
+  align-items:center !important;
+  text-align:right !important;
+  padding:14px 14px !important;
+  gap:12px !important;
+  border-radius:18px !important;
+  background:linear-gradient(155deg,#ffffff,#faf6ef) !important;
+  border:1px solid rgba(154,111,46,.18) !important;
+  box-shadow:0 8px 20px rgba(44,37,32,.07) !important;
+}
+body.lr-n7-bento #lrGrid .n7t:first-child{
+  grid-column:1 / -1 !important;
+  background:linear-gradient(135deg,#2c2520,#4a3a28) !important;
+  border-color:rgba(201,150,64,.40) !important;
+  padding:18px 18px !important;
+}
+body.lr-n7-bento #lrGrid .n7t:first-child .n7l{color:#fff !important;font-size:14.5px !important}
+body.lr-n7-bento #lrGrid .n7t:first-child .n7i{
+  background:linear-gradient(135deg,#c99640,#9a6f2e) !important;
+  box-shadow:0 6px 16px rgba(201,150,64,.35) !important;
+}
+body.lr-n7-bento #lrGrid .n7i{
+  width:46px !important;height:46px !important;border-radius:14px !important;
+  font-size:22px !important;flex:none;
+  background:linear-gradient(135deg,#9a6f2e,#c99640) !important;
+  box-shadow:0 6px 14px rgba(154,111,46,.24) !important;
+}
+html[data-theme="dark"] body.lr-n7-bento #lrGrid .n7t{
+  background:linear-gradient(155deg,#241f19,#1b1712) !important;
+  border-color:rgba(224,185,115,.18) !important;
+}
+html[data-theme="dark"] body.lr-n7-bento #lrGrid .n7t:first-child{
+  background:linear-gradient(135deg,#3b2f22,#241c14) !important;
+  border-color:rgba(224,185,115,.36) !important;
+}
+body.lr-n7-bento.lr-n7-nothome #lrHomeFab{
+  display:flex !important;
+  background:linear-gradient(135deg,#9a6f2e,#2c2520) !important;
+}
+
+/* 3) شريط متمدد عملي (Split): الزر النشط يتمدد بكبسولة واضحة والباقي مدمج ومريح */
+body.lr-n7-split nav.tabs{
+  left:12px !important;right:12px !important;bottom:calc(10px + env(safe-area-inset-bottom,0px)) !important;
+  border-radius:999px !important;
+  padding:6px 8px !important;
+  gap:6px !important;
+  background:rgba(255,255,255,.94) !important;
+  border:1px solid rgba(15,59,92,.14) !important;
+  box-shadow:0 14px 32px rgba(15,59,92,.16) !important;
+}
+html[data-theme="dark"] body.lr-n7-split nav.tabs{
+  background:rgba(14,26,38,.94) !important;
+  border-color:rgba(56,189,248,.20) !important;
+}
+body.lr-n7-split nav.tabs button{
+  flex:0 1 54px !important;
+  flex-direction:row !important;
+  gap:6px !important;
+  min-height:48px !important;
+  border-radius:999px !important;
+  padding:0 10px !important;
+  font-size:0 !important;
+  transition:flex .28s cubic-bezier(.22,1,.36,1),background .22s ease,padding .24s ease !important;
+}
+body.lr-n7-split nav.tabs button .ic{font-size:20px !important}
+body.lr-n7-split nav.tabs button.on{
+  flex:1.65 0 auto !important;
+  font-size:12px !important;
+  font-weight:800 !important;
+  padding:0 16px !important;
+  background:linear-gradient(135deg,#0f3b5c,#1e6fa3) !important;
+  color:#fff !important;
+  transform:none !important;
+  box-shadow:0 8px 18px rgba(15,59,92,.28) !important;
+}
+html[data-theme="dark"] body.lr-n7-split nav.tabs button.on{
+  background:linear-gradient(135deg,#0284c7,#38bdf8) !important;
+  color:#082032 !important;
+}
+body.lr-n7-split nav.tabs button.dockc{
+  margin-top:0 !important;flex:0 0 50px !important;padding:0 !important;
+}
+body.lr-n7-split nav.tabs button.dockc .ic{
+  width:40px !important;height:40px !important;font-size:18px !important;
+  border:none !important;background:#0f3b5c !important;color:#fff !important;
+  box-shadow:0 6px 14px rgba(15,59,92,.28) !important;
+}
+body.lr-n7-split nav.tabs button.dockc .dl{display:none !important}
+
+/* 4) التنفيذي الصافي (Minimal): شريط مسطّح سريع بلا ضبابية وتباين عالٍ للإضاءة القوية */
+body.lr-n7-minimal nav.tabs{
+  left:0 !important;right:0 !important;bottom:0 !important;
+  border-radius:0 !important;
+  border:none !important;
+  border-top:2px solid #1f2933 !important;
+  background:#ffffff !important;
+  backdrop-filter:none !important;-webkit-backdrop-filter:none !important;
+  box-shadow:0 -4px 16px rgba(15,23,42,.06) !important;
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px)) !important;
+}
+html[data-theme="dark"] body.lr-n7-minimal nav.tabs{
+  background:#151813 !important;
+  border-top-color:#a3e635 !important;
+}
+body.lr-n7-minimal nav.tabs button{
+  border-radius:8px !important;
+  min-height:50px !important;
+  color:#52606d !important;
+}
+body.lr-n7-minimal nav.tabs button.on{
+  background:#e9f0df !important;
+  color:#2d4a08 !important;
+  font-weight:900 !important;
+  transform:none !important;
+  box-shadow:inset 0 -3px 0 #3f6212 !important;
+}
+html[data-theme="dark"] body.lr-n7-minimal nav.tabs button.on{
+  background:rgba(163,230,53,.14) !important;
+  color:#d9f99d !important;
+  box-shadow:inset 0 -3px 0 #a3e635 !important;
+}
+body.lr-n7-minimal nav.tabs button.dockc{
+  margin-top:0 !important;flex:0 0 60px !important;
+}
+body.lr-n7-minimal nav.tabs button.dockc .ic{
+  width:34px !important;height:34px !important;font-size:17px !important;
+  border:none !important;border-radius:8px !important;
+  background:#3f6212 !important;color:#fff !important;
+  box-shadow:none !important;
+}
+html[data-theme="dark"] body.lr-n7-minimal nav.tabs button.dockc .ic{
+  background:#a3e635 !important;color:#141712 !important;
+}
+body.lr-n7-minimal nav.tabs button.dockc .dl{color:#1f2933 !important;font-size:10px !important}
+html[data-theme="dark"] body.lr-n7-minimal nav.tabs button.dockc .dl{color:#d9f99d !important}
+
+/* توافق سطح المكتب مع الأنماط الأربعة الجديدة */
+@media (min-width:1024px){
+  body.lr-n7-obsidian nav.tabs,
+  body.lr-n7-split nav.tabs{
+    left:50% !important;right:auto !important;transform:translateX(-50%) !important;
+    width:min(620px,calc(100vw - 32px)) !important;
+  }
+  body.lr-n7-minimal nav.tabs{
+    left:0 !important;right:0 !important;transform:none !important;width:100% !important;
+  }
+  body.lr-n7-bento #lrGrid{
+    grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  }
+}
 </style>
 <script id="lrNav7js">
 /* ═══ ختم 134 — منطق أنماط التنقل المحسّنة: هوية بصرية + لمسات حسّية ═══ */
 (function () {
   "use strict";
   var NKEY = "ceram_nav7";
-  var MODES = ["float", "rail", "grid", "ctop"];
-  var IDS = { float: "layoutFloat", rail: "layoutRail", grid: "layoutGrid", ctop: "layoutCTop" };
+  var MODES = ["float", "rail", "grid", "ctop", "obsidian", "bento", "split", "minimal"];
+  var IDS = { float: "layoutFloat", rail: "layoutRail", grid: "layoutGrid", ctop: "layoutCTop", obsidian: "layoutObsidian", bento: "layoutBento", split: "layoutSplit", minimal: "layoutMinimal" };
   /* هوية كل نمط — لون شريط حالة الجهاز: c نهاري / d ليلي */
-  var IDENT = { float: { c: "#2563eb", d: "#60a5fa" },
-                rail:  { c: "#059669", d: "#34d399" },
-                grid:  { c: "#8c1932", d: "#e76a80" },
-                ctop:  { c: "#0d9488", d: "#2dd4bf" } };
+  var IDENT = { float:    { c: "#2563eb", d: "#60a5fa" },
+                rail:     { c: "#059669", d: "#34d399" },
+                grid:     { c: "#8c1932", d: "#e76a80" },
+                ctop:     { c: "#0d9488", d: "#2dd4bf" },
+                obsidian: { c: "#1e293b", d: "#f59e0b" },
+                bento:    { c: "#9a6f2e", d: "#e0b973" },
+                split:    { c: "#0f3b5c", d: "#38bdf8" },
+                minimal:  { c: "#3f6212", d: "#a3e635" } };
   var busy = false;
   function q7(s) { return document.querySelector(s); }
   function lsG(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -8681,7 +9160,7 @@ html[data-theme="dark"] nav.tabs button.dockc .dl{color:#c7cde0}
     MODES.forEach(function (x) { var e = q7("#" + IDS[x]); if (e) e.classList.toggle("on", m === x); });
     var a = q7("#layoutTabs");
     if (a) a.classList.toggle("on", !m && baseLayout() === "tabs");
-    if (m === "grid") buildTiles();
+    if (m === "grid" || m === "bento") buildTiles();
     syncHome();
     metaColor(m);
   }
