@@ -10042,6 +10042,7 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       <div class="lrv-tabs">
         <button type="button" class="lrv-tab on" data-lrvtab="cmd">🎙 الأوامر الصوتية</button>
         <button type="button" class="lrv-tab" data-lrvtab="dict">🧠 القاموس المتعلَّم</button>
+        <button type="button" class="lrv-tab" data-lrvtab="logs">📋 سجل الأوامر</button>
       </div>
       <div class="lrv-body" id="lrvTabCmd">
         <div class="lrv-langs">
@@ -10083,7 +10084,7 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
           <button type="button" class="lrv-pron-speakall" id="lrvPronSpeakAll">🎙 انطق المخزون كاملاً</button>
           <button type="button" class="lrv-pron-stop" id="lrvPronStop" style="display:none">⏹ إيقاف النطق</button>
         </div>
-        <div class="lrv-note">سجّل كل سلعة بصوتك كيف تنطق عربياً، سلعة سلعة، حتى يتعلّم المساعد نطق المخزون بالكامل ثم ينطقه صوتياً بالضغط على الزر أعلاه — التسجيلات تُحفظ على هذا الجهاز. ويمكنك أن تقول له في تبويب الأوامر: «انطق المخزون» فينفذها فوراً.</div>
+        <div class="lrv-note">سجّل كل سلعة بصوتك كيف تنطق عربياً، سلعة سلعة، حتى يتعلّم المساعد نطق المخزون بالكامل ثم ينطقه صوتياً بالضغط على الزر أعلاه — التسجيلات تُرفع إلى الخادم فتعمل على كل الأجهزة والهواتف (IndexedDB كاش محلي للتشغيل الفوري). ويمكنك أن تقول له في تبويب الأوامر: «انطق المخزون» فينفذها فوراً.</div>
         <div class="lrv-pron-sep"></div>
         <div class="lrv-pron-title" style="margin-bottom:4px">🧠 تعليم العبارات (دارجة ← فرنسية)</div>
         <div class="lrv-note">كل مرة تختار فيها السلعة الصحيحة وتؤكد الأمر، يتعلّم المساعد تلقائياً ربط العبارة المنطوقة بالسلعة المسجلة بالفرنسية.</div>
@@ -10096,6 +10097,22 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
         </div>
         <div id="lrvDictPick"></div>
         <div id="lrvDictList"></div>
+      </div>
+      <div class="lrv-body" id="lrvTabLogs" style="display:none">
+        <div class="lrv-pron-title" style="margin-bottom:6px">📋 سجل الأوامر الصوتية <span class="lrv-badge">دراسة وتحسين</span></div>
+        <div class="lrv-pron-chips">
+          <button type="button" class="lrv-pron-tab on" data-vlogf="all">الكل</button>
+          <button type="button" class="lrv-pron-tab" data-vlogf="failed">⚠️ غير منفذة</button>
+          <button type="button" class="lrv-pron-tab" data-vlogf="lowconf">📉 ثقة منخفضة</button>
+        </div>
+        <div class="lrv-pron-actions" style="flex-wrap:wrap;gap:6px">
+          <button type="button" class="lrv-pron-btn play" id="lrvLogsCsv">⬇️ CSV</button>
+          <button type="button" class="lrv-pron-btn play" id="lrvLogsJsonl">⬇️ JSONL</button>
+          <button type="button" class="lrv-pron-btn rec" id="lrvLogsChannel">📤 أرشفة في القناة</button>
+          <button type="button" class="lrv-pron-btn del" id="lrvLogsClear" style="display:none">🗑 تفريغ السجل</button>
+        </div>
+        <div id="lrvLogsBody"><div class="lrv-note" style="text-align:center;padding:10px">افتح هذا التبويب لتحميل آخر الأوامر…</div></div>
+        <div class="lrv-note">كل أمر صوتي يُسجّل هنا بالنص المنطوق والنية والسلعة ودرجة الثقة وحالة التنفيذ وسبب الفشل — صحّح الخطأ فتتعلّم المساعد فوراً، وأرشف السجل في قناة النسخ الاحتياطي لدراسته على الحاسوب. السجل يُقلّم تلقائياً (آخر 1500 أمر أو 30 يوماً) فلا تضخّم قاعدة Neon.</div>
       </div>
     </div>`;
 
@@ -10276,13 +10293,24 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       setStatus("تعذر تحليل الأمر الآن.");
       return;
     }
-    setStatus(parsed.needs_confirm ? "⚠️ راجع التفاصيل واضغط تأكيد التنفيذ (أو قل: أيه)" : "تم العثور على النتيجة:");
+    const readLbl = { search: "🔍 جاري البحث في المخزون...", movements: "📋 جاري جلب سجل الحركة...", low_stock: "⚠️ جاري جلب النواقص..." };
+    setStatus(parsed.needs_confirm ? "⚠️ راجع التفاصيل واضغط تأكيد التنفيذ (أو قل: أيه)" : (readLbl[parsed.intent] || "جاري العرض..."));
     if (parsed.needs_confirm) {
       state.pending = Object.assign({}, parsed);
       renderConfirmCard(state.pending);
     } else {
       state.pending = null;
-      renderReadResult(parsed);
+      renderReadResult(parsed).then(function () {
+        /* ختم 138: الحالة تعكس النتيجة الفعلية — عدّ حقيقي أو رسالة خطأ واضحة */
+        try {
+          const rbox = el("lrvResult");
+          const hasErr = !!(rbox && rbox.querySelector(".lrv-err"));
+          const cnt = rbox ? rbox.querySelectorAll(".lrv-list-item").length : 0;
+          if (hasErr) setStatus("تعذّر إكمال هذا الأمر — راجع الرسالة الحمراء أدناه.");
+          else if (cnt) setStatus("تم العثور على " + cnt + " نتيجة:");
+          else setStatus("تم العرض.");
+        } catch (e) {}
+      });
     }
   }
 
@@ -10340,6 +10368,11 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
     const isUndo = p.intent === "undo_last";
     const confPct = Math.round((p.confidence || 0.7) * 100);
     const confCls = confPct >= 75 ? "" : "warn";
+    /* ختم 138: وحدة Palette للإضافة فقط — الإخراج/الجرد بالعلب دائماً (كانت ترد خطأ أحمر) */
+    if (!isUndo && prod && p.intent !== "add" && p.unit === "palette") p.unit = "box";
+    /* ختم 138: الكمية إلزامية قبل التأكيد — الزر يُقفل حتى إدخال كمية صحيحة
+       بدل إرسال كمية فارغة يرد الخادم بخطأ أحمر غير مفهوم */
+    const needQty = !isUndo && prod && (p.quantity == null || (p.intent !== "stocktake" && Number(p.quantity) <= 0));
     let newQtyHtml = "";
     if (!isUndo && prod && p.quantity != null) {
       let eff = Number(p.quantity);
@@ -10373,7 +10406,7 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
                    <div class="lrv-field"><label>الوحدة</label>
                      <select id="lrvUnit">
                        <option value="box" ${p.unit !== "palette" ? "selected" : ""}>علب / كراتن</option>
-                       <option value="palette" ${p.unit === "palette" ? "selected" : ""}>Palette (إضافة فقط)</option>
+                       ${p.intent === "add" ? `<option value="palette" ${p.unit === "palette" ? "selected" : ""}>Palette (إضافة فقط)</option>` : ""}
                      </select>
                    </div>
                  </div>
@@ -10383,7 +10416,7 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
                  ${candsHtml}`
               : '<div class="lrv-err">لم يتم العثور على سلعة مطابقة — جرّب قول الاسم بالفرنسية أو المقاس (مثال: 120 على 60).</div>')}
         <div class="lrv-actions">
-          <button type="button" class="lrv-btn-ok" id="lrvDoConfirm" ${(!isUndo && !prod) ? "disabled" : ""}>✅ تأكيد التنفيذ</button>
+          <button type="button" class="lrv-btn-ok" id="lrvDoConfirm" ${((!isUndo && !prod) || needQty) ? "disabled" : ""}>${needQty ? "⏳ أدخل الكمية أولاً" : "✅ تأكيد التنفيذ"}</button>
           <button type="button" class="lrv-btn-no" id="lrvDoCancel">❌ إلغاء</button>
         </div>
       </div>`;
@@ -10399,7 +10432,16 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       });
     });
     const qInp = el("lrvQty"), uInp = el("lrvUnit"), rInp = el("lrvReason");
-    if (qInp) qInp.addEventListener("input", () => { state.pending.quantity = qInp.value === "" ? null : parseInt(qInp.value, 10); });
+    if (qInp) qInp.addEventListener("input", () => {
+      state.pending.quantity = qInp.value === "" ? null : parseInt(qInp.value, 10);
+      /* ختم 138: فتح/قفل زر التأكيد حسب صلاحية الكمية حياً */
+      const ob = el("lrvDoConfirm");
+      const okQty = !(state.pending.quantity == null || (state.pending.intent !== "stocktake" && Number(state.pending.quantity) <= 0));
+      if (ob && state.pending.intent !== "undo_last" && state.pending.product) {
+        ob.disabled = !okQty;
+        ob.textContent = okQty ? "✅ تأكيد التنفيذ" : "⏳ أدخل الكمية أولاً";
+      }
+    });
     if (uInp) uInp.addEventListener("change", () => { state.pending.unit = uInp.value; renderConfirmCard(state.pending); });
     if (rInp) rInp.addEventListener("input", () => { state.pending.reason = rInp.value; });
     const okBtn = el("lrvDoConfirm"), noBtn = el("lrvDoCancel");
@@ -10435,6 +10477,7 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
           reason: p.reason || "",
           spoken_phrase: p.spoken_phrase || p.transcript,
           transcript: p.transcript,
+          log_id: p.log_id || null,
           op_key: opKey,
         }
       });
@@ -10476,6 +10519,11 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
     } else {
       if (okBtn) { okBtn.disabled = false; okBtn.textContent = "✅ تأكيد التنفيذ"; }
       setStatus("فشل التنفيذ — راجع الرسالة.");
+      /* ختم 138: إذا كان الخطأ في الكمية — ركّز حقلها فوراً بدل ترك المستخدم يبحث */
+      if (String(msg || "").indexOf("الكمية") >= 0) {
+        const qi = el("lrvQty");
+        if (qi) { try { qi.focus(); qi.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} }
+      }
       box.insertAdjacentHTML("beforeend", `<div class="lrv-err">${esc(msg || "تعذر التنفيذ.")}</div>`);
     }
   }
@@ -10531,8 +10579,9 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
   // ══════════════════════════════════════════════════════════════
   const PRON_DB = "ceram_voice_pron";
   let pron = { items: [], loaded: false, loading: false, loadErr: null, tab: "rem", q: "",
-               recs: new Map(), rec: null, recId: null, recTimer: null, seq: null, seqAudio: null };
+               recs: new Map(), rec: null, recId: null, recTimer: null, recStart: 0, seq: null, seqAudio: null };
   let pronSeqToken = 0;
+  const pronSrv = new Map();   /* ختم 138: product_id → رابط الصوت على الخادم (Supabase) — النطق يعمل على كل الأجهزة */
 
   function pronDb() {
     return new Promise(function (res) {
@@ -10587,13 +10636,36 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       });
     });
   }
+  /* ختم 138: جلب خريطة نطق السلع المحفوظة على الخادم — تعبّئ الأجهزة الأخرى
+     بنفس الصوت المسجّل (المحلي يبقى كاشاً فورياً، والرابط يُشغّل مباشرة عند غيابه) */
+  function pronLoadServer() {
+    return new Promise(function (res) {
+      try {
+        api("/api/voice/pron", { noCache: true }).then(function (r) {
+          try { ((r && r.pron) || []).forEach(function (p) { if (p && p.product_id != null && p.audio_url) pronSrv.set(String(p.product_id), p.audio_url); }); } catch (e) {}
+          res();
+        }).catch(function () { res(); });
+      } catch (e) { res(); }
+    });
+  }
+  /* ختم 138: تحويل Blob التسجيل إلى Data URL للرفع عبر POST JSON */
+  function pronBlobToDataUrl(blob) {
+    return new Promise(function (res, rej) {
+      try {
+        const fr = new FileReader();
+        fr.onload = function () { res(String(fr.result || "")); };
+        fr.onerror = function () { rej(new Error("تعذر قراءة التسجيل.")); };
+        fr.readAsDataURL(blob);
+      } catch (e) { rej(e); }
+    });
+  }
 
   function pronUnit(p) {
     try { if (typeof unitOf === "function") return String(unitOf(p.name) || "علبة"); } catch (e) {}
     return "علبة";
   }
   function pronSleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
-  function pronHas(id) { return pron.recs.has(String(id)); }
+  function pronHas(id) { return pron.recs.has(String(id)) || pronSrv.has(String(id)); }   /* ختم 138: محلي أو خادم */
 
   async function pronLoad() {
     if (pron.loading) return;
@@ -10617,6 +10689,7 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       pron.loadErr = (e && e.message) ? String(e.message) : "تعذر جلب سلع المخزون.";
     }
     await pronLoadAll();
+    await pronLoadServer();   /* ختم 138: خريطة النطق من الخادم لكل الأجهزة */
     pron.loaded = true;
     pron.loading = false;
     renderPron();
@@ -10645,12 +10718,15 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
           if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(cand[i])) { mime = cand[i]; break; }
         }
       } catch (e) {}
-      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      /* ختم 138: ضغط صارم 16kbps (Opus) — مقطع 15 ثانية ≈ 30KB فقط، فيمر بسهولة
+         من حد 200KB الخادمي ويحفظ في الخطة المجانية 1GB من Supabase */
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 16000 } : { audioBitsPerSecond: 16000 });
       const chunks = [];
       rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) chunks.push(ev.data); };
       rec.onstop = async function () {
         const pid = pron.recId;
-        pron.rec = null; pron.recId = null;
+        const recMs = pron.recStart ? (Date.now() - pron.recStart) : 0;
+        pron.rec = null; pron.recId = null; pron.recStart = 0;
         try { stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
         try {
           const type = String(rec.mimeType || mime || "audio/webm").split(";")[0];
@@ -10658,7 +10734,19 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
           if (blob && blob.size > 800) {
             await pronPut(pid, blob);
             pron.recs.set(String(pid), blob);
-            if (typeof toast === "function") toast("🧠 تعلّم المساعد نطق هذه السلعة بصوتك — كمّل على الباقي!");
+            /* ختم 138: الرفع إلى الخادم (Supabase) — النطق يعمل بعدها على كل الأجهزة
+               والهواتف لا على الجهاز المسجّل وحده؛ IndexedDB يبقى كاشاً للتشغيل الفوري */
+            try {
+              const b64 = await pronBlobToDataUrl(blob);
+              await api("/api/voice/alias/audio", {
+                method: "POST",
+                body: { product_id: Number(pid), audio_b64: b64, mime: blob.type || "audio/webm", duration_ms: recMs }
+              });
+              pronSrv.set(String(pid), true);
+              if (typeof toast === "function") toast("🧠 حُفظ النطق على الخادم — يعمل الآن على كل الأجهزة!");
+            } catch (uerr) {
+              if (typeof toast === "function") toast("حُفظ محلياً على هذا الجهاز فقط (تعذر الرفع: " + ((uerr && uerr.message) || "خطأ") + ")", true);
+            }
             try {
               if (pron.items.length && pron.items.every(function (p) { return pronHas(p.id); })) {
                 if (typeof toast === "function") toast("🎉 اكتمل تعليم المخزون كله! اضغط «انطق المخزون كاملاً» ليسمعه.");
@@ -10670,8 +10758,8 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
         } catch (e) { if (typeof toast === "function") toast("تعذر حفظ التسجيل.", true); }
         renderPron();
       };
-      pron.rec = rec; pron.recId = id;
-      try { rec.start(); } catch (e) { pron.rec = null; pron.recId = null; if (typeof toast === "function") toast("تعذر بدء التسجيل.", true); return; }
+      pron.rec = rec; pron.recId = id; pron.recStart = Date.now();
+      try { rec.start(); } catch (e) { pron.rec = null; pron.recId = null; pron.recStart = 0; if (typeof toast === "function") toast("تعذر بدء التسجيل.", true); return; }
       pron.recTimer = setTimeout(function () { try { if (pron.rec) pron.rec.stop(); } catch (e) {} }, 15000);
       renderPron();
     }).catch(function () {
@@ -10729,18 +10817,53 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       } catch (e) { res(); }
     });
   }
+  /* ختم 138: تشغيل تسجيل من رابط الخادم مباشرة (عند غياب الكاش المحلي) */
+  function pronPlayUrl(url) {
+    return new Promise(function (res) {
+      try {
+        const au = new Audio(url);
+        let done = false;
+        const fin = function () { if (!done) { done = true; try { au.pause(); } catch (e) {} if (pron.seqAudio === au) pron.seqAudio = null; res(); } };
+        au.onended = fin; au.onerror = fin;
+        setTimeout(fin, 25000);
+        pron.seqAudio = au;
+        const pr = au.play();
+        if (pr && pr.catch) pr.catch(fin);
+      } catch (e) { res(); }
+    });
+  }
 
+  /* ختم 138: تشغيل تسجيل من رابط الخادم مباشرة (عند غياب الكاش المحلي) */
+  function pronPlayUrl(url) {
+    return new Promise(function (res) {
+      try {
+        const au = new Audio(url);
+        let done = false;
+        const fin = function () { if (!done) { done = true; try { au.pause(); } catch (e) {} if (pron.seqAudio === au) pron.seqAudio = null; res(); } };
+        au.onended = fin; au.onerror = fin;
+        setTimeout(fin, 25000);
+        pron.seqAudio = au;
+        const pr = au.play();
+        if (pr && pr.catch) pr.catch(fin);
+      } catch (e) { res(); }
+    });
+  }
   function pronSpeakOne(id) {
     const p = pron.items.find(function (x) { return String(x.id) === String(id); });
     const blob = pron.recs.get(String(id));
     if (blob) { pronPlayBlob(blob); return; }
+    const srv = pronSrv.get(String(id));   /* ختم 138: تشغيل من الخادم على أي جهاز */
+    if (srv && srv !== true) { pronPlayUrl(srv); return; }
     pronTTSFire(p ? ("سلعة " + p.name) : "هذه السلعة لم تُسجَّل بعد.");
   }
   function pronRemoveRec(id) {
+    const hadSrv = pronSrv.has(String(id));
     pronDel(id).then(function () {
       pron.recs.delete(String(id));
       renderPron();
-      if (typeof toast === "function") toast("حُذف تسجيل النطق — السلعة عادت إلى «لم يُعلَّم بعد».");
+      if (typeof toast === "function") toast(hadSrv
+        ? "حُذف الكاش المحلي — نسخة الخادم باقية فتعمل على بقية الأجهزة."
+        : "حُذف تسجيل النطق — السلعة عادت إلى «لم يُعلَّم بعد».");
     });
   }
   function pronHighlight(id) {
@@ -10779,7 +10902,11 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
           pronHighlight(p.id);
           const blob = pron.recs.get(String(p.id));
           if (blob) await pronPlayBlob(blob);
-          else await pronTTSWait("سلعة " + p.name + " — الكمية " + (p.qty != null ? p.qty : 0) + " " + pronUnit(p));
+          else {
+            const srv = pronSrv.get(String(p.id));   /* ختم 138: صوت الخادم على أي جهاز */
+            if (srv && srv !== true) await pronPlayUrl(srv);
+            else await pronTTSWait("سلعة " + p.name + " — الكمية " + (p.qty != null ? p.qty : 0) + " " + pronUnit(p));
+          }
           if (pronSeqToken !== myTok) break;
           await pronSleep(420);
         }
@@ -10844,10 +10971,10 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       }
       return '<div class="lrv-pron-row" data-pronrow="' + esc(p.id) + '">'
         + '<div style="min-width:0"><div class="nm">✅ ' + esc(p.name) + '</div>'
-        + '<div class="qt">📦 ' + p.qty + " " + u + ' — نطقها محفوظ على هذا الجهاز</div></div>'
+        + '<div class="qt">📩 ' + p.qty + " " + u + (pronSrv.has(String(p.id)) ? ' — 🔊 محفوظ على الخادم — يعمل على كل الأجهزة' : ' — محفوظ على هذا الجهاز فقط') + '</div></div>'
         + '<div class="acts">'
         + '<button type="button" class="lrv-pron-btn play" data-pronact="play" data-id="' + esc(p.id) + '">▶️ استمع</button>'
-        + '<button type="button" class="lrv-pron-btn del" data-pronact="del" data-id="' + esc(p.id) + '">🗑</button>'
+        + (pron.recs.has(String(p.id)) ? '<button type="button" class="lrv-pron-btn del" data-pronact="del" data-id="' + esc(p.id) + '">🗑</button>' : '')
         + '</div></div>';
     }).join("");
   }
@@ -10882,6 +11009,173 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
   })();
 
   // ── ربط الأحداث ──
+  // ══════════════════════════════════════════════════════════════
+  // ختم 138: تبويب «📋 سجل الأوامر» — دراسة أخطاء الميكروفون وتصحيحها وتصديرها
+  // (المنطق أساساً مستقل لا يمس أي سلاسل أحداث قائمة)
+  // ══════════════════════════════════════════════════════════════
+  const vlogs = { items: [], loaded: false, loading: false, f: "all" };
+  function vlogsLazy() {
+    if (vlogs.loaded) { renderVlogs(); return Promise.resolve(); }
+    return vlogsLoad();
+  }
+  async function vlogsLoad() {
+    if (vlogs.loading) return;
+    vlogs.loading = true;
+    const body = el("lrvLogsBody");
+    if (body) body.innerHTML = '<div class="lrv-note" style="text-align:center;padding:10px">جارٍ تحميل السجل…</div>';
+    try {
+      const r = await api("/api/voice/logs?limit=150", { noCache: true });
+      vlogs.items = (r && r.logs) || [];
+      vlogs.loaded = true;
+    } catch (e) {
+      if (body) body.innerHTML = '<div class="lrv-note" style="text-align:center;padding:10px;color:#c0392b">' + esc((e && e.message) || "تعذر تحميل السجل.") + '</div>';
+      vlogs.loading = false;
+      return;
+    }
+    vlogs.loading = false;
+    renderVlogs();
+  }
+  function vlogsBadge(l) {
+    if (l.status === "corrected") return '<span style="color:#1a8b4a">🧠 مُصحّح</span>';
+    if (l.executed) return '<span style="color:#1a8b4a">✅ نُذجد</span>';
+    if (l.reviewed) return '<span style="color:#1a8b4a">🧠 مُراجعة</span>';
+    return '<span style="color:#c0392b">⚠️ غير منفذة</span>';
+  }
+  function renderVlogs() {
+    const body = el("lrvLogsBody");
+    if (!body) return;
+    let rows = vlogs.items.slice();
+    if (vlogs.f === "failed") rows = rows.filter(function (l) { return !l.executed && !l.reviewed; });
+    else if (vlogs.f === "lowconf") rows = rows.filter(function (l) { return (l.confidence == null ? 0 : Number(l.confidence)) < 0.55 && !l.executed; });
+    if (!rows.length) {
+      body.innerHTML = '<div class="lrv-note" style="text-align:center;padding:12px">'
+        + (vlogs.f === "failed" ? "🎉 لا توجد أوامر غير منفذة — المساعد فاهم كل شيء!" : "لا توجد أوامر في هذا الفلتر بعد.")
+        + '</div>';
+      return;
+    }
+    body.innerHTML = rows.map(function (l) {
+      const conf = (l.confidence == null ? "" : Math.round(Number(l.confidence) * 100) + "%");
+      const when = l.created_at ? String(l.created_at).replace("T", " ").slice(0, 16) : "";
+      const fixable = !l.executed && !l.reviewed && ["add", "remove", "stocktake", "search"].indexOf(l.intent) >= 0;
+      return '<div class="lrv-pron-row" data-vlogrow="' + esc(l.id) + '">'
+        + '<div style="min-width:0">'
+        + '<div class="nm">' + esc(l.transcript || "") + ' ' + vlogsBadge(l) + '</div>'
+        + '<div class="qt">' + esc(when)
+        + (l.user_name ? " · 👤 " + esc(l.user_name) : "")
+        + ' · 🎙 ' + esc(l.intent || "?")
+        + (l.product_name ? " · 📦 " + esc(l.product_name) : "")
+        + (l.quantity != null ? " · #️⃣ " + esc(l.quantity) + " " + esc(l.unit || "") : "")
+        + (conf ? " · 🎯 " + esc(conf) : "") + '</div>'
+        + (l.error_msg ? '<div class="qt" style="color:#c0392b">✋ ' + esc(l.error_msg) + '</div>' : "")
+        + (fixable
+            ? '<div class="qt"><button type="button" class="lrv-pron-btn rec" data-vfix="' + esc(l.id) + '">🧠 صحّح وتعلّم</button>'
+              + '<input class="lrv-pron-q" data-vfixq="' + esc(l.id) + '" type="text" placeholder="اسم السلعة بالفرنسية..." style="display:none;max-width:230px;margin-top:6px">'
+              + '<div data-vfixpick="' + esc(l.id) + '"></div></div>'
+            : "")
+        + '</div></div>';
+    }).join("");
+  }
+  async function vlogsFixPick(lid, q) {
+    const pick = document.querySelector('[data-vfixpick="' + String(lid).replace(/"/g, "") + '"]');
+    if (!pick) return;
+    pick.innerHTML = '<div class="lrv-note">جارٍ البحث…</div>';
+    try {
+      const r = await api("/api/products?q=" + encodeURIComponent(q));
+      const prods = (r && (r.products || r.items)) || [];
+      if (!prods.length) { pick.innerHTML = '<div class="lrv-note">لا توجد سلعة بهذا الاسم.</div>'; return; }
+      pick.innerHTML = prods.slice(0, 5).map(function (pr) {
+        return '<button type="button" class="lrv-cand-btn" data-vfixid="' + esc(lid) + '" data-vfixpid="' + esc(pr.id) + '" data-vfixname="' + esc(pr.name) + '"><span>🧠 ' + esc(pr.name) + '</span></button>';
+      }).join("");
+    } catch (e) {
+      pick.innerHTML = '<div class="lrv-note">' + esc((e && e.message) || "فشل البحث.") + '</div>';
+    }
+  }
+  async function vlogsDownload(fmt) {
+    try {
+      const res = await fetch("/api/voice/logs/export", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ format: fmt })
+      });
+      if (!res.ok) {
+        let em = "فشل التصدير.";
+        try { const j = await res.json(); em = (j && j.error) || em; } catch (e) {}
+        throw new Error(em);
+      }
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "voice_logs_" + new Date().toISOString().slice(0, 10) + "." + fmt;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 4000);
+      if (typeof toast === "function") toast("⬇️ بدأ تنزيل السجل (" + fmt.toUpperCase() + ").");
+    } catch (e) { if (typeof toast === "function") toast((e && e.message) || "فشل التصدير.", true); }
+  }
+  async function vlogsArchive() {
+    try {
+      const r = await api("/api/voice/logs/export", { method: "POST", body: { format: "jsonl", channel: true } });
+      if (typeof toast === "function") toast((r && r.message) || "أُرشف في القناة ✅");
+    } catch (e) { if (typeof toast === "function") toast((e && e.message) || "فشل الأرشفة.", true); }
+  }
+  async function vlogsClear() {
+    if (!window.confirm("تفريغ سجل الأوامر الصوتية نهائياً؟ أرشِفه في القناة أولاً إن أردت الاحتفاظ به.")) return;
+    try {
+      const r = await api("/api/voice/logs/clear", { method: "POST", body: {} });
+      if (typeof toast === "function") toast((r && r.message) || "تم التفريغ.");
+      vlogs.loaded = false;
+      vlogsLazy();
+    } catch (e) { if (typeof toast === "function") toast((e && e.message) || "فشل التفريغ.", true); }
+  }
+  /* أحداث السجل — مستمع مستقل لا يمس سلاسل الأحداث القائمة */
+  document.addEventListener("click", function (e) {
+    try {
+      const ft = e.target.closest ? e.target.closest("[data-vlogf]") : null;
+      if (ft) {
+        vlogs.f = ft.getAttribute("data-vlogf") || "all";
+        document.querySelectorAll("#lrvTabLogs [data-vlogf]").forEach(function (b) { b.classList.toggle("on", b === ft); });
+        renderVlogs();
+        return;
+      }
+      const fxBtn = e.target.closest ? e.target.closest("[data-vfix]") : null;
+      if (fxBtn) {
+        const q = document.querySelector('[data-vfixq="' + String(fxBtn.getAttribute("data-vfix")).replace(/"/g, "") + '"]');
+        if (q) { q.style.display = ""; try { q.focus(); } catch (e2) {} }
+        return;
+      }
+      const fxPick = e.target.closest ? e.target.closest("[data-vfixid]") : null;
+      if (fxPick) {
+        (async function () {
+          const lid = Number(fxPick.getAttribute("data-vfixid"));
+          const pid = Number(fxPick.getAttribute("data-vfixpid"));
+          const pname = fxPick.getAttribute("data-vfixname") || "";
+          try {
+            const r = await api("/api/voice/logs/review", { method: "POST", body: { log_id: lid, product_id: pid, product_name: pname } });
+            if (typeof toast === "function") toast((r && r.message) || "🧠 تعلّم المساعد!");
+            vlogs.loaded = false;
+            vlogsLazy();
+          } catch (e2) { if (typeof toast === "function") toast((e2 && e2.message) || "فشل التصحيح.", true); }
+        })();
+        return;
+      }
+    } catch (e3) {}
+  });
+  document.addEventListener("keydown", function (e) {
+    try {
+      if (e.key === "Enter" && e.target && e.target.matches && e.target.matches("[data-vfixq]")) {
+        const lid = e.target.getAttribute("data-vfixq");
+        const q = (e.target.value || "").trim();
+        if (q) vlogsFixPick(lid, q);
+      }
+    } catch (e4) {}
+  });
+  (function () {
+    const csv = el("lrvLogsCsv"), js = el("lrvLogsJsonl"), ch = el("lrvLogsChannel"), cl = el("lrvLogsClear");
+    if (csv) csv.addEventListener("click", function () { vlogsDownload("csv"); });
+    if (js) js.addEventListener("click", function () { vlogsDownload("jsonl"); });
+    if (ch) ch.addEventListener("click", vlogsArchive);
+    if (cl) cl.addEventListener("click", vlogsClear);
+  })();
+
   fab.addEventListener("click", openSheet);
   ov.addEventListener("click", (e) => { if (e.target === ov) closeSheet(); });
   document.addEventListener("click", (e) => {
@@ -10900,7 +11194,12 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       ov.querySelectorAll(".lrv-tab").forEach(b => b.classList.toggle("on", b.dataset.lrvtab === t));
       el("lrvTabCmd").style.display = t === "cmd" ? "flex" : "none";
       el("lrvTabDict").style.display = t === "dict" ? "flex" : "none";
+      el("lrvTabLogs").style.display = t === "logs" ? "flex" : "none";
       if (t === "dict") { loadAliases(); pronLazy(); }
+      if (t === "logs") {
+        vlogsLazy();
+        try { const cb = el("lrvLogsClear"); if (cb) cb.style.display = (window.S && S.perms && S.perms.admin) ? "" : "none"; } catch (e) {}
+      }
     } else if (e.target.id === "lrvDictFind") {
       (async () => {
         const q = (el("lrvDictProd").value || "").trim();
