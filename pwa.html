@@ -3,6 +3,71 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<script id="pwaHealBoot">
+/* ═══ ختم 135: طبقة الشفاء الذاتي — حل جذري لبلاغ «التحديثات تظهر على صفحة الويب ولا تظهر على التطبيق» ═══
+   الجذر: التطبيق المثبَّت (PWA من الأيقونة أو APK) قد يبقى عالقاً على نسخة قديمة من
+   pwa.html داخل كاش Service Worker أو كاش WebView/APK — بينما المتصفح يجلب الجديد
+   دائماً فتظهر التحديثات على صفحة الويب وحدها. والسبب: هذه الصفحة كانت بلا أي فحص
+   ذاتي (index.html لديه pagesboot وversion.json ولم يكن لدى pwa.html شيء)، ونسخة
+   Pages الخام تحمل العنصر __PWA_VER__ كما هو فتنكسر كل مقارنات الإصدار، وفحص
+   /api/status فيها نسبي فيسقط صامتاً على 404.
+   الحل عند الإقلاع وقبل أي رسم:
+   1) تحديد ختم هذه النسخة: نسخة الخادم يحل الرقم الحقيقي محل __PWA_VER__ وقت
+      التقديم، ونسخة Pages الخام تسقط على الختم المدمج المرفق بالتعبير.
+   2) جلب version.json من نفس النطاق بلا أي كاش — يُنشر مع كل تحديث Pages.
+   3) إن كان ختم النشر أحدث من الختم المدمج فهذه النسخة قديمة عالقة: مسح كل كاشات
+      Service Worker وإلغاء تسجيلها + مسح كاش APK عبر الجسر + إعادة تحميل بمُعرّف
+      فريد — فتصل النسخة الجديدة من أول فتح، بلا تدخل ولا إعادة تثبيت.
+   4) محاولة واحدة لكل إصدار في الجلسة (ضد الحلقات) — الفحص اتجاهي فقط (أحدث مني)
+      فلا يتأثر بنسخة نشر أقدم، وكل شيء داخل try/catch فلا يعطل الإقلاع أبداً. */
+(function () {
+  "use strict";
+  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "135" : "__PWA_VER__";
+  try {
+    if (new URLSearchParams(location.search).get("heal")) {
+      try { history.replaceState(null, "", location.pathname + (location.hash || "")); } catch (e) {}
+    }
+  } catch (e) {}
+  function heal(v) {
+    try {
+      var guard = "ceram_heal_" + v;
+      if (sessionStorage.getItem(guard)) return;   /* محاولة واحدة لكل إصدار — لا حلقات */
+      sessionStorage.setItem(guard, "1");
+    } catch (e) {}
+    try {
+      if (window.caches && caches.keys) caches.keys()
+        .then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }).catch(function () {});
+    } catch (e) {}
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations)
+        navigator.serviceWorker.getRegistrations()
+          .then(function (rs) { rs.forEach(function (r) { try { r.unregister(); } catch (e) {} }); }).catch(function () {});
+    } catch (e) {}
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.clearCache === "function") window.AndroidBridge.clearCache();
+    } catch (e) {}
+    setTimeout(function () {
+      try { location.replace(location.pathname + "?heal=" + encodeURIComponent(v) + "&t=" + Date.now() + (location.hash || "")); }
+      catch (e) { try { location.reload(); } catch (e2) {} }
+    }, 250);
+  }
+  function checkStamp() {
+    try {
+      var mine = parseFloat(window.CERAM_PWA_STAMP) || 0;
+      fetch("version.json?t=" + Date.now(), { cache: "no-store", credentials: "omit" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          var v = (d && d.stamp) ? String(d.stamp) : "";
+          if (v) { try { window.CERAM_PAGES_STAMP = v; } catch (e) {} }
+          if (v && (parseFloat(v) || 0) > mine) heal(v);   /* نشر أحدث من هذه النسخة العالقة */
+        })
+        .catch(function () {});   /* لا version.json (نسخة الخادم) أو لا شبكة — تجاوز صامت */
+    } catch (e) {}
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", checkStamp);
+  else checkStamp();
+})();
+</script>
 <meta name="theme-color" content="#4f46e5">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -832,7 +897,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       الدخول بحساب Google</button>
     <p class="hint">حساب جديد؟ انتقل إلى تبويب «🆕 حساب جديد» أعلى البطاقة — تُفعّل عضويتك بعد موافقة الإدارة<br>
       بعد التثبيت يعمل التطبيق من أيقونته على الشاشة الرئيسية<br>
-      <span style="opacity:.65">الإصدار __PWA_VER__</span></p>
+      <span class="jsAppVer" style="opacity:.65">الإصدار __PWA_VER__</span></p>
   </div>
   <p class="reglink" id="lnkRegisterWrap" style="display:none"><a href="#" id="lnkRegister">🆕 حساب جديد — انضم كـ بائع أو عامل مخزون</a></p>
   <div class="card" id="regCard" style="display:none">
@@ -969,7 +1034,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       <div id="homeOrd"><div class="row" id="homeOrdRow" style="cursor:pointer"><div class="info"><b>الطلبات</b><span>⏳ جارٍ تحديث عدد الطلبات…</span></div><span class="badge">عرض ←</span></div></div>
       
       <div id="installBox"></div>
-      <p class="hint" style="margin-top:16px;opacity:.65">الإصدار __PWA_VER__</p>
+      <p class="hint jsAppVer" style="margin-top:16px;opacity:.65">الإصدار __PWA_VER__</p>
     </section>
     <!-- المخزون -->
     <section class="view" id="v-inv">
@@ -2701,7 +2766,7 @@ function showLogin(setupMode) {
 $("#btnGoogle").addEventListener("click", () => {
   const isApk = !!(window.AndroidBridge || /;\s*wv\)/.test(navigator.userAgent || ""));
   const app = isApk ? "?app=1" : (window.CERAM_PAGES ? "?pg=1" : "");
-  location.href = (window.CERAM_API_ROOT || "") + "/api/auth/google/start" + app;
+  location.href = (window.CERAM_API_ROOT || ceramApiRoot() || "") + "/api/auth/google/start" + app;   /* ختم 135: ceramApiRoot يعمل هنا لأنه إعلان عالمي ويتنفذ عند النقر بعد تحميل كل الكتل */
 });
 let regRole = "seller";
 $("#rRoleChips").querySelectorAll(".rchip").forEach((b) => b.addEventListener("click", () => {
@@ -5229,7 +5294,7 @@ function bootSplashReset() {
   }, 25000);
   let setupMode = false;
   try {
-    const st = await fetch("/api/status", { credentials: "same-origin" });
+    const st = await fetch((window.CERAM_API_ROOT || ceramApiRoot() || "") + "/api/status", { credentials: "same-origin" });   /* ختم 135: عبر جذر API المكتشف — الفحص يعمل في نسخة Pages أيضاً بدل سقوط صامت */
     const d = await st.json();
     setupMode = !!(d && d.setup);
     S.selfRegister = !!(d && d.self_register);
@@ -5269,7 +5334,7 @@ async function bootProbe(setupMode, hatch) {
   let st = 0;
   try {
     const _tk = (function () { try { return localStorage.getItem("ceram_sess") || ""; } catch (e) { return ""; } })();
-    const r = await fetch((window.CERAM_API_ROOT || "") + "/api/me", {
+    const r = await fetch((window.CERAM_API_ROOT || ceramApiRoot() || "") + "/api/me", {   /* ختم 135: جذر API المكتشف — استعادة الجلسة عبر X-Session-Token تعمل في نسخة Pages أيضاً */
       credentials: "same-origin", cache: "no-store",
       headers: _tk ? { "X-Session-Token": _tk } : {}
     });
@@ -5307,7 +5372,13 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "__PWA_VER__";
+const APP_VER = window.CERAM_PWA_STAMP || "__PWA_VER__";   /* ختم 135: الختم يُحسم في pwaHealBoot أعلى الصفحة — نسخة الخادم تحمل الرقم الحقيقي ونسخة Pages الخام تسقط على الختم المدمج فتعمل المقارنات والتسمية دائماً */
+/* ختم 135: تعبئة الإصدار الظاهر — نسخة Pages الخام تحمل العنصر النصي __PWA_VER__ في بطاقة الدخول والرئيسية، فيُستبدل هنا بالختم الفعلي */
+try {
+  document.querySelectorAll(".jsAppVer").forEach(function (el) {
+    if (String(el.textContent).indexOf("__PWA") >= 0) el.textContent = "الإصدار " + APP_VER;
+  });
+} catch (e) {}
 S.updDismissed = "";
 function swCleanup() {
   try {
@@ -5334,15 +5405,23 @@ function doAppUpdate() {
     } catch (e) { location.reload(); }
   }, 400);
 }
-function checkAppUpdate(manual) {   /* v45: manual = رسائل صريحة + تعيد Promise<boolean> */
-  return fetch("/api/status", { credentials: "same-origin" }).then((r) => r.json()).then((d) => {
+function ceramApiRoot() {   /* ختم 135: اكتشاف عنوان الخادم في نسخة Pages — نفس منطق pagesboot في index.html ويشاركه localStorage نفسه */
+  try {
+    var r = (window.CERAM_API_ROOT || localStorage.getItem("ceram_api_root") || localStorage.getItem("leroi_server_url") || "").trim().replace(/\/+$/, "");
+    if (r && !/^https?:\/\//i.test(r)) r = "https://" + r;
+    return r;
+  } catch (e) { return ""; }
+}
+function checkAppUpdate(manual) {   /* v45: manual = رسائل صريحة + تعيد Promise<boolean> — ختم 135: الفحص عبر جذر API المكتشف بدل المسار النسبي الذي يسقط 404 على نسخة Pages، وعند الفشل نسخة احتياطية على version.json المحلي */
+  const root = (window.CERAM_API_ROOT || ceramApiRoot() || "");
+  return fetch(root + "/api/status", { credentials: "same-origin" }).then((r) => r.json()).then((d) => {
     const v = (d && d.version) || "";
     if (v) S.serverVersion = v;
     /* v120: التقاط الثيم المؤسسي دورياً — تغيير المدير يصل للجميع خلال ≤5 دقائق */
     if (d && d.theme && ORG_THEMES[d.theme] && d.theme !== S.orgTheme) applyOrgTheme(d.theme);
     const about = $("#setAbout");
     if (about) about.textContent = "الإصدار " + APP_VER + (v ? " — الخادم " + v : "");
-    if (v && v !== APP_VER && v !== S.updDismissed) {
+    if (v && (parseFloat(v) || 0) > (parseFloat(APP_VER) || 0) && v !== S.updDismissed) {   /* ختم 135: مقارنة اتجاهية — نسخة خادم أقدم لا تُنبّه */
       const dlg = $("#dlgUpd");
       if (dlg && !dlg.open) { try { dlg.showModal(); } catch (e) {} }
       return true;
@@ -5350,8 +5429,22 @@ function checkAppUpdate(manual) {   /* v45: manual = رسائل صريحة + ت�
     if (manual) toast("أنت على أحدث إصدار ✅ " + APP_VER);
     return false;
   }).catch(() => {
-    if (manual) toast("تعذر الفحص — تحقق من الاتصال.", true);
-    return false;
+    /* ختم 135: نسخة Pages أو تعذر الخادم — النسخ الاحتياطي على version.json المحلي (يُنشر مع كل تحديث Pages ويقرؤه pwaHealBoot أيضاً) */
+    return fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((d) => {
+      const v = (d && d.stamp) ? String(d.stamp) : "";
+      const about = $("#setAbout");
+      if (about && v) about.textContent = "الإصدار " + APP_VER + " — النشر " + v;
+      if (v && (parseFloat(v) || 0) > (parseFloat(APP_VER) || 0) && v !== S.updDismissed) {
+        const dlg = $("#dlgUpd");
+        if (dlg && !dlg.open) { try { dlg.showModal(); } catch (e) {} }
+        return true;
+      }
+      if (manual) toast("أنت على أحدث إصدار ✅ " + APP_VER);
+      return false;
+    }).catch(() => {
+      if (manual) toast("تعذر الفحص — تحقق من الاتصال.", true);
+      return false;
+    });
   });
 }
 $("#btnUpdYes").addEventListener("click", () => {
