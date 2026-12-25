@@ -10173,7 +10173,11 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
   }
   function startRec() {
     if (!SR) {
-      setStatus("المتصفح لا يدعم التسجيل الصوتي — يمكنك الكتابة مباشرة في الخانة أسفله.");
+      /* ختم 139: داخل تطبيق APK (WebView) محرك التعرف الصوتي غير موجود أصلاً —
+         الرسالة العامة كانت تلمح لمتصفح لا يدعم، والحقيقة أنها حدود نسخة التطبيق */
+      setStatus(navigator.userAgent.indexOf("LeRoiStock") >= 0
+        ? "🎤 داخل تطبيق APK: التعرف الصوتي الحي غير متوفر في نسخة التطبيق الحالية (WebView بلا محرك صوت) — افتح leroiceramique.github.io في متصفح Chrome للمساعد الصوتي الكامل، أو حدّث التطبيق عند صدور النسخة المصلّحة. يمكنك أيضاً الكتابة مباشرة في الخانة أسفله."
+        : "المتصفح لا يدعم التسجيل الصوتي — يمكنك الكتابة مباشرة في الخانة أسفله.");
       return;
     }
     if (state.listening) { stopRec(); return; }
@@ -10199,7 +10203,12 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       if (inp) inp.value = (finalTxt + interim).trim();
     };
     rec.onerror = (e) => {
-      setStatus(e.error === "not-allowed" ? "يرجى السماح بصلاحية الميكروفون من المتصفح." : "تعذر التقاط الصوت، حاول مرة أخرى أو اكتب الأمر.");
+      /* ختم 139: داخل APK الرفض صامت لأن WebView لا يمرّر الطلب لأندرويد */
+      setStatus(e.error === "not-allowed"
+        ? (navigator.userAgent.indexOf("LeRoiStock") >= 0
+          ? "🎤 داخل تطبيق APK: الصلاحية لا تصل إلى الصفحة من نسخة التطبيق الحالية (بلا جسر صلاحيات) — استخدم متصفح Chrome أو حدّث التطبيق عند صدور النسخة المصلّحة."
+          : "يرجى السماح بصلاحية الميكروفون من المتصفح.")
+        : "تعذر التقاط الصوت، حاول مرة أخرى أو اكتب الأمر.");
       stopRec();
     };
     rec.onend = () => {
@@ -10763,7 +10772,10 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       pron.recTimer = setTimeout(function () { try { if (pron.rec) pron.rec.stop(); } catch (e) {} }, 15000);
       renderPron();
     }).catch(function () {
-      if (typeof toast === "function") toast("امنح صلاحية الميكروفون للمتصفح ثم حاول مجدداً.", true);
+      /* ختم 139: داخل APK الطلب يفشل قبل أي نافذة إذن — الجسر غائب في نسخة التطبيق */
+      if (typeof toast === "function") toast(navigator.userAgent.indexOf("LeRoiStock") >= 0
+        ? "🎤 داخل تطبيق APK: نسخة التطبيق الحالية لا تمنح الصفحة صلاحية الميكروفون — سجّل النطق من متصفح Chrome على leroiceramique.github.io، والصوت المسجّل من أي جهاز يظهر هنا تلقائياً (محفوظ على الخادم)."
+        : "امنح صلاحية الميكروفون للمتصفح ثم حاول مجدداً.", true);
     });
   }
 

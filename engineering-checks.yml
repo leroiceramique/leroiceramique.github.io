@@ -14,7 +14,7 @@ jobs:
       - name: تجميع الخادم (py_compile)
         run: python -m py_compile bot.py
       - name: توافق عقد التكامل
-        run: python tools/check_integration_compat.py .
+        run: python check_integration_compat.py .   # v261: الأداة في جذر المستودع (لا مجلد tools أصلاً — كانت الخطوة حمراء دوماً)
       - name: فحص أسرار (لا مفاتيح في الكود)
         run: |
           python - <<'EOF'
@@ -41,7 +41,7 @@ jobs:
         run: |
           if [ -f index.html ] && [ -f sw.js ]; then
             V=$(grep -oP 'PWA_VERSION = "\K[0-9]+' bot.py)
-            A=$(grep -oP 'APP_VER = "\K[0-9]+' index.html)
+            A=$(grep -oP 'APP_VER = (window\.CERAM_PWA_STAMP \|\| )?"\K[0-9]+' index.html)   # v261: قبول نمط pwaHealBoot
             S=$(grep -oP 'ceram-pwa-gp-v\K[0-9]+' sw.js)
             echo "الأختام: خادم=$V واجهة=$A عامل=$S"
             if [ "$V" != "$A" ] || [ "$V" != "$S" ]; then

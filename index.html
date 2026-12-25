@@ -9,10 +9,10 @@
    pwa.html داخل كاش Service Worker أو كاش WebView/APK — بينما المتصفح يجلب الجديد
    دائماً فتظهر التحديثات على صفحة الويب وحدها. والسبب: هذه الصفحة كانت بلا أي فحص
    ذاتي (index.html لديه pagesboot وversion.json ولم يكن لدى pwa.html شيء)، ونسخة
-   Pages الخام تحمل العنصر 138 كما هو فتنكسر كل مقارنات الإصدار، وفحص
+   Pages الخام تحمل العنصر 139 كما هو فتنكسر كل مقارنات الإصدار، وفحص
    /api/status فيها نسبي فيسقط صامتاً على 404.
    الحل عند الإقلاع وقبل أي رسم:
-   1) تحديد ختم هذه النسخة: نسخة الخادم يحل الرقم الحقيقي محل 138 وقت
+   1) تحديد ختم هذه النسخة: نسخة الخادم يحل الرقم الحقيقي محل 139 وقت
       التقديم، ونسخة Pages الخام تسقط على الختم المدمج المرفق بالتعبير.
    2) جلب version.json من نفس النطاق بلا أي كاش — يُنشر مع كل تحديث Pages.
    3) إن كان ختم النشر أحدث من الختم المدمج فهذه النسخة قديمة عالقة: مسح كل كاشات
@@ -24,7 +24,7 @@
       يتبع إصدار هذه النسخة (136). */
 (function () {
   "use strict";
-  window.CERAM_PWA_STAMP = ("138".indexOf("__PWA") === 0) ? "137" : "138";
+  window.CERAM_PWA_STAMP = ("139".indexOf("__PWA") === 0) ? "137" : "139";
   try {
     if (new URLSearchParams(location.search).get("heal")) {
       try { history.replaceState(null, "", location.pathname + (location.hash || "")); } catch (e) {}
@@ -852,7 +852,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
      الخادم إطلاقاً ولا على واجهات النسخة القديمة نفسها: تعمل من pagesboot
      الأقدم في الصفحة. حمايات: محاولة واحدة لكل إصدار (sessionStorage) ضد
      الحلقات، وعند فشل التحديث مرتين بانر ثابت يشرح الحل اليدوي بدل الصمت. */
-  window.CERAM_STAMP = "__PWA_VER__";
+  window.CERAM_STAMP = "139";
   if (!ssoOt) (function () {
     var MINE = String(window.CERAM_STAMP || "");
     if (!MINE) return;
@@ -1063,7 +1063,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       الدخول بحساب Google</button>
     <p class="hint">حساب جديد؟ انتقل إلى تبويب «🆕 حساب جديد» أعلى البطاقة — تُفعّل عضويتك بعد موافقة الإدارة<br>
       بعد التثبيت يعمل التطبيق من أيقونته على الشاشة الرئيسية<br>
-      <span class="jsAppVer" style="opacity:.65">الإصدار 138</span></p>
+      <span class="jsAppVer" style="opacity:.65">الإصدار 139</span></p>
   </div>
   <p class="reglink" id="lnkRegisterWrap" style="display:none"><a href="#" id="lnkRegister">🆕 حساب جديد — انضم كـ بائع أو عامل مخزون</a></p>
   <div class="card" id="regCard" style="display:none">
@@ -1200,7 +1200,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
       <div id="homeOrd"><div class="row" id="homeOrdRow" style="cursor:pointer"><div class="info"><b>الطلبات</b><span>⏳ جارٍ تحديث عدد الطلبات…</span></div><span class="badge">عرض ←</span></div></div>
       
       <div id="installBox"></div>
-      <p class="hint jsAppVer" style="margin-top:16px;opacity:.65">الإصدار 138</p>
+      <p class="hint jsAppVer" style="margin-top:16px;opacity:.65">الإصدار 139</p>
     </section>
     <!-- المخزون -->
     <section class="view" id="v-inv">
@@ -5914,8 +5914,8 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = window.CERAM_PWA_STAMP || "138";   /* ختم 135: الختم يُحسم في pwaHealBoot أعلى الصفحة — نسخة الخادم تحمل الرقم الحقيقي ونسخة Pages الخام تسقط على الختم المدمج فتعمل المقارنات والتسمية دائماً */
-/* ختم 135: تعبئة الإصدار الظاهر — نسخة Pages الخام تحمل العنصر النصي 138 في بطاقة الدخول والرئيسية، فيُستبدل هنا بالختم الفعلي */
+const APP_VER = window.CERAM_PWA_STAMP || "139";   /* ختم 135: الختم يُحسم في pwaHealBoot أعلى الصفحة — نسخة الخادم تحمل الرقم الحقيقي ونسخة Pages الخام تسقط على الختم المدمج فتعمل المقارنات والتسمية دائماً */
+/* ختم 135: تعبئة الإصدار الظاهر — نسخة Pages الخام تحمل العنصر النصي 139 في بطاقة الدخول والرئيسية، فيُستبدل هنا بالختم الفعلي */
 try {
   document.querySelectorAll(".jsAppVer").forEach(function (el) {
     if (String(el.textContent).indexOf("__PWA") >= 0) el.textContent = "الإصدار " + APP_VER;
@@ -18301,7 +18301,11 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
   }
   function startRec() {
     if (!SR) {
-      setStatus("المتصفح لا يدعم التسجيل الصوتي — يمكنك الكتابة مباشرة في الخانة أسفله.");
+      /* ختم 139: داخل تطبيق APK (WebView) محرك التعرف الصوتي غير موجود أصلاً —
+         الرسالة العامة كانت تلمح لمتصفح لا يدعم، والحقيقة أنها حدود نسخة التطبيق */
+      setStatus(navigator.userAgent.indexOf("LeRoiStock") >= 0
+        ? "🎤 داخل تطبيق APK: التعرف الصوتي الحي غير متوفر في نسخة التطبيق الحالية (WebView بلا محرك صوت) — افتح leroiceramique.github.io في متصفح Chrome للمساعد الصوتي الكامل، أو حدّث التطبيق عند صدور النسخة المصلّحة. يمكنك أيضاً الكتابة مباشرة في الخانة أسفله."
+        : "المتصفح لا يدعم التسجيل الصوتي — يمكنك الكتابة مباشرة في الخانة أسفله.");
       return;
     }
     if (state.listening) { stopRec(); return; }
@@ -18327,7 +18331,12 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       if (inp) inp.value = (finalTxt + interim).trim();
     };
     rec.onerror = (e) => {
-      setStatus(e.error === "not-allowed" ? "يرجى السماح بصلاحية الميكروفون من المتصفح." : "تعذر التقاط الصوت، حاول مرة أخرى أو اكتب الأمر.");
+      /* ختم 139: داخل APK الرفض صامت لأن WebView لا يمرّر الطلب لأندرويد */
+      setStatus(e.error === "not-allowed"
+        ? (navigator.userAgent.indexOf("LeRoiStock") >= 0
+          ? "🎤 داخل تطبيق APK: الصلاحية لا تصل إلى الصفحة من نسخة التطبيق الحالية (بلا جسر صلاحيات) — استخدم متصفح Chrome أو حدّث التطبيق عند صدور النسخة المصلّحة."
+          : "يرجى السماح بصلاحية الميكروفون من المتصفح.")
+        : "تعذر التقاط الصوت، حاول مرة أخرى أو اكتب الأمر.");
       stopRec();
     };
     rec.onend = () => {
@@ -18891,7 +18900,10 @@ html[data-skin="dark"] .lrv-pron-tab.on { background: rgba(212,168,79,.22); }
       pron.recTimer = setTimeout(function () { try { if (pron.rec) pron.rec.stop(); } catch (e) {} }, 15000);
       renderPron();
     }).catch(function () {
-      if (typeof toast === "function") toast("امنح صلاحية الميكروفون للمتصفح ثم حاول مجدداً.", true);
+      /* ختم 139: داخل APK الطلب يفشل قبل أي نافذة إذن — الجسر غائب في نسخة التطبيق */
+      if (typeof toast === "function") toast(navigator.userAgent.indexOf("LeRoiStock") >= 0
+        ? "🎤 داخل تطبيق APK: نسخة التطبيق الحالية لا تمنح الصفحة صلاحية الميكروفون — سجّل النطق من متصفح Chrome على leroiceramique.github.io، والصوت المسجّل من أي جهاز يظهر هنا تلقائياً (محفوظ على الخادم)."
+        : "امنح صلاحية الميكروفون للمتصفح ثم حاول مجدداً.", true);
     });
   }
 

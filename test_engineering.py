@@ -216,7 +216,8 @@ def test_stamps_consistent_across_three_files():
     idx = _read("index.html")
     sw = _read("sw.js")
     m_bot = re.search(r'PWA_VERSION = "(\d+)"', bot_src)
-    m_idx = re.search(r'APP_VER = "(\d+)"', idx)
+    m_idx = (re.search(r'APP_VER = window\.CERAM_PWA_STAMP \|\| "(\d+)"', idx)
+             or re.search(r'APP_VER = "(\d+)"', idx))  # v261: قبول نمط pwaHealBoot الحقيقي
     m_sw = re.search(r"ceram-pwa-gp-v(\d+)", sw)
     assert m_bot and m_idx and m_sw, "ختم ناقص في أحد الملفات الثلاثة"
     assert m_bot.group(1) == m_idx.group(1) == m_sw.group(1), "الأختام غير متطابقة"
@@ -229,7 +230,7 @@ def test_changelog_version_matches_stamp():
     head = chg.read_text(encoding="utf-8").lstrip().splitlines()[0]
     m = re.match(r"## v(\d+)", head)
     assert m, "أول إدخال في السجل ليس إصداراً: " + head[:40]
-    assert int(m.group(1)) == stamp + 123, "خريطة الإصدار↔الختم انكسرت"
+    assert int(m.group(1)) == stamp + 122, "خريطة الإصدار↔الختم انكسرت" # v261: 122 هو الثابت التاريخي الصحيح (255=133+122 … 260=138+122) — كان مكتوباً 123 بالخطأ
 
 
 def test_dead_13_stay_dead():
