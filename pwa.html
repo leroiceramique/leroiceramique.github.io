@@ -1901,54 +1901,96 @@ img{-webkit-user-drag:none;user-select:none}</style>
            ختم 130 بطلب المالك: الاسم الرسمي صار «العرض» بدل «الثيمات»، والبوابة من لوحة الإعدادات
            ختم 131 بطلب المالك: منطقة الأفكار القابلة للتوسعة أُزيلت من البطاقة نهائياً — لا احتاجها -->
       <div class="card" id="lrThemeCard" style="margin-bottom:12px">
-        <p class="sect">🎨 العرض — شكل التطبيق</p>
-        <p class="hint" style="margin:2px 0 10px">اختر كيف تتنقل بين واجهات التطبيق — يُطبَّق فوراً ويُحفَظ على هذا الجهاز، والعودة متاحة في أي وقت.</p>
-        <p class="thmode-t">المظهر — الوضع النهاري أو الليلي</p>
-        <div class="thmodes">
-          <button type="button" class="thmode" id="skinLight">
-            <span class="thprev thprev-skin-l"><i></i></span>
-            <span class="tl">☀️ نهاري</span>
-          </button>
-          <button type="button" class="thmode" id="skinDark">
-            <span class="thprev thprev-skin-d"><i></i></span>
-            <span class="tl">🌙 ليلي</span>
-          </button>
+        <div class="disp-head">
+          <div class="disp-title-wrap">
+            <span class="disp-icon" aria-hidden="true">🎨</span>
+            <div>
+              <p class="sect" style="margin:0">العرض — شكل التطبيق</p>
+              <p class="disp-sub">تُطبَّق التغييرات فوراً وتُحفظ تلقائياً على هذا الجهاز.</p>
+            </div>
+          </div>
         </div>
-        <p class="thmode-t">نمط التنقل — كيف تتنقل بين الواجهات</p>
-        <div class="thmodes">
-          <button type="button" class="thmode" id="layoutTabs">
-            <span class="thprev thprev-tabs"><i></i><i></i><i></i></span>
-            <span class="tl">📱 الشريط السفلي</span>
-          </button>
-          <button type="button" class="thmode" id="layoutSidebar">
-            <span class="thprev thprev-sb"><i></i><i></i></span>
-            <span class="tl">🧭 الشريط الجانبي</span>
-          </button>
-          <!-- ختم 132: النمط الثالث الاحترافي — السحب الأفقي بين الواجهات -->
-          <button type="button" class="thmode" id="layoutSwipe">
-            <span class="thprev thprev-swipe"><i class="on"></i><i></i><i></i></span>
-            <span class="tl">👆 التنقل بالسحب</span>
-          </button>
-          <!-- ختم 133: أنماط التنقل الزجاجية الجديدة -->
-          <button type="button" class="thmode" id="layoutFloat">
-            <span class="thprev thprev-float"><i></i></span>
-            <span class="tl">🫧 شريط عائم زجاجي</span>
-          </button>
-          <button type="button" class="thmode" id="layoutRail">
-            <span class="thprev thprev-rail"><i></i><i></i><i></i></span>
-            <span class="tl">🎛 شريط أيقونات ضيق</span>
-          </button>
-          <button type="button" class="thmode" id="layoutGrid">
-            <span class="thprev thprev-grid"><i></i><i></i><i></i><i></i></span>
-            <span class="tl">🧩 شبكة التطبيقات</span>
-          </button>
-          <button type="button" class="thmode" id="layoutCTop">
-            <span class="thprev thprev-ctop"><i class="on"></i><i></i><i></i></span>
-            <span class="tl">🪟 تبويبات علوية</span>
-          </button>
+
+        <div class="disp-sec">
+          <p class="thmode-t"><span>المظهر</span><small>نهاري أو ليلي</small></p>
+          <div class="thmodes thmodes-skin">
+            <button type="button" class="thmode" id="skinLight" data-accent="light">
+              <span class="thprev thprev-skin-l" aria-hidden="true">
+                <span class="pv-top"><i></i><i></i></span>
+                <span class="pv-card"><i></i><i class="pv-sm"></i></span>
+                <span class="pv-orb pv-sun"></span>
+              </span>
+              <span class="tl">نهاري <span class="th-sub">مشرق ودافئ</span></span>
+            </button>
+            <button type="button" class="thmode" id="skinDark" data-accent="dark">
+              <span class="thprev thprev-skin-d" aria-hidden="true">
+                <span class="pv-top"><i></i><i></i></span>
+                <span class="pv-card"><i></i><i class="pv-sm"></i></span>
+                <span class="pv-orb pv-moon"></span>
+              </span>
+              <span class="tl">ليلي <span class="th-sub">مريح للعين</span></span>
+            </button>
+          </div>
         </div>
-        <p class="hint" style="margin:6px 0 4px">الأنماط السبعة محسّنة بالكامل: سلاسة واستجابة ولمس أدق — ولكل نمط هوية بصرية خاصة تُطبَّق فوراً على التطبيق بأكمله بنسختين نهارية وليلية: 🫧 العائم الزجاجي (كوبالت ملكي) / 🎛 العمود الضيق (زمردي فاخر) / 🧩 شبكة التطبيقات (برغندي ملكي) / 🪟 التبويبات العلوية (تيل سماوي) — والأنماط الزجاجية تعمل مع «الشريط السفلي» على الجوال والحاسوب معاً، واختيار «الشريط الجانبي» أو «التنقل بالسحب» يعيد الهوية الأساسية فوراً — والشريط الجانبي: بطاقة زجاجية داكنة قابلة للطي على يمين الشاشة تُغني عن الشريط السفلي، وعلى شاشات الجوال يصبح درجاً يُفتح من زر ☰ في الأعلى.</p>
-        <!-- ختم 131: منطقة الأفكار («جاهز للربط» + «أضف فكرة جديدة هنا») أُزيلت نهائياً بطلب المالك من هذا المكان — لا آلية إضافة يدوية -->
+
+        <div class="disp-sec">
+          <p class="thmode-t"><span>نمط التنقل والهوية</span><small>7 أنماط متاحة</small></p>
+          <div class="thmodes thmodes-nav">
+            <button type="button" class="thmode" id="layoutTabs" data-accent="navy">
+              <span class="thprev thprev-tabs" aria-hidden="true">
+                <span class="pv-hd"></span>
+                <span class="pv-body"><i></i><i></i></span>
+                <span class="pv-dock"><i></i><i class="on"></i><i></i></span>
+              </span>
+              <span class="tl">الشريط السفلي <span class="th-sub"><em class="sw" style="--c:#252a5c"></em>كحلي ملكي</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutSidebar" data-accent="navy">
+              <span class="thprev thprev-sb" aria-hidden="true">
+                <span class="pv-rail-side"><i class="on"></i><i></i><i></i></span>
+                <span class="pv-main"><i></i><i class="pv-sm"></i></span>
+              </span>
+              <span class="tl">الشريط الجانبي <span class="th-sub"><em class="sw" style="--c:#252a5c"></em>درج زجاجي</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutSwipe" data-accent="indigo">
+              <span class="thprev thprev-swipe" aria-hidden="true">
+                <span class="pv-hd"></span>
+                <span class="pv-swipe-card"><i></i><i class="pv-sm"></i></span>
+                <span class="pv-dots"><i></i><i class="on"></i><i></i></span>
+              </span>
+              <span class="tl">التنقل بالسحب <span class="th-sub"><em class="sw" style="--c:#5b5fd0"></em>نقاط سفلية</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutFloat" data-accent="float">
+              <span class="thprev thprev-float" aria-hidden="true">
+                <span class="pv-hd"></span>
+                <span class="pv-body"><i></i><i></i></span>
+                <span class="pv-pill"><i class="on"></i><i></i><i></i></span>
+              </span>
+              <span class="tl">شريط عائم زجاجي <span class="th-sub"><em class="sw" style="--c:#2563eb"></em>كوبالت ملكي</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutRail" data-accent="rail">
+              <span class="thprev thprev-rail" aria-hidden="true">
+                <span class="pv-mini-rail"><i class="on"></i><i></i><i></i></span>
+                <span class="pv-main"><i></i><i class="pv-sm"></i></span>
+              </span>
+              <span class="tl">شريط أيقونات ضيق <span class="th-sub"><em class="sw" style="--c:#059669"></em>زمردي فاخر</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutGrid" data-accent="grid">
+              <span class="thprev thprev-grid" aria-hidden="true">
+                <i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i>
+              </span>
+              <span class="tl">شبكة التطبيقات <span class="th-sub"><em class="sw" style="--c:#8c1932"></em>برغندي وذهبي</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutCTop" data-accent="ctop">
+              <span class="thprev thprev-ctop" aria-hidden="true">
+                <span class="pv-top-tabs"><i class="on"></i><i></i><i></i></span>
+                <span class="pv-body"><i></i><i></i></span>
+              </span>
+              <span class="tl">تبويبات علوية <span class="th-sub"><em class="sw" style="--c:#0d9488"></em>تيل سماوي</span></span>
+            </button>
+          </div>
+        </div>
+
+        <p class="disp-note">💡 الأنماط الزجاجية الأربعة تمنح التطبيق بأكمله هوية لونية خاصة بنسختين نهارية وليلية، بينما يعيد «الشريط الجانبي» و«التنقل بالسحب» و«الشريط السفلي» الهوية الكحلية الأساسية. على الجوال يتحول الشريط الجانبي إلى درج يُفتح من زر ☰ في الأعلى.</p>
       </div>
       <div class="card" id="setSecCard" style="margin-bottom:12px">
         <p class="sect">🔒 الأمان والحساب</p>
@@ -7809,6 +7851,764 @@ html[data-theme="dark"] .thprev-swipe i.on{background:linear-gradient(135deg,#79
 .thprev-skin-d i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 65% 35%,#f4f6ff,#c7cdff);box-shadow:-4px 3px 0 -2px #2a3050,0 0 10px rgba(199,205,255,.45)}
 html[data-theme="dark"] .thprev-skin-l{background:linear-gradient(160deg,#2a2417,#241f12);border-color:#3d3f45}
 html[data-theme="dark"] .thprev-skin-d{background:linear-gradient(160deg,#171b2b,#10131f);border-color:#3d3f45}
+</style>
+<style id="lrDisplayFixV257">
+/* ═══ إصلاح شامل لقسم العرض والأنماط السبعة (الألوان + الأشكال + التباين + الوضع الليلي) ═══ */
+
+/* 1) استكمال متغيرات الوضع الليلي الأساسية حتى لا تبقى البطاقات أو النوافذ بيضاء */
+html[data-theme="dark"]{
+  --bg:#121318 !important;
+  --card:#1d1f27 !important;
+  --ink:#f1f3f9 !important;
+  --mut:#9ca3b5 !important;
+  --line:rgba(255,255,255,.11) !important;
+  --chip:rgba(255,255,255,.07) !important;
+  --brand:#8f96ff;
+  --brand2:#6870ec;
+  --brandsoft:rgba(121,131,245,.16);
+  --h1:#dce0ff;
+  --h2:#9ba2ff;
+  --gold:#e3c26b;
+  --goldsoft:rgba(227,194,107,.14);
+  --goldline:rgba(227,194,107,.32);
+  --edsoft:rgba(121,131,245,.16);
+  --edline:rgba(121,131,245,.34);
+  --edink:#b9beff;
+  --lg-glass:rgba(29,31,39,.84);
+  --lg-glass2:rgba(37,40,51,.94);
+  --lg-glassline:rgba(255,255,255,.10);
+  --lg-line:rgba(255,255,255,.11);
+  --lg-chip:rgba(255,255,255,.07);
+}
+html[data-theme="dark"] body.lr-n7-float{
+  --brand:#60a5fa !important;--brand2:#3b82f6 !important;--brandsoft:rgba(59,130,246,.16) !important;
+  --h1:#bfdbfe !important;--h2:#60a5fa !important;--gold:#93c5fd !important;
+  --edsoft:rgba(59,130,246,.16) !important;--edline:rgba(96,165,250,.32) !important;--edink:#93c5fd !important;
+}
+html[data-theme="dark"] body.lr-n7-rail{
+  --brand:#34d399 !important;--brand2:#10b981 !important;--brandsoft:rgba(16,185,129,.16) !important;
+  --h1:#a7f3d0 !important;--h2:#34d399 !important;--gold:#6ee7b7 !important;
+  --edsoft:rgba(16,185,129,.16) !important;--edline:rgba(52,211,153,.32) !important;--edink:#6ee7b7 !important;
+}
+html[data-theme="dark"] body.lr-n7-grid{
+  --brand:#f07d92 !important;--brand2:#c73a56 !important;--brandsoft:rgba(231,106,128,.16) !important;
+  --h1:#fecdd3 !important;--h2:#f07d92 !important;--gold:#e3c26b !important;
+  --goldsoft:rgba(227,194,107,.15) !important;--goldline:rgba(227,194,107,.34) !important;
+  --edsoft:rgba(231,106,128,.16) !important;--edline:rgba(231,106,128,.32) !important;--edink:#fda4af !important;
+}
+html[data-theme="dark"] body.lr-n7-ctop{
+  --brand:#2dd4bf !important;--brand2:#14b8a6 !important;--brandsoft:rgba(20,184,166,.16) !important;
+  --h1:#99f6e4 !important;--h2:#2dd4bf !important;--gold:#5eead4 !important;
+  --edsoft:rgba(20,184,166,.16) !important;--edline:rgba(45,212,191,.32) !important;--edink:#99f6e4 !important;
+}
+
+/* إصلاح أسطح البطاقات والحقول والقوائم في الوضع الليلي */
+html[data-theme="dark"] body .card,
+html[data-theme="dark"] #lrThemeCard,
+html[data-theme="dark"] #setPanel{
+  color:var(--ink) !important;
+}
+html[data-theme="dark"] #setPanel{
+  background:rgba(25,27,34,.96) !important;
+  border-color:rgba(255,255,255,.11) !important;
+}
+html[data-theme="dark"] #setPanel .spitem{
+  background:rgba(255,255,255,.06) !important;
+  border-color:rgba(255,255,255,.09) !important;
+  color:var(--ink) !important;
+}
+html[data-theme="dark"] .fld input,
+html[data-theme="dark"] .fld select,
+html[data-theme="dark"] .fld textarea,
+html[data-theme="dark"] .search{
+  background:rgba(255,255,255,.06) !important;
+  border-color:rgba(255,255,255,.14) !important;
+  color:var(--ink) !important;
+}
+
+/* 2) تصميم بطاقة قسم العرض (#lrThemeCard) */
+#lrThemeCard{
+  padding:18px 16px 16px !important;
+  border-radius:22px !important;
+  overflow:visible;
+}
+#lrThemeCard .disp-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding-bottom:14px;
+  margin-bottom:14px;
+  border-bottom:1px solid var(--line);
+}
+#lrThemeCard .disp-title-wrap{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+#lrThemeCard .disp-icon{
+  width:42px;
+  height:42px;
+  flex:none;
+  border-radius:14px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:20px;
+  background:var(--brandsoft);
+  border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5);
+}
+html[data-theme="dark"] #lrThemeCard .disp-icon{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+}
+#lrThemeCard .sect{
+  font-size:15.5px !important;
+  font-weight:900 !important;
+  color:var(--ink) !important;
+  line-height:1.25;
+}
+#lrThemeCard .disp-sub{
+  margin:3px 0 0;
+  font-size:12px;
+  color:var(--mut);
+  line-height:1.4;
+}
+#lrThemeCard .disp-sec{
+  margin-bottom:16px;
+}
+#lrThemeCard .thmode-t{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin:0 0 9px !important;
+  font-size:13px !important;
+  font-weight:800 !important;
+  color:var(--ink) !important;
+}
+#lrThemeCard .thmode-t small{
+  font-size:11px;
+  font-weight:700;
+  color:var(--mut);
+  background:var(--chip);
+  padding:2px 9px;
+  border-radius:999px;
+}
+
+/* شبكات متوازنة منفصلة: المظهر (عمودان) والأنماط (2 على الجوال / 3 على التابلت / 4 على الحاسوب) */
+#lrThemeCard .thmodes.thmodes-skin{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  gap:10px !important;
+  margin:0 !important;
+}
+#lrThemeCard .thmodes.thmodes-nav{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  gap:10px !important;
+  margin:0 !important;
+}
+@media (min-width:600px){
+  #lrThemeCard .thmodes.thmodes-nav{
+    grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+    gap:11px !important;
+  }
+}
+@media (min-width:880px){
+  #lrThemeCard .thmodes.thmodes-nav{
+    grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+    gap:12px !important;
+  }
+}
+
+/* البطاقة الواحدة لكل خيار */
+#lrThemeCard .thmode{
+  --tm-c:#252a5c;
+  --tm-c2:#475096;
+  --tm-ring:rgba(37,42,92,.22);
+  --tm-soft:rgba(37,42,92,.07);
+  --tm-glow:rgba(37,42,92,.22);
+  position:relative !important;
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:stretch !important;
+  justify-content:flex-start !important;
+  gap:8px !important;
+  padding:8px 8px 10px !important;
+  min-width:0 !important;
+  border-radius:16px !important;
+  border:1.5px solid var(--line) !important;
+  background:var(--card) !important;
+  color:var(--ink) !important;
+  text-align:right !important;
+  cursor:pointer;
+  box-shadow:0 2px 8px rgba(15,23,42,.04);
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1),border-color .22s ease,box-shadow .22s ease,background .22s ease !important;
+}
+html[data-theme="dark"] #lrThemeCard .thmode{
+  background:rgba(255,255,255,.045) !important;
+  border-color:rgba(255,255,255,.10) !important;
+  box-shadow:0 4px 12px rgba(0,0,0,.22);
+}
+
+/* هوية لونية دقيقة لكل بطاقة داخل قسم العرض */
+#lrThemeCard .thmode[data-accent="light"]{--tm-c:#d97706;--tm-c2:#f59e0b;--tm-ring:rgba(245,158,11,.28);--tm-soft:rgba(245,158,11,.09);--tm-glow:rgba(217,119,6,.24)}
+#lrThemeCard .thmode[data-accent="dark"]{--tm-c:#4f46e5;--tm-c2:#818cf8;--tm-ring:rgba(129,140,248,.30);--tm-soft:rgba(79,70,229,.12);--tm-glow:rgba(79,70,229,.28)}
+#lrThemeCard .thmode[data-accent="navy"]{--tm-c:#1e234e;--tm-c2:#3f4889;--tm-ring:rgba(30,35,78,.24);--tm-soft:rgba(30,35,78,.08);--tm-glow:rgba(30,35,78,.24)}
+#lrThemeCard .thmode[data-accent="indigo"]{--tm-c:#4f46e5;--tm-c2:#7c82f2;--tm-ring:rgba(79,70,229,.26);--tm-soft:rgba(79,70,229,.09);--tm-glow:rgba(79,70,229,.26)}
+#lrThemeCard .thmode[data-accent="float"]{--tm-c:#1d4ed8;--tm-c2:#3b82f6;--tm-ring:rgba(37,99,235,.28);--tm-soft:rgba(37,99,235,.09);--tm-glow:rgba(37,99,235,.28)}
+#lrThemeCard .thmode[data-accent="rail"]{--tm-c:#047857;--tm-c2:#10b981;--tm-ring:rgba(5,150,105,.28);--tm-soft:rgba(5,150,105,.09);--tm-glow:rgba(5,150,105,.26)}
+#lrThemeCard .thmode[data-accent="grid"]{--tm-c:#8c1932;--tm-c2:#c98f2b;--tm-ring:rgba(140,25,50,.28);--tm-soft:rgba(140,25,50,.09);--tm-glow:rgba(140,25,50,.28)}
+#lrThemeCard .thmode[data-accent="ctop"]{--tm-c:#0f766e;--tm-c2:#14b8a6;--tm-ring:rgba(13,148,136,.28);--tm-soft:rgba(13,148,136,.09);--tm-glow:rgba(13,148,136,.26)}
+
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="navy"]{--tm-c:#818cf8;--tm-c2:#a5b4fc;--tm-ring:rgba(129,140,248,.34);--tm-soft:rgba(129,140,248,.14);--tm-glow:rgba(129,140,248,.28)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="float"]{--tm-c:#60a5fa;--tm-c2:#3b82f6;--tm-ring:rgba(96,165,250,.34);--tm-soft:rgba(59,130,246,.15);--tm-glow:rgba(59,130,246,.32)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="rail"]{--tm-c:#34d399;--tm-c2:#10b981;--tm-ring:rgba(52,211,153,.34);--tm-soft:rgba(16,185,129,.15);--tm-glow:rgba(16,185,129,.30)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="grid"]{--tm-c:#f07d92;--tm-c2:#e3c26b;--tm-ring:rgba(240,125,146,.34);--tm-soft:rgba(231,106,128,.15);--tm-glow:rgba(231,106,128,.30)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="ctop"]{--tm-c:#2dd4bf;--tm-c2:#14b8a6;--tm-ring:rgba(45,212,191,.34);--tm-soft:rgba(20,184,166,.15);--tm-glow:rgba(20,184,166,.30)}
+
+@media (hover:hover) and (pointer:fine){
+  #lrThemeCard .thmode:hover{
+    transform:translateY(-2px);
+    border-color:var(--tm-c) !important;
+    box-shadow:0 8px 18px var(--tm-glow);
+  }
+}
+#lrThemeCard .thmode:active{transform:scale(.96) !important}
+#lrThemeCard .thmode:focus-visible{
+  outline:none !important;
+  box-shadow:0 0 0 3px var(--tm-ring) !important;
+}
+#lrThemeCard .thmode.on{
+  border-color:var(--tm-c) !important;
+  background:var(--tm-soft) !important;
+  box-shadow:0 0 0 2.5px var(--tm-ring),0 8px 20px var(--tm-glow) !important;
+}
+#lrThemeCard .thmode.on::after{
+  content:"✓";
+  position:absolute;
+  top:13px;
+  left:13px;
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:11px;
+  font-weight:900;
+  color:#fff;
+  background:linear-gradient(135deg,var(--tm-c),var(--tm-c2));
+  box-shadow:0 3px 8px var(--tm-glow),0 0 0 2px rgba(255,255,255,.88);
+  z-index:2;
+}
+html[data-theme="dark"] #lrThemeCard .thmode.on::after{
+  box-shadow:0 3px 8px var(--tm-glow),0 0 0 2px rgba(24,26,33,.92);
+}
+
+/* تسمية النمط والهوية أسفل المعاينة */
+#lrThemeCard .thmode .tl{
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:flex-start !important;
+  gap:2px !important;
+  padding:0 3px;
+  font-size:12.5px !important;
+  font-weight:800 !important;
+  color:var(--ink) !important;
+  white-space:normal !important;
+  line-height:1.25 !important;
+}
+#lrThemeCard .thmode.on .tl{color:var(--tm-c) !important}
+#lrThemeCard .thmode .th-sub{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:10.5px;
+  font-weight:700;
+  color:var(--mut);
+}
+#lrThemeCard .thmode .sw{
+  display:inline-block;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--c);
+  box-shadow:0 0 0 1.5px rgba(255,255,255,.7);
+  flex:none;
+}
+html[data-theme="dark"] #lrThemeCard .thmode .sw{
+  box-shadow:0 0 0 1.5px rgba(0,0,0,.35);
+}
+
+/* الملاحظة السفلية المرتبة */
+#lrThemeCard .disp-note{
+  margin:4px 0 0 !important;
+  padding:10px 12px;
+  border-radius:13px;
+  background:var(--chip);
+  border:1px solid var(--line);
+  color:var(--mut);
+  font-size:11.5px;
+  line-height:1.6;
+}
+
+/* 3) إعادة بناء جميع أيقونات المعاينة (.thprev) بمقاس واحد موحّد وشكل واضح */
+#lrThemeCard .thprev{
+  width:100% !important;
+  height:56px !important;
+  min-width:0 !important;
+  margin:0 !important;
+  padding:6px !important;
+  border-radius:11px !important;
+  border:1px solid rgba(15,23,42,.10) !important;
+  position:relative !important;
+  overflow:hidden !important;
+  display:flex !important;
+  flex-direction:column !important;
+  justify-content:space-between !important;
+  gap:4px !important;
+  box-sizing:border-box !important;
+  transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease !important;
+}
+html[data-theme="dark"] #lrThemeCard .thprev{
+  border-color:rgba(255,255,255,.10) !important;
+}
+/* تعطيل القاعدة القديمة المعيبة .thprev i:last-child{flex:1} */
+#lrThemeCard .thprev i,
+#lrThemeCard .thprev i:last-child,
+#lrThemeCard .thprev i:first-child{
+  flex:none !important;
+  height:auto;
+  border:none;
+  box-shadow:none;
+}
+#lrThemeCard .thprev i::after,
+#lrThemeCard .thprev::before{
+  content:none !important;
+  display:none !important;
+}
+
+/* عناصر المصغّر الداخلي المشتركة */
+#lrThemeCard .pv-hd{
+  display:block;
+  width:46%;
+  height:5px;
+  border-radius:99px;
+  background:rgba(15,23,42,.18);
+  flex:none;
+}
+#lrThemeCard .pv-body{
+  display:flex;
+  gap:4px;
+  flex:1;
+  min-height:0;
+}
+#lrThemeCard .pv-body i{
+  display:block;
+  flex:1 !important;
+  border-radius:5px;
+  background:rgba(255,255,255,.86);
+  border:1px solid rgba(15,23,42,.06) !important;
+}
+
+/* معاينة النهاري */
+#lrThemeCard .thprev-skin-l{
+  background:linear-gradient(145deg,#fffaf0 0%,#fdf1d6 55%,#f3f6fc 100%) !important;
+  border-color:rgba(217,119,6,.22) !important;
+}
+#lrThemeCard .thprev-skin-l .pv-top{display:flex;gap:4px;align-items:center}
+#lrThemeCard .thprev-skin-l .pv-top i{height:5px;width:44%;border-radius:99px;background:#e2c48c}
+#lrThemeCard .thprev-skin-l .pv-top i+i{width:18%;background:#f59e0b}
+#lrThemeCard .thprev-skin-l .pv-card{display:flex;flex-direction:column;gap:3px;width:68%;padding:5px;border-radius:7px;background:#fff;box-shadow:0 2px 6px rgba(15,23,42,.07)}
+#lrThemeCard .thprev-skin-l .pv-card i{height:4px;width:85%;border-radius:99px;background:#cbd5e1}
+#lrThemeCard .thprev-skin-l .pv-card i.pv-sm{width:54%;background:#e2e8f0}
+#lrThemeCard .pv-sun{
+  position:absolute;
+  top:9px;
+  left:10px;
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#fff4b8,#f59e0b);
+  box-shadow:0 0 0 4px rgba(245,158,11,.20),0 0 12px rgba(245,158,11,.45);
+}
+
+/* معاينة الليلي */
+#lrThemeCard .thprev-skin-d{
+  background:linear-gradient(145deg,#1d2336 0%,#141826 60%,#0f121d 100%) !important;
+  border-color:rgba(129,140,248,.28) !important;
+}
+#lrThemeCard .thprev-skin-d .pv-top{display:flex;gap:4px;align-items:center}
+#lrThemeCard .thprev-skin-d .pv-top i{height:5px;width:44%;border-radius:99px;background:rgba(255,255,255,.22)}
+#lrThemeCard .thprev-skin-d .pv-top i+i{width:18%;background:#818cf8}
+#lrThemeCard .thprev-skin-d .pv-card{display:flex;flex-direction:column;gap:3px;width:68%;padding:5px;border-radius:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.10)}
+#lrThemeCard .thprev-skin-d .pv-card i{height:4px;width:85%;border-radius:99px;background:rgba(255,255,255,.32)}
+#lrThemeCard .thprev-skin-d .pv-card i.pv-sm{width:54%;background:rgba(255,255,255,.16)}
+#lrThemeCard .pv-moon{
+  position:absolute;
+  top:9px;
+  left:10px;
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  background:radial-gradient(circle at 65% 35%,#eef2ff,#a5b4fc);
+  box-shadow:-4px 2px 0 -1px #191e2e,0 0 12px rgba(165,180,252,.42);
+}
+
+/* 1. معاينة الشريط السفلي (كحلي ملكي) */
+#lrThemeCard .thprev-tabs{
+  background:linear-gradient(155deg,#f0f2fb 0%,#e5e8f6 100%) !important;
+}
+#lrThemeCard .thprev-tabs .pv-hd{background:#9aa1c2}
+#lrThemeCard .thprev-tabs .pv-dock{
+  display:flex;
+  align-items:center;
+  justify-content:space-around;
+  gap:5px;
+  height:14px;
+  padding:2px 6px;
+  border-radius:8px;
+  background:#fff;
+  box-shadow:0 2px 6px rgba(30,35,78,.14);
+}
+#lrThemeCard .thprev-tabs .pv-dock i{
+  display:block;
+  width:14px;
+  height:7px;
+  border-radius:99px;
+  background:#cbd0e2;
+}
+#lrThemeCard .thprev-tabs .pv-dock i.on{
+  width:20px;
+  height:9px;
+  background:linear-gradient(135deg,#1e234e,#3f4889);
+}
+
+/* 2. معاينة الشريط الجانبي (درج داكن) */
+#lrThemeCard .thprev-sb{
+  flex-direction:row !important;
+  align-items:stretch !important;
+  background:linear-gradient(155deg,#f0f2fb 0%,#e4e7f5 100%) !important;
+}
+#lrThemeCard .thprev-sb .pv-rail-side{
+  width:24px;
+  border-radius:7px;
+  padding:4px 3px;
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  background:#191b2e;
+  flex:none;
+}
+#lrThemeCard .thprev-sb .pv-rail-side i{
+  display:block;
+  height:5px;
+  width:100%;
+  border-radius:99px;
+  background:rgba(255,255,255,.28);
+}
+#lrThemeCard .thprev-sb .pv-rail-side i.on{
+  background:linear-gradient(90deg,#6d75ff,#4f46e5);
+}
+#lrThemeCard .thprev-sb .pv-main{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:2px 1px;
+}
+#lrThemeCard .thprev-sb .pv-main i{
+  display:block;
+  height:14px;
+  border-radius:6px;
+  background:#fff;
+  border:1px solid rgba(15,23,42,.06) !important;
+}
+#lrThemeCard .thprev-sb .pv-main i.pv-sm{flex:1 !important;background:rgba(255,255,255,.7)}
+
+/* 3. معاينة التنقل بالسحب */
+#lrThemeCard .thprev-swipe{
+  background:linear-gradient(155deg,#f1f2fe 0%,#e5e7fc 100%) !important;
+}
+#lrThemeCard .thprev-swipe .pv-hd{background:#a5aaf2}
+#lrThemeCard .thprev-swipe .pv-swipe-card{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:3px;
+  padding:4px 7px;
+  border-radius:8px;
+  background:#fff;
+  box-shadow:0 2px 6px rgba(79,70,229,.12);
+}
+#lrThemeCard .thprev-swipe .pv-swipe-card i{height:4px;width:72%;border-radius:99px;background:#c7cbef}
+#lrThemeCard .thprev-swipe .pv-swipe-card i.pv-sm{width:46%;background:#e0e3fa}
+#lrThemeCard .thprev-swipe .pv-dots{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  height:8px;
+}
+#lrThemeCard .thprev-swipe .pv-dots i{width:5px;height:5px;border-radius:50%;background:#b8bdf0}
+#lrThemeCard .thprev-swipe .pv-dots i.on{width:14px;border-radius:99px;background:linear-gradient(135deg,#4f46e5,#7c82f2)}
+
+/* 4. معاينة الشريط العائم الزجاجي (كوبالت ملكي) */
+#lrThemeCard .thprev-float{
+  background:linear-gradient(150deg,#eff6ff 0%,#dbeafe 100%) !important;
+  border-color:rgba(37,99,235,.22) !important;
+}
+#lrThemeCard .thprev-float .pv-hd{background:#93c5fd}
+#lrThemeCard .thprev-float .pv-pill{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  width:78%;
+  height:14px;
+  margin:0 auto;
+  padding:2px 6px;
+  border-radius:999px;
+  background:rgba(255,255,255,.92);
+  box-shadow:0 4px 10px rgba(37,99,235,.26),inset 0 1px 0 #fff;
+}
+#lrThemeCard .thprev-float .pv-pill i{width:11px;height:6px;border-radius:99px;background:#bfdbfe}
+#lrThemeCard .thprev-float .pv-pill i.on{width:18px;height:7px;background:linear-gradient(135deg,#1d4ed8,#3b82f6)}
+
+/* 5. معاينة شريط الأيقونات الضيق (زمردي فاخر) */
+#lrThemeCard .thprev-rail{
+  flex-direction:row !important;
+  align-items:stretch !important;
+  background:linear-gradient(150deg,#ecfdf5 0%,#d1fae5 100%) !important;
+  border-color:rgba(5,150,105,.22) !important;
+}
+#lrThemeCard .thprev-rail .pv-mini-rail{
+  width:15px;
+  border-radius:999px;
+  padding:4px 2px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  background:rgba(255,255,255,.92);
+  box-shadow:0 3px 8px rgba(5,150,105,.22);
+  flex:none;
+}
+#lrThemeCard .thprev-rail .pv-mini-rail i{width:7px;height:7px;border-radius:50%;background:#a7f3d0}
+#lrThemeCard .thprev-rail .pv-mini-rail i.on{width:8px;height:11px;border-radius:99px;background:linear-gradient(135deg,#047857,#10b981)}
+#lrThemeCard .thprev-rail .pv-main{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:2px 1px;
+}
+#lrThemeCard .thprev-rail .pv-main i{display:block;height:14px;border-radius:6px;background:rgba(255,255,255,.9)}
+#lrThemeCard .thprev-rail .pv-main i.pv-sm{flex:1 !important;background:rgba(255,255,255,.68)}
+
+/* 6. معاينة شبكة التطبيقات (برغندي ملكي وذهبي) */
+#lrThemeCard .thprev-grid{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  grid-template-rows:repeat(2,minmax(0,1fr)) !important;
+  gap:4px !important;
+  padding:5px !important;
+  background:linear-gradient(150deg,#fdf2f4 0%,#f5e4e8 100%) !important;
+  border-color:rgba(140,25,50,.22) !important;
+}
+#lrThemeCard .thprev-grid i{
+  display:block;
+  width:100% !important;
+  height:100% !important;
+  border-radius:7px !important;
+  opacity:1 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28) !important;
+}
+#lrThemeCard .thprev-grid i.g1{background:linear-gradient(135deg,#8c1932,#b42343) !important}
+#lrThemeCard .thprev-grid i.g2{background:linear-gradient(135deg,#a37a1e,#d4a83f) !important}
+#lrThemeCard .thprev-grid i.g3{background:linear-gradient(135deg,#a37a1e,#d4a83f) !important}
+#lrThemeCard .thprev-grid i.g4{background:linear-gradient(135deg,#6d0f26,#9e1c3a) !important}
+
+/* 7. معاينة التبويبات العلوية (تيل سماوي) */
+#lrThemeCard .thprev-ctop{
+  background:linear-gradient(150deg,#f0fdfa 0%,#ccfbf1 100%) !important;
+  border-color:rgba(13,148,136,.22) !important;
+}
+#lrThemeCard .thprev-ctop .pv-top-tabs{
+  display:flex;
+  gap:3px;
+  padding:2px;
+  border-radius:999px;
+  background:rgba(255,255,255,.92);
+  box-shadow:0 2px 7px rgba(13,148,136,.18);
+  flex:none;
+}
+#lrThemeCard .thprev-ctop .pv-top-tabs i{
+  flex:1 !important;
+  height:10px;
+  border-radius:999px;
+  background:#b9e8e3;
+}
+#lrThemeCard .thprev-ctop .pv-top-tabs i.on{
+  background:linear-gradient(135deg,#0f766e,#14b8a6);
+}
+
+/* نسخ المعاينات في الوضع الليلي مع الحفاظ على هوية كل لون */
+html[data-theme="dark"] #lrThemeCard .thprev-tabs{background:linear-gradient(155deg,#1d2136 0%,#151829 100%) !important}
+html[data-theme="dark"] #lrThemeCard .thprev-tabs .pv-hd{background:rgba(165,175,255,.32)}
+html[data-theme="dark"] #lrThemeCard .thprev-tabs .pv-dock{background:rgba(255,255,255,.09)}
+html[data-theme="dark"] #lrThemeCard .thprev-tabs .pv-dock i{background:rgba(255,255,255,.22)}
+html[data-theme="dark"] #lrThemeCard .thprev-tabs .pv-dock i.on{background:linear-gradient(135deg,#6366f1,#818cf8)}
+
+html[data-theme="dark"] #lrThemeCard .thprev-sb{background:linear-gradient(155deg,#1b1f33 0%,#131624 100%) !important}
+html[data-theme="dark"] #lrThemeCard .thprev-sb .pv-rail-side{background:#0e101c;border:1px solid rgba(255,255,255,.08)}
+html[data-theme="dark"] #lrThemeCard .thprev-sb .pv-main i{background:rgba(255,255,255,.10);border-color:transparent !important}
+html[data-theme="dark"] #lrThemeCard .thprev-sb .pv-main i.pv-sm{background:rgba(255,255,255,.06)}
+
+html[data-theme="dark"] #lrThemeCard .thprev-swipe{background:linear-gradient(155deg,#1d2038 0%,#141628 100%) !important}
+html[data-theme="dark"] #lrThemeCard .thprev-swipe .pv-swipe-card{background:rgba(255,255,255,.09)}
+html[data-theme="dark"] #lrThemeCard .thprev-swipe .pv-swipe-card i{background:rgba(255,255,255,.28)}
+html[data-theme="dark"] #lrThemeCard .thprev-swipe .pv-swipe-card i.pv-sm{background:rgba(255,255,255,.14)}
+html[data-theme="dark"] #lrThemeCard .thprev-swipe .pv-dots i{background:rgba(255,255,255,.22)}
+
+html[data-theme="dark"] #lrThemeCard .thprev-float{background:linear-gradient(150deg,#162544 0%,#0f1a33 100%) !important;border-color:rgba(96,165,250,.28) !important}
+html[data-theme="dark"] #lrThemeCard .thprev-float .pv-hd{background:rgba(96,165,250,.35)}
+html[data-theme="dark"] #lrThemeCard .thprev-float .pv-pill{background:rgba(15,23,42,.75);border:1px solid rgba(96,165,250,.30)}
+html[data-theme="dark"] #lrThemeCard .thprev-float .pv-pill i{background:rgba(147,197,253,.28)}
+
+html[data-theme="dark"] #lrThemeCard .thprev-rail{background:linear-gradient(150deg,#102b22 0%,#0b1e18 100%) !important;border-color:rgba(52,211,153,.28) !important}
+html[data-theme="dark"] #lrThemeCard .thprev-rail .pv-mini-rail{background:rgba(6,40,30,.85);border:1px solid rgba(52,211,153,.28)}
+html[data-theme="dark"] #lrThemeCard .thprev-rail .pv-mini-rail i{background:rgba(110,231,183,.28)}
+html[data-theme="dark"] #lrThemeCard .thprev-rail .pv-main i{background:rgba(255,255,255,.10)}
+html[data-theme="dark"] #lrThemeCard .thprev-rail .pv-main i.pv-sm{background:rgba(255,255,255,.06)}
+
+html[data-theme="dark"] #lrThemeCard .thprev-grid{background:linear-gradient(150deg,#2c141b 0%,#1f0e13 100%) !important;border-color:rgba(240,125,146,.28) !important}
+
+html[data-theme="dark"] #lrThemeCard .thprev-ctop{background:linear-gradient(150deg,#102a29 0%,#0b1e1e 100%) !important;border-color:rgba(45,212,191,.28) !important}
+html[data-theme="dark"] #lrThemeCard .thprev-ctop .pv-top-tabs{background:rgba(15,40,39,.85);border:1px solid rgba(45,212,191,.26)}
+html[data-theme="dark"] #lrThemeCard .thprev-ctop .pv-top-tabs i{background:rgba(153,246,228,.22)}
+
+html[data-theme="dark"] #lrThemeCard .pv-body i{
+  background:rgba(255,255,255,.10) !important;
+  border-color:rgba(255,255,255,.06) !important;
+}
+
+/* 4) إصلاح زر «المركز» الدائري (dockc) داخل الأنماط الزجاجية الثلاثة لمنع خروجه أو اقتصاصه */
+body.lr-n7-float nav.tabs button.dockc,
+body.lr-n7-rail nav.tabs button.dockc,
+body.lr-n7-ctop nav.tabs button.dockc{
+  margin-top:0 !important;
+  flex:1 1 0 !important;
+  gap:2px;
+}
+body.lr-n7-rail nav.tabs button.dockc{
+  flex:none !important;
+  height:52px !important;
+  width:100% !important;
+}
+body.lr-n7-ctop nav.tabs button.dockc{
+  flex:0 0 auto !important;
+  min-width:82px !important;
+  height:50px !important;
+}
+body.lr-n7-float nav.tabs button.dockc .ic,
+body.lr-n7-rail nav.tabs button.dockc .ic,
+body.lr-n7-ctop nav.tabs button.dockc .ic{
+  width:34px !important;
+  height:34px !important;
+  font-size:17px !important;
+  border:none !important;
+  border-radius:12px !important;
+  background:linear-gradient(135deg,var(--n7-g1),var(--n7-g2)) !important;
+  color:#fff !important;
+  box-shadow:0 4px 12px var(--n7-glow) !important;
+}
+body.lr-n7-float nav.tabs button.dockc .dl,
+body.lr-n7-ctop nav.tabs button.dockc .dl{
+  font-size:10px !important;
+  font-weight:800 !important;
+  color:var(--ink) !important;
+  line-height:1 !important;
+}
+body.lr-n7-rail nav.tabs button.dockc .dl{
+  display:none !important;
+}
+body.lr-n7-float nav.tabs button,
+body.lr-n7-ctop nav.tabs button{
+  min-height:48px !important;
+  color:var(--mut) !important;
+}
+body.lr-n7-float nav.tabs button:not(.on):hover,
+body.lr-n7-rail nav.tabs button:not(.on):hover,
+body.lr-n7-ctop nav.tabs button:not(.on):hover{
+  background:var(--brandsoft) !important;
+  color:var(--ink) !important;
+}
+
+/* 5) ضمان عدم تداخل أنماط سطح المكتب من #lr-skin-v112 مع rail / ctop / float / grid */
+@media (min-width:1024px){
+  body.lr-n7-float nav.tabs{
+    left:50% !important;right:auto !important;transform:translateX(-50%) !important;
+    width:min(540px,calc(100vw - 32px)) !important;
+  }
+  body.lr-n7-rail nav.tabs{
+    left:auto !important;right:14px !important;top:50% !important;bottom:auto !important;
+    transform:translateY(-50%) !important;width:72px !important;
+  }
+  body.lr-n7-ctop nav.tabs{
+    left:50% !important;right:auto !important;top:12px !important;bottom:auto !important;
+    transform:translateX(-50%) !important;width:min(760px,calc(100vw - 32px)) !important;
+    border-radius:999px !important;justify-content:center;
+  }
+  body.lr-n7-ctop #app{padding-top:86px !important}
+  body.lr-n7-ctop #app header{top:86px !important}
+}
+
+/* 6) تلميع شبكة التطبيقات #lrGrid لتكون أنيقة ومتوازنة نهاراً وليلاً */
+#lrGrid{gap:12px !important}
+#lrGrid .n7t{
+  border-radius:20px !important;
+  padding:16px 10px 13px !important;
+  border:1px solid rgba(140,25,50,.14) !important;
+  box-shadow:0 8px 22px rgba(140,25,50,.10),inset 0 1px 0 rgba(255,255,255,.9) !important;
+}
+html[data-theme="dark"] #lrGrid .n7t{
+  background:linear-gradient(155deg,rgba(44,24,31,.90),rgba(28,16,21,.84)) !important;
+  border-color:rgba(240,125,146,.18) !important;
+  box-shadow:0 10px 24px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.07) !important;
+}
+#lrGrid .n7i{
+  border-radius:16px !important;
+  width:50px !important;
+  height:50px !important;
+  font-size:24px !important;
+}
+body.lr-n7-grid #lrGrid .n7t:nth-child(3n+2) .n7i{
+  background:linear-gradient(135deg,#9a731c,#d4a83f) !important;
+  box-shadow:0 8px 18px rgba(190,145,42,.28),inset 0 1px 0 rgba(255,255,255,.3) !important;
+}
+#lrGrid .n7l{
+  font-size:12px !important;
+  color:var(--ink) !important;
+  line-height:1.25;
+}
+
+/* 7) تلميع الشريط الجانبي #lrSidebar ومفاتيح الإغلاق في الوضع النهاري والليلي */
+html[data-theme="dark"] nav.tabs{
+  background:linear-gradient(160deg,rgba(32,35,45,.90),rgba(22,24,32,.84)) !important;
+  border-color:rgba(255,255,255,.12) !important;
+  box-shadow:0 18px 40px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08) !important;
+}
+html[data-theme="dark"] nav.tabs button{color:#a8b0c4}
+html[data-theme="dark"] nav.tabs button.dockc .dl{color:#c7cde0}
+#lrSwDots{
+  background:rgba(20,22,40,.72) !important;
+  border:1px solid rgba(255,255,255,.14);
+}
 </style>
 <script id="lrNav7js">
 /* ═══ ختم 134 — منطق أنماط التنقل المحسّنة: هوية بصرية + لمسات حسّية ═══ */
