@@ -114,7 +114,20 @@ input,select,textarea{font-family:inherit;font-size:16px}
 .thmode.on{border-color:var(--brand);background:var(--brandsoft);color:var(--brand)}
 .thmode .tl{font-size:11.5px;font-weight:800;white-space:nowrap}
 /* ═══ ختم 131 — قسم «العرض»: شبكة الخيارين + شارة «جديد» — منطقة الأفكار أُزيلت نهائياً بطلب المالك ═══ */
-#lrThemeCard .thmodes{grid-template-columns:repeat(2,1fr)}
+/* ختم 132 — نمط «التنقل بالسحب»: الثالث الاحترافي في بطاقة العرض — روح Instagram Stories / TikTok: شريط سفلي مختفي والتنقل كله بالسحب الأفقي مع نقاط مباشرة */
+#lrThemeCard .thmodes{grid-template-columns:repeat(3,1fr)}
+.thprev-swipe{background:#f2f3f5;border-color:#e3e5e8;justify-content:space-between}
+.thprev-swipe i{flex:none;height:6px;background:#c7cad1;border-radius:99px;width:62%}
+.thprev-swipe i.on{background:#5865f2}
+.thprev-swipe i:last-child{flex:none}
+html[data-theme="dark"] .thprev-swipe{background:#1e1f22;border-color:#3d3f45}
+html[data-theme="dark"] .thprev-swipe i{background:#3d3f45}
+html[data-theme="dark"] .thprev-swipe i.on{background:#7983f5}
+body.lr-swipe-on nav.tabs{display:none !important}
+#lrSwDots{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:7;display:none;gap:8px;padding:8px 12px;border-radius:99px;background:rgba(20,21,38,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+body.lr-swipe-on #lrSwDots{display:flex}
+#lrSwDots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.42);cursor:pointer;transition:transform .2s,background .2s}
+#lrSwDots i.on{background:#ffffff;transform:scale(1.3)}
 .newtag{background:var(--lg-grad,#191b3a);color:#fff;font-size:10px;font-weight:900;border-radius:99px;padding:3px 9px;margin-inline-start:auto;letter-spacing:.2px;flex-shrink:0}
 /* ختم 131: قواعد منطقة الأفكار (ideazone/ideachip/addidea) أُزيلت نهائياً بطلب المالك — لا آلية إضافة يدوية */
 /* ختم 130 — مبدّل تبويبات شاشة الدخول: «تسجيل الدخول / حساب جديد» بدل الرابط السفلي */
@@ -771,7 +784,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
      الخادم إطلاقاً ولا على واجهات النسخة القديمة نفسها: تعمل من pagesboot
      الأقدم في الصفحة. حمايات: محاولة واحدة لكل إصدار (sessionStorage) ضد
      الحلقات، وعند فشل التحديث مرتين بانر ثابت يشرح الحل اليدوي بدل الصمت. */
-  window.CERAM_STAMP = "131";   /* ختم 130: قسم «العرض» — إعادة البوابة المفقودة منذ ختم 122 + الاسم الجديد بدل «الثيمات» + منطقة أفكار قابلة للتوسعة + تبويبات الدخول/حساب جديد */   /* ختم 128: إصلاح وسم إغلاق قسم الفاتورة المفقود في pwa.html — صفحة الملف الشخصي وصفحة التحديثات (والطلبات والمستخدمون) تعرض محتواها */
+  window.CERAM_STAMP = "132";   /* ختم 130: قسم «العرض» — إعادة البوابة المفقودة منذ ختم 122 + الاسم الجديد بدل «الثيمات» + منطقة أفكار قابلة للتوسعة + تبويبات الدخول/حساب جديد */   /* ختم 128: إصلاح وسم إغلاق قسم الفاتورة المفقود في pwa.html — صفحة الملف الشخصي وصفحة التحديثات (والطلبات والمستخدمون) تعرض محتواها */
   if (!ssoOt) (function () {
     var MINE = String(window.CERAM_STAMP || "");
     if (!MINE) return;
@@ -2185,6 +2198,11 @@ img{-webkit-user-drag:none;user-select:none}</style>
           <button type="button" class="thmode" id="layoutSidebar">
             <span class="thprev thprev-sb"><i></i><i></i></span>
             <span class="tl">🧭 الشريط الجانبي</span>
+          </button>
+          <!-- ختم 132: النمط الثالث الاحترافي — السحب الأفقي بين الواجهات -->
+          <button type="button" class="thmode" id="layoutSwipe">
+            <span class="thprev thprev-swipe"><i class="on"></i><i></i><i></i></span>
+            <span class="tl">👆 التنقل بالسحب</span>
           </button>
         </div>
         <p class="hint" style="margin:6px 0 4px">الشريط الجانبي: بطاقة زجاجية داكنة قابلة للطي على يمين الشاشة تُغني عن الشريط السفلي — وعلى شاشات الجوال يصبح درجاً يُفتح من زر ☰ في الأعلى.</p>
@@ -5759,7 +5777,7 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "131";   /* ختم 130: اتساق الثلاثية bot.py/index.html/sw.js */
+const APP_VER = "132";   /* ختم 130: اتساق الثلاثية bot.py/index.html/sw.js */
 S.updDismissed = (function(){try{return localStorage.getItem("pwa_upd_seen")||""}catch(e){return ""}})();
 /* ─── v168: التحديث الذاتي — الإصلاح الدائم لتعارض «الإصدار قديم/الخادم جديد» ───
    نسخة Pages ملفها ثابت لا يتغير إلا بإعادة النشر اليدوي؛ لذا عند اكتشاف إصدار
@@ -10411,6 +10429,100 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function sbEl() { return q("#lrSidebar"); }
 
+  /* ══ ختم 132: نمط «التنقل بالسحب» — الثالث الاحترافي في بطاقة العرض ══
+     النمط السائد في المنصات الاحترافية (Instagram Stories / TikTok):
+     الشريط السفلي يختفي والتنقل بالسحب الأفقي بين الواجهات مع مؤشر نقاط
+     أسفل الشاشة يمكن ضغطه للانتقال المباشر. حصون السحب كي لا يعطل الاستعمال
+     العادي: لا يبدأ فوق حقل إدخال أو نافذة حوار مفتوحة أو عنصر يُمرَّر
+     أفقياً (شرائح الفئات والقوائم)، ولا أثناء لمسات متعددة، والانتقال يتطلب
+     64px أفقية مع سيطرة أفقية واضحة داخل 900ms، والترتيب يحترم الصلاحيات
+     نفسها (S.perms) — والعودة للنمطين الآخرين متاحة دائماً من بطاقة العرض. */
+  var SW_BASE = ["v-home", "v-inv", "v-oil", "v-ord", "v-mov", "v-users", "v-set"];
+  var SW_PERM = { "v-oil": ["invoice", "oil", "invoice_view"], "v-mov": ["movements"], "v-users": ["users"] };
+
+  function swAllowed(id) {
+    var need = SW_PERM[id]; if (!need) return true;
+    var p = (window.S && window.S.perms) || {};
+    for (var i = 0; i < need.length; i++) if (p[need[i]]) return true;
+    return false;
+  }
+  function swSeq() { return SW_BASE.filter(swAllowed); }
+  function dotsEl() { return q("#lrSwDots"); }
+  function curView() { var v = document.querySelector(".view.on"); return v ? v.id : "v-home"; }
+  function syncDots(id) {
+    var d = dotsEl(); if (!d) return;
+    d.querySelectorAll("i").forEach(function (dot) {
+      dot.classList.toggle("on", dot.getAttribute("data-v") === id);
+    });
+  }
+  function buildDots() {
+    var d = dotsEl();
+    if (!d) {
+      d = document.createElement("div");
+      d.id = "lrSwDots"; d.setAttribute("role", "tablist"); d.setAttribute("aria-label", "view indicator");
+      document.body.appendChild(d);
+    }
+    var seq = swSeq(), html = "";
+    for (var i = 0; i < seq.length; i++) html += '<i data-v="' + seq[i] + '"></i>';
+    d.innerHTML = html;
+    d.querySelectorAll("i").forEach(function (dot) {
+      dot.addEventListener("click", function () {
+        var v = dot.getAttribute("data-v");
+        if (typeof window.switchView === "function") window.switchView(v);
+      });
+    });
+    syncDots(curView());
+  }
+  function swipeBlocked(t) {
+    try {
+      if (document.querySelector("dialog[open]")) return true;
+      var el = t;
+      while (el && el !== document.body) {
+        if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable) return true;
+        var cs = getComputedStyle(el);
+        if ((cs.overflowX === "auto" || cs.overflowX === "scroll") && el.scrollWidth > el.clientWidth + 4) return true;
+        if (el.closest && el.closest("dialog, .dlg, .sheet, .modal, .seg")) return true;
+        el = el.parentElement;
+      }
+    } catch (e) { return true; }
+    return false;
+  }
+  function bindSwipe() {
+    if (document.body.__lrSwipeBound === true) return;
+    document.body.__lrSwipeBound = true;
+    var sx = 0, sy = 0, st = 0, ok = false;
+    document.addEventListener("touchstart", function (e) {
+      if (getLayout() !== "swipe") { ok = false; return; }
+      if (e.touches.length !== 1) { ok = false; return; }
+      var t = e.touches[0];
+      sx = t.clientX; sy = t.clientY; st = Date.now();
+      ok = !swipeBlocked(t.target);
+    }, { passive: true });
+    document.addEventListener("touchend", function (e) {
+      if (!ok || getLayout() !== "swipe") return;
+      ok = false;
+      var t = e.changedTouches[0];
+      if (!t) return;
+      var dx = t.clientX - sx, dy = t.clientY - sy, dt = Date.now() - st;
+      if (dt > 900 || Math.abs(dx) < 64 || Math.abs(dy) > 52 || Math.abs(dy) >= Math.abs(dx)) return;
+      var seq = swSeq(), cur = curView(), idx = seq.indexOf(cur);
+      if (idx < 0) idx = 0;
+      var n = idx + (dx < 0 ? 1 : -1);
+      if (n < 0 || n >= seq.length) return;
+      if (typeof window.switchView === "function") window.switchView(seq[n]);
+    }, { passive: true });
+  }
+  function swipeOn(quiet) {
+    buildDots(); bindSwipe();
+    document.body.classList.add("lr-swipe-on");
+    try { if (typeof toast === "function" && !quiet) toast("👆 التنقل بالسحب مفعّل — اسحب يميناً أو يساراً بين الواجهات، والنقاط أسفل الشاشة للانتقال المباشر"); } catch (e) {}
+  }
+  function swipeOff() {
+    document.body.classList.remove("lr-swipe-on");
+    var d = dotsEl(); if (d && d.parentNode) d.parentNode.removeChild(d);
+  }
+
+
   var ITEMS = [
     { grp: "التنقل" },
     { id: "v-home", ic: "🏠", lb: "الرئيسية" },
@@ -10510,12 +10622,17 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
 
   function applyLayout(v, quiet) {
     var sb = sbEl(); if (!sb) return;
+    swipeOff();
     if (v === "sidebar") {
       buildMenu(); syncUser(); syncBell();
       if (lsGet(CKEY) === "1") document.body.classList.add("lr-sb-col");
       sb.style.display = "flex";
       document.body.classList.add("lr-sb-on");
       try { if (typeof toast === "function" && !quiet) toast("🧭 تم التبديل إلى الشريط الجانبي — يمكنك العودة من قسم العرض في الإعدادات (⚙️ ← العرض)"); } catch (e) {}
+    } else if (v === "swipe") {
+      sb.style.display = "none";
+      document.body.classList.remove("lr-sb-on", "lr-sb-col", "lr-sb-open");
+      swipeOn(quiet);
     } else {
       sb.style.display = "none";
       document.body.classList.remove("lr-sb-on", "lr-sb-col", "lr-sb-open");
@@ -10524,19 +10641,21 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
     renderChips();
   }
 
-  function getLayout() { return lsGet(LKEY) === "sidebar" ? "sidebar" : "tabs"; }
+  function getLayout() { var v = lsGet(LKEY); return v === "sidebar" ? "sidebar" : (v === "swipe" ? "swipe" : "tabs"); }
 
   function renderChips() {
     var cur = getLayout();
-    var a = q("#layoutTabs"), b = q("#layoutSidebar");
-    if (a) a.classList.toggle("on", cur !== "sidebar");
+    var a = q("#layoutTabs"), b = q("#layoutSidebar"), c = q("#layoutSwipe");
+    if (a) a.classList.toggle("on", cur === "tabs");
     if (b) b.classList.toggle("on", cur === "sidebar");
+    if (c) c.classList.toggle("on", cur === "swipe");
   }
 
   function bindChips() {
-    var a = q("#layoutTabs"), b = q("#layoutSidebar");
+    var a = q("#layoutTabs"), b = q("#layoutSidebar"), c = q("#layoutSwipe");
     if (a) a.addEventListener("click", function () { lsSet(LKEY, "tabs"); applyLayout("tabs"); });
     if (b) b.addEventListener("click", function () { lsSet(LKEY, "sidebar"); applyLayout("sidebar"); });
+    if (c) c.addEventListener("click", function () { lsSet(LKEY, "swipe"); applyLayout("swipe"); });
   }
 
   function bindShell() {
@@ -10575,7 +10694,8 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
              والإخفاء السطري معاً، فالتركيب يتم عند أول تنقل مهما كان مسار الدخول */
           if (sb && getComputedStyle(sb).display === "none") applyLayout("sidebar", true);
         }
-        syncActive(id); drawerClose();
+        if (getLayout() === "swipe" && !document.body.classList.contains("lr-swipe-on")) applyLayout("swipe", true);
+        syncActive(id); try { syncDots(id); } catch (_e132) {} drawerClose();
       } catch (e) {}
       return r;
     };
@@ -10589,6 +10709,7 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
         var sb = sbEl();
         if (sb) sb.style.display = "none";
         document.body.classList.remove("lr-sb-on", "lr-sb-col", "lr-sb-open");
+        swipeOff();
       } catch (e) {}
       return r;
     };
@@ -10605,6 +10726,7 @@ body.lr-sb-on.lr-sb-open #sbBackdrop{display:block}
 
   bindChips();
   bindShell();
+  if (getLayout() === "swipe") applyLayout("swipe", true);   /* ختم 132 */
   renderChips();
 })();
 </script>
