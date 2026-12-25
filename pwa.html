@@ -1939,38 +1939,36 @@ img{-webkit-user-drag:none;user-select:none}</style>
             <button type="button" class="thmode" id="layoutObsidian" data-accent="obsidian">
               <span class="pv-new-tag">جديد</span>
               <span class="thprev thprev-obsidian" aria-hidden="true">
-                <span class="pv-hd"></span>
-                <span class="pv-body"><i></i><i></i></span>
-                <span class="pv-arch-bar"><i class="on"></i><i></i><i></i><i></i></span>
+                <span class="pv-cmd-bar"><i></i><span>⌘</span></span>
+                <span class="pv-cmd-list"><i class="on"></i><i></i><i></i></span>
               </span>
-              <span class="tl">المعماري الداكن <span class="th-sub"><em class="sw" style="--c:#b45309"></em>أردوازي ونحاسي</span></span>
+              <span class="tl">لوحة الأوامر السريعة <span class="th-sub"><em class="sw" style="--c:#b45309"></em>بحث وقفز فوري</span></span>
             </button>
             <button type="button" class="thmode" id="layoutBento" data-accent="bento">
               <span class="pv-new-tag">جديد</span>
               <span class="thprev thprev-bento" aria-hidden="true">
-                <i class="bt-hero"></i>
-                <i class="bt-sm"></i>
-                <i class="bt-sm alt"></i>
+                <span class="pv-sheet-sheet">
+                  <span class="pv-handle"></span>
+                  <span class="pv-sheet-grid"><i class="bt-hero"></i><i class="bt-sm"></i><i class="bt-sm alt"></i></span>
+                </span>
               </span>
-              <span class="tl">لوحة بنتو <span class="th-sub"><em class="sw" style="--c:#9a6f2e"></em>رخامي وذهبي دافئ</span></span>
+              <span class="tl">الدرج السفلي المنبثق <span class="th-sub"><em class="sw" style="--c:#9a6f2e"></em>شاشة كاملة + سحب</span></span>
             </button>
             <button type="button" class="thmode" id="layoutSplit" data-accent="split">
               <span class="pv-new-tag">جديد</span>
               <span class="thprev thprev-split" aria-hidden="true">
                 <span class="pv-hd"></span>
-                <span class="pv-body"><i></i><i></i></span>
-                <span class="pv-split-bar"><i class="on"></i><i></i><i class="mid"></i></span>
+                <span class="pv-dial-stack"><i></i><i></i><b class="fab">+</b></span>
               </span>
-              <span class="tl">شريط متمدد عملي <span class="th-sub"><em class="sw" style="--c:#0f3b5c"></em>سافير معماري</span></span>
+              <span class="tl">الزر المروحي العائم <span class="th-sub"><em class="sw" style="--c:#0f3b5c"></em>وصول بيد واحدة</span></span>
             </button>
             <button type="button" class="thmode" id="layoutMinimal" data-accent="minimal">
               <span class="pv-new-tag">جديد</span>
               <span class="thprev thprev-minimal" aria-hidden="true">
-                <span class="pv-hd"></span>
+                <span class="pv-crumb-bar"><i>‹</i><span class="pv-cb-mid"></span><i>›</i></span>
                 <span class="pv-body"><i></i><i></i></span>
-                <span class="pv-min-bar"><i class="on"></i><i></i><i></i></span>
               </span>
-              <span class="tl">التنفيذي الصافي <span class="th-sub"><em class="sw" style="--c:#3f6212"></em>فحمي وزيتوني</span></span>
+              <span class="tl">شريط المسار العلوي <span class="th-sub"><em class="sw" style="--c:#3f6212"></em>قائمة + أسهم تنقل</span></span>
             </button>
           </div>
         </div>
@@ -5942,6 +5940,206 @@ try {
 })();
 </script>
 
+<script id="lrNavProJs">
+/* ═══ منطق ميكانيكيات التنقل الأربع المغايرة (Command Palette / Bottom Sheet / Speed Dial / Breadcrumb) ═══ */
+(function () {
+  "use strict";
+  function q(s){return document.querySelector(s)}
+  function buzz(){try{if(navigator.vibrate)navigator.vibrate(10)}catch(e){}}
+  function labelOf(b){
+    var t = Array.prototype.filter.call(b.childNodes, function(n){return n.nodeType===3}).map(function(n){return n.textContent}).join("").trim();
+    var dl = b.querySelector(".dl");
+    return dl ? dl.textContent.trim() : t;
+  }
+  function getItems(){
+    var nav = q("nav.tabs"); if(!nav) return [];
+    var out = [];
+    Array.prototype.forEach.call(nav.querySelectorAll("button"), function(b){
+      if(b.hidden || b.style.display==="none" || getComputedStyle(b).display==="none") return;
+      var v = b.getAttribute("data-v"), dock = b.classList.contains("dockc");
+      if(!v && !dock) return;
+      var ic = b.querySelector(".ic");
+      out.push({
+        label: labelOf(b) || (dock ? "المركز" : ""),
+        icon: ic ? ic.textContent.trim() : "•",
+        active: b.classList.contains("on"),
+        v: v,
+        dock: dock,
+        go: function(){
+          buzz();
+          if(dock){ var d = q("#dockC"); if(d) d.click(); }
+          else if(typeof window.switchView==="function") window.switchView(v);
+        }
+      });
+    });
+    return out;
+  }
+  function currentLabel(items){
+    var cur = items.filter(function(x){return x.active})[0];
+    if(cur) return cur.icon + " " + cur.label;
+    return items[0] ? (items[0].icon + " " + items[0].label) : "القائمة";
+  }
+  function closeAll(){
+    var o1=q("#lrCmdOverlay"), o2=q("#lrSheetOverlay"), o3=q("#lrDialWrap"), b3=q("#lrDialBackdrop"), d4=q("#lrCrumbDrop");
+    if(o1) o1.classList.remove("open");
+    if(o2) o2.classList.remove("open");
+    if(o3) o3.classList.remove("open");
+    if(b3) b3.classList.remove("open");
+    if(d4) d4.classList.remove("open");
+  }
+
+  /* 1) Obsidian: Command Palette */
+  function ensureCmd(){
+    if(q("#lrCmdTrigger")) return;
+    var trig = document.createElement("button");
+    trig.id="lrCmdTrigger"; trig.type="button";
+    trig.innerHTML='<span class="cmd-cur"></span><span class="cmd-k">⌘ بحث سريع</span>';
+    var ov = document.createElement("div");
+    ov.id="lrCmdOverlay"; ov.setAttribute("dir","rtl");
+    ov.innerHTML='<div id="lrCmdBox" role="dialog" aria-label="لوحة الأوامر السريعة"><div id="lrCmdInputWrap"><span>🔍</span><input id="lrCmdInput" type="text" placeholder="اكتب اسم الواجهة للانتقال فوراً..." autocomplete="off"></div><div id="lrCmdList"></div></div>';
+    document.body.appendChild(trig);
+    document.body.appendChild(ov);
+    function render(filter){
+      var list=q("#lrCmdList"), items=getItems(), f=(filter||"").trim().toLowerCase();
+      list.innerHTML="";
+      items.forEach(function(it){
+        if(f && it.label.toLowerCase().indexOf(f)<0) return;
+        var b=document.createElement("button"); b.type="button"; b.className="cmd-item"+(it.active?" on":"");
+        b.innerHTML='<span class="ci-ic"></span><span class="ci-lb"></span><span class="ci-go">↵</span>';
+        b.querySelector(".ci-ic").textContent=it.icon;
+        b.querySelector(".ci-lb").textContent=it.label;
+        b.addEventListener("click",function(){closeAll(); it.go();});
+        list.appendChild(b);
+      });
+      if(!list.children.length){ list.innerHTML='<div style="padding:18px;text-align:center;color:#94a3b8;font-size:13px">لا توجد نتيجة مطابقة</div>'; }
+    }
+    trig.addEventListener("click",function(){
+      buzz(); closeAll(); ov.classList.add("open");
+      var inp=q("#lrCmdInput"); inp.value=""; render("");
+      setTimeout(function(){try{inp.focus()}catch(e){}},40);
+    });
+    ov.addEventListener("click",function(e){ if(e.target===ov) closeAll(); });
+    q("#lrCmdInput").addEventListener("input",function(e){ render(e.target.value); });
+    document.addEventListener("keydown",function(e){
+      if(!document.body.classList.contains("lr-n7-obsidian")) return;
+      if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); trig.click(); }
+      else if(e.key==="Escape") closeAll();
+    });
+  }
+
+  /* 2) Bento: Bottom Sheet Drawer */
+  function ensureSheet(){
+    if(q("#lrSheetBtn")) return;
+    var btn=document.createElement("button");
+    btn.id="lrSheetBtn"; btn.type="button";
+    btn.innerHTML='<span class="sh-cur"></span><span class="sh-arr">▴ القائمة</span>';
+    var ov=document.createElement("div");
+    ov.id="lrSheetOverlay"; ov.setAttribute("dir","rtl");
+    ov.innerHTML='<div id="lrSheetPanel" role="dialog" aria-label="الدرج السفلي"><span class="sh-grip"></span><div class="sh-head"><span>التنقل السريع</span><button type="button" class="sh-close" aria-label="إغلاق">×</button></div><div id="lrSheetGrid"></div></div>';
+    document.body.appendChild(btn);
+    document.body.appendChild(ov);
+    function render(){
+      var g=q("#lrSheetGrid"); g.innerHTML="";
+      getItems().forEach(function(it){
+        var b=document.createElement("button"); b.type="button"; b.className="sh-tile"+(it.active?" on":"");
+        b.innerHTML='<span class="st-ic"></span><span class="st-lb"></span>';
+        b.querySelector(".st-ic").textContent=it.icon;
+        b.querySelector(".st-lb").textContent=it.label;
+        b.addEventListener("click",function(){closeAll(); it.go();});
+        g.appendChild(b);
+      });
+    }
+    btn.addEventListener("click",function(){ buzz(); closeAll(); render(); ov.classList.add("open"); });
+    ov.addEventListener("click",function(e){ if(e.target===ov) closeAll(); });
+    ov.querySelector(".sh-close").addEventListener("click",closeAll);
+  }
+
+  /* 3) Split: Speed Dial FAB */
+  function ensureDial(){
+    if(q("#lrDialWrap")) return;
+    var bd=document.createElement("div"); bd.id="lrDialBackdrop";
+    var wrap=document.createElement("div"); wrap.id="lrDialWrap"; wrap.setAttribute("dir","rtl");
+    wrap.innerHTML='<div id="lrDialMenu"></div><button type="button" id="lrDialBtn" aria-label="قائمة التنقل">+</button>';
+    document.body.appendChild(bd);
+    document.body.appendChild(wrap);
+    function render(){
+      var m=q("#lrDialMenu"); m.innerHTML="";
+      getItems().forEach(function(it,idx){
+        var b=document.createElement("button"); b.type="button"; b.className="dial-item"+(it.active?" on":"");
+        b.style.animationDelay=(idx*28)+"ms";
+        b.innerHTML='<span class="dial-ic"></span><span class="dial-lb"></span>';
+        b.querySelector(".dial-ic").textContent=it.icon;
+        b.querySelector(".dial-lb").textContent=it.label;
+        b.addEventListener("click",function(){closeAll(); it.go();});
+        m.appendChild(b);
+      });
+    }
+    q("#lrDialBtn").addEventListener("click",function(){
+      buzz();
+      var open = wrap.classList.contains("open");
+      closeAll();
+      if(!open){ render(); wrap.classList.add("open"); bd.classList.add("open"); }
+    });
+    bd.addEventListener("click",closeAll);
+  }
+
+  /* 4) Minimal: Top Breadcrumb + Prev/Next Stepper */
+  function ensureCrumb(){
+    if(q("#lrCrumbBar")) return;
+    var bar=document.createElement("div"); bar.id="lrCrumbBar"; bar.setAttribute("dir","rtl");
+    bar.innerHTML='<button type="button" id="lrCrumbPick"><span class="cb-root">مخزون السيراميك</span><span class="cb-sep">/</span><span class="cb-cur"></span><span>▾</span></button><div class="cb-arrows"><button type="button" class="cb-arr" id="lrCbPrev" title="الواجهة السابقة">‹</button><button type="button" class="cb-arr" id="lrCbNext" title="الواجهة التالية">›</button></div>';
+    var drop=document.createElement("div"); drop.id="lrCrumbDrop"; drop.setAttribute("dir","rtl");
+    document.body.appendChild(bar);
+    document.body.appendChild(drop);
+    function step(dir){
+      var items = getItems().filter(function(x){return !x.dock && x.v;});
+      if(!items.length) return;
+      var idx = items.findIndex(function(x){return x.active});
+      if(idx<0) idx=0;
+      var next = items[(idx + dir + items.length) % items.length];
+      if(next) next.go();
+    }
+    q("#lrCbPrev").addEventListener("click",function(){ step(-1); });
+    q("#lrCbNext").addEventListener("click",function(){ step(1); });
+    q("#lrCrumbPick").addEventListener("click",function(){
+      buzz();
+      var open=drop.classList.contains("open");
+      closeAll();
+      if(!open){
+        drop.innerHTML="";
+        getItems().forEach(function(it){
+          var b=document.createElement("button"); b.type="button"; b.className="cd-item"+(it.active?" on":"");
+          b.textContent=it.icon+"  "+it.label;
+          b.addEventListener("click",function(){closeAll(); it.go();});
+          drop.appendChild(b);
+        });
+        drop.classList.add("open");
+      }
+    });
+    document.addEventListener("click",function(e){
+      if(!drop.contains(e.target) && !bar.contains(e.target)) drop.classList.remove("open");
+    });
+  }
+
+  function syncLabels(){
+    var items = getItems(), cur = currentLabel(items);
+    var c1=q("#lrCmdTrigger .cmd-cur"), c2=q("#lrSheetBtn .sh-cur"), c4=q("#lrCrumbPick .cb-cur");
+    if(c1) c1.textContent = cur;
+    if(c2) c2.textContent = cur;
+    if(c4) c4.textContent = cur;
+  }
+  function hook(){
+    ensureCmd(); ensureSheet(); ensureDial(); ensureCrumb(); syncLabels();
+    if(typeof window.__nav7apply === "function" && !window.__navProHooked){
+      window.__navProHooked = true;
+      var orig = window.__nav7apply;
+      window.__nav7apply = function(){ var r = orig.apply(this, arguments); try{ closeAll(); syncLabels(); }catch(e){} return r; };
+    }
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",hook); else hook();
+  setTimeout(hook, 350);
+})();
+</script>
 </body>
 <style id="lr-v125-invhead">
 /* ── ختم 125: أزرار رأس شاشة المخزون فوق البحث متساوية ولا تُقص (نفس طبقة index.html) ── */
@@ -8652,7 +8850,7 @@ html[data-theme="dark"] nav.tabs button.dockc .dl{color:#c7cde0}
   border:1px solid rgba(255,255,255,.14);
 }
 
-/* ═══ الأنماط الاحترافية الأربعة الجديدة (Obsidian / Bento / Split / Minimal) ═══ */
+/* ═══ الأنماط الاحترافية الأربعة — ميكانيكيات تنقل مغايرة تماماً ═══ */
 
 #lrThemeCard .thmodes.thmodes-pro{
   display:grid !important;
@@ -8671,419 +8869,369 @@ html[data-theme="dark"] nav.tabs button.dockc .dl{color:#c7cde0}
   color:#fff !important;
 }
 #lrThemeCard .pv-new-tag{
-  position:absolute;
-  top:13px;
-  right:13px;
-  z-index:2;
-  font-size:9.5px;
-  font-weight:900;
-  color:#fff;
-  padding:2px 7px;
-  border-radius:999px;
+  position:absolute;top:13px;right:13px;z-index:2;
+  font-size:9.5px;font-weight:900;color:#fff;
+  padding:2px 7px;border-radius:999px;
   background:linear-gradient(135deg,var(--tm-c),var(--tm-c2));
-  box-shadow:0 2px 6px var(--tm-glow);
-  line-height:1.2;
+  box-shadow:0 2px 6px var(--tm-glow);line-height:1.2;
 }
 
-/* ألوان إبراز البطاقات الجديدة داخل #lrThemeCard */
+/* ألوان البطاقات داخل #lrThemeCard */
 #lrThemeCard .thmode[data-accent="obsidian"]{--tm-c:#1e293b;--tm-c2:#b45309;--tm-ring:rgba(180,83,9,.28);--tm-soft:rgba(30,41,59,.08);--tm-glow:rgba(30,41,59,.24)}
 #lrThemeCard .thmode[data-accent="bento"]{--tm-c:#9a6f2e;--tm-c2:#c99640;--tm-ring:rgba(154,111,46,.30);--tm-soft:rgba(154,111,46,.09);--tm-glow:rgba(154,111,46,.24)}
 #lrThemeCard .thmode[data-accent="split"]{--tm-c:#0f3b5c;--tm-c2:#1e6fa3;--tm-ring:rgba(15,59,92,.28);--tm-soft:rgba(15,59,92,.08);--tm-glow:rgba(15,59,92,.24)}
 #lrThemeCard .thmode[data-accent="minimal"]{--tm-c:#3f6212;--tm-c2:#65a30d;--tm-ring:rgba(63,98,18,.28);--tm-soft:rgba(63,98,18,.08);--tm-glow:rgba(63,98,18,.22)}
-
 html[data-theme="dark"] #lrThemeCard .thmode[data-accent="obsidian"]{--tm-c:#f59e0b;--tm-c2:#fbbf24;--tm-ring:rgba(245,158,11,.32);--tm-soft:rgba(245,158,11,.13);--tm-glow:rgba(245,158,11,.24)}
 html[data-theme="dark"] #lrThemeCard .thmode[data-accent="bento"]{--tm-c:#e0b973;--tm-c2:#f0d290;--tm-ring:rgba(224,185,115,.32);--tm-soft:rgba(224,185,115,.13);--tm-glow:rgba(224,185,115,.22)}
 html[data-theme="dark"] #lrThemeCard .thmode[data-accent="split"]{--tm-c:#38bdf8;--tm-c2:#0ea5e9;--tm-ring:rgba(56,189,248,.32);--tm-soft:rgba(56,189,248,.13);--tm-glow:rgba(56,189,248,.24)}
 html[data-theme="dark"] #lrThemeCard .thmode[data-accent="minimal"]{--tm-c:#a3e635;--tm-c2:#84cc16;--tm-ring:rgba(163,230,53,.30);--tm-soft:rgba(163,230,53,.12);--tm-glow:rgba(163,230,53,.20)}
 
-/* ── معاينات الأنماط الاحترافية الأربعة (بنفس المقاس الموحّد 56px) ── */
-/* المعماري الداكن */
+/* ── معاينات الميكانيكيات الأربع الجديدة ── */
+/* 1. لوحة الأوامر السريعة */
 #lrThemeCard .thprev-obsidian{
-  background:linear-gradient(150deg,#f1f5f9 0%,#e2e8f0 100%) !important;
-  border-color:rgba(30,41,59,.22) !important;
-}
-#lrThemeCard .thprev-obsidian .pv-hd{background:#64748b}
-#lrThemeCard .thprev-obsidian .pv-arch-bar{
-  display:flex;align-items:center;justify-content:space-around;gap:4px;
-  height:14px;padding:2px 5px;border-radius:6px;background:#1e293b;
-}
-#lrThemeCard .thprev-obsidian .pv-arch-bar i{
-  width:10px;height:5px;border-radius:2px;background:rgba(255,255,255,.32);
-}
-#lrThemeCard .thprev-obsidian .pv-arch-bar i.on{
-  width:16px;background:#f59e0b;box-shadow:0 0 6px rgba(245,158,11,.55);
-}
-html[data-theme="dark"] #lrThemeCard .thprev-obsidian{
-  background:linear-gradient(150deg,#17202e 0%,#0f172a 100%) !important;
+  background:linear-gradient(150deg,#1e293b 0%,#0f172a 100%) !important;
   border-color:rgba(245,158,11,.28) !important;
+  justify-content:center !important;gap:4px !important;
 }
+#lrThemeCard .pv-cmd-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;
+  height:14px;padding:0 6px;border-radius:6px;
+  background:rgba(255,255,255,.12);border:1px solid rgba(245,158,11,.45);
+}
+#lrThemeCard .pv-cmd-bar i{width:54%;height:4px;border-radius:99px;background:rgba(255,255,255,.55)}
+#lrThemeCard .pv-cmd-bar span{font-size:8px;color:#fbbf24;font-weight:900}
+#lrThemeCard .pv-cmd-list{display:flex;flex-direction:column;gap:3px}
+#lrThemeCard .pv-cmd-list i{height:5px;border-radius:3px;background:rgba(255,255,255,.18);width:76%}
+#lrThemeCard .pv-cmd-list i.on{background:rgba(245,158,11,.80);width:92%}
 
-/* لوحة بنتو */
+/* 2. الدرج السفلي المنبثق */
 #lrThemeCard .thprev-bento{
-  display:grid !important;
-  grid-template-columns:1.25fr 1fr !important;
-  grid-template-rows:1fr 1fr !important;
-  gap:4px !important;
-  padding:5px !important;
-  background:linear-gradient(150deg,#faf6ef 0%,#efe7d8 100%) !important;
-  border-color:rgba(154,111,46,.24) !important;
+  background:linear-gradient(150deg,#f5efe4 0%,#e8dcc7 100%) !important;
+  border-color:rgba(154,111,46,.28) !important;
+  justify-content:flex-end !important;padding:0 !important;
 }
-#lrThemeCard .thprev-bento i{
-  border-radius:7px !important;
-  width:100% !important;
-  height:100% !important;
+#lrThemeCard .pv-sheet-sheet{
+  width:100%;height:76%;border-radius:11px 11px 0 0;
+  background:#fff;padding:4px 6px 5px;
+  display:flex;flex-direction:column;gap:4px;
+  box-shadow:0 -4px 12px rgba(44,37,32,.14);
 }
-#lrThemeCard .thprev-bento .bt-hero{
-  grid-row:1 / 3;
-  background:linear-gradient(145deg,#2c2520,#4a3a28) !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.18) !important;
+#lrThemeCard .pv-handle{
+  display:block;width:26px;height:3px;border-radius:99px;background:#d6cbb8;margin:0 auto;flex:none;
 }
-#lrThemeCard .thprev-bento .bt-sm{
-  background:linear-gradient(135deg,#9a6f2e,#c99640) !important;
+#lrThemeCard .pv-sheet-grid{
+  flex:1;display:grid;grid-template-columns:1.2fr 1fr;grid-template-rows:1fr 1fr;gap:3px;
 }
-#lrThemeCard .thprev-bento .bt-sm.alt{
-  background:#fff !important;
-  border:1px solid rgba(154,111,46,.22) !important;
-}
-html[data-theme="dark"] #lrThemeCard .thprev-bento{
-  background:linear-gradient(150deg,#231d17 0%,#181410 100%) !important;
-  border-color:rgba(224,185,115,.26) !important;
-}
-html[data-theme="dark"] #lrThemeCard .thprev-bento .bt-sm.alt{
-  background:rgba(255,255,255,.10) !important;
-  border-color:rgba(224,185,115,.20) !important;
-}
+#lrThemeCard .pv-sheet-grid i{border-radius:4px;width:100% !important;height:100% !important}
+#lrThemeCard .pv-sheet-grid .bt-hero{grid-row:1 / 3;background:linear-gradient(145deg,#2c2520,#4a3a28) !important}
+#lrThemeCard .pv-sheet-grid .bt-sm{background:linear-gradient(135deg,#9a6f2e,#c99640) !important}
+#lrThemeCard .pv-sheet-grid .bt-sm.alt{background:#efe8dc !important}
+html[data-theme="dark"] #lrThemeCard .thprev-bento{background:linear-gradient(150deg,#241f19 0%,#15120e 100%) !important}
+html[data-theme="dark"] #lrThemeCard .pv-sheet-sheet{background:#231e19}
+html[data-theme="dark"] #lrThemeCard .pv-sheet-grid .bt-sm.alt{background:rgba(255,255,255,.12) !important}
 
-/* شريط متمدد عملي */
+/* 3. الزر المروحي العائم */
 #lrThemeCard .thprev-split{
   background:linear-gradient(150deg,#eef5fa 0%,#dcebf5 100%) !important;
-  border-color:rgba(15,59,92,.22) !important;
+  border-color:rgba(15,59,92,.24) !important;
 }
-#lrThemeCard .thprev-split .pv-hd{background:#648aa6}
-#lrThemeCard .thprev-split .pv-split-bar{
-  display:flex;align-items:center;gap:4px;height:14px;padding:2px 4px;
-  border-radius:999px;background:#fff;box-shadow:0 2px 7px rgba(15,59,92,.14);
+#lrThemeCard .pv-dial-stack{
+  position:absolute;left:8px;bottom:5px;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
 }
-#lrThemeCard .thprev-split .pv-split-bar i{
-  width:10px;height:8px;border-radius:999px;background:#cbdce8;
+#lrThemeCard .pv-dial-stack i{
+  width:11px;height:11px;border-radius:50%;
+  background:#1e6fa3;opacity:.7;
 }
-#lrThemeCard .thprev-split .pv-split-bar i.on{
-  flex:1 !important;background:linear-gradient(135deg,#0f3b5c,#1e6fa3);
-}
-#lrThemeCard .thprev-split .pv-split-bar i.mid{
-  width:14px;background:#0f3b5c;
+#lrThemeCard .pv-dial-stack i:first-child{opacity:.45}
+#lrThemeCard .pv-dial-stack .fab{
+  width:18px;height:18px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;line-height:1;font-weight:900;color:#fff;
+  background:linear-gradient(135deg,#0f3b5c,#1e6fa3);
+  box-shadow:0 3px 8px rgba(15,59,92,.35);
 }
 html[data-theme="dark"] #lrThemeCard .thprev-split{
-  background:linear-gradient(150deg,#102536 0%,#0b1a26 100%) !important;
+  background:linear-gradient(150deg,#102536 0%,#091620 100%) !important;
   border-color:rgba(56,189,248,.28) !important;
 }
-html[data-theme="dark"] #lrThemeCard .thprev-split .pv-split-bar{
-  background:rgba(255,255,255,.09);
-}
 
-/* التنفيذي الصافي */
+/* 4. شريط المسار العلوي */
 #lrThemeCard .thprev-minimal{
   background:linear-gradient(150deg,#f7f8f5 0%,#ecefe8 100%) !important;
-  border-color:rgba(63,98,18,.22) !important;
+  border-color:rgba(63,98,18,.24) !important;
 }
-#lrThemeCard .thprev-minimal .pv-hd{background:#7d8876}
-#lrThemeCard .thprev-minimal .pv-min-bar{
-  display:flex;align-items:center;justify-content:space-around;gap:6px;
-  height:14px;padding:2px 8px;border-radius:4px;background:#fff;
-  border-top:2px solid #1f2933;
+#lrThemeCard .pv-crumb-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;
+  height:14px;padding:0 5px;border-radius:5px;
+  background:#fff;border:1px solid rgba(31,41,51,.18);
+  font-size:10px;font-weight:900;color:#3f6212;
 }
-#lrThemeCard .thprev-minimal .pv-min-bar i{
-  width:12px;height:4px;border-radius:1px;background:#cfd6c9;
-}
-#lrThemeCard .thprev-minimal .pv-min-bar i.on{
-  width:18px;background:#3f6212;
+#lrThemeCard .pv-cb-mid{
+  flex:1;height:5px;border-radius:99px;background:#3f6212;max-width:48%;
 }
 html[data-theme="dark"] #lrThemeCard .thprev-minimal{
-  background:linear-gradient(150deg,#181d15 0%,#121610 100%) !important;
+  background:linear-gradient(150deg,#171c14 0%,#10130e 100%) !important;
   border-color:rgba(163,230,53,.26) !important;
 }
-html[data-theme="dark"] #lrThemeCard .thprev-minimal .pv-min-bar{
-  background:#1f241c;border-top-color:#a3e635;
+html[data-theme="dark"] #lrThemeCard .pv-crumb-bar{
+  background:#1f251c;border-color:rgba(163,230,53,.35);color:#a3e635;
 }
-html[data-theme="dark"] #lrThemeCard .thprev-minimal .pv-min-bar i.on{
-  background:#a3e635;
-}
+html[data-theme="dark"] #lrThemeCard .pv-cb-mid{background:#a3e635}
 
-/* ═══ الهوية الكاملة للتطبيق — النسخة النهارية ═══ */
+/* ═══ الهويات اللونية الكاملة للأنماط الأربعة ═══ */
 body.lr-n7-obsidian{
   --n7-g1:#1e293b;--n7-g2:#334155;--n7-acc:#b45309;--n7-glow:rgba(30,41,59,.30);--n7-ring:rgba(180,83,9,.32);
-  --lg-brand:#1e293b;--lg-brand2:#b45309;--lg-brandsoft:rgba(180,83,9,.10);--lg-pill:#1e293b;--lg-pillsoft:rgba(30,41,59,.07);
-  --lg-grad:linear-gradient(135deg,#1e293b 0%,#334155 100%);--lg-under:linear-gradient(90deg,#d97706 0%,#f59e0b 65%,transparent 100%);
-  --lg-ring:rgba(180,83,9,.22);
-  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(180,83,9,.09),transparent 60%),linear-gradient(168deg,#f4f6f8 0%,#edf0f4 55%,#e6ebf0 100%);
-  --brand:#1e293b;--brand2:#b45309;--brandsoft:#e8edf2;--h1:#0f172a;--h2:#b45309;
-  --gold:#b45309;--goldsoft:rgba(180,83,9,.11);--goldline:rgba(180,83,9,.34);
-  --edsoft:rgba(30,41,59,.08);--edline:rgba(30,41,59,.24);--edink:#1e293b;
+  --lg-brand:#1e293b;--lg-brand2:#b45309;--lg-brandsoft:rgba(180,83,9,.10);--lg-pill:#1e293b;
+  --lg-grad:linear-gradient(135deg,#1e293b 0%,#334155 100%);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(180,83,9,.09),transparent 60%),linear-gradient(168deg,#f4f6f8 0%,#e6ebf0 100%);
+  --brand:#1e293b;--brand2:#b45309;--brandsoft:#e8edf2;--h1:#0f172a;--h2:#b45309;--gold:#b45309;
 }
 body.lr-n7-bento{
   --n7-g1:#2c2520;--n7-g2:#9a6f2e;--n7-acc:#9a6f2e;--n7-glow:rgba(154,111,46,.28);--n7-ring:rgba(154,111,46,.32);
-  --lg-brand:#7a541d;--lg-brand2:#9a6f2e;--lg-brandsoft:rgba(154,111,46,.10);--lg-pill:#2c2520;--lg-pillsoft:rgba(44,37,32,.07);
-  --lg-grad:linear-gradient(135deg,#9a6f2e 0%,#6f4e1c 100%);--lg-under:linear-gradient(90deg,#c99640 0%,#e5c88f 70%,transparent 100%);
-  --lg-ring:rgba(154,111,46,.22);
-  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(201,150,64,.14),transparent 60%),radial-gradient(760px 420px at 4% 4%,rgba(44,37,32,.05),transparent 58%),linear-gradient(168deg,#faf7f2 0%,#f5efe6 54%,#efe7da 100%);
-  --brand:#855d22;--brand2:#2c2520;--brandsoft:#f4ece0;--h1:#2c2520;--h2:#9a6f2e;
-  --gold:#9a6f2e;--goldsoft:rgba(154,111,46,.12);--goldline:rgba(154,111,46,.36);
-  --edsoft:rgba(154,111,46,.10);--edline:rgba(154,111,46,.30);--edink:#7a541d;
+  --lg-brand:#7a541d;--lg-brand2:#9a6f2e;--lg-brandsoft:rgba(154,111,46,.10);--lg-pill:#2c2520;
+  --lg-grad:linear-gradient(135deg,#9a6f2e 0%,#6f4e1c 100%);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(201,150,64,.14),transparent 60%),linear-gradient(168deg,#faf7f2 0%,#efe7da 100%);
+  --brand:#855d22;--brand2:#2c2520;--brandsoft:#f4ece0;--h1:#2c2520;--h2:#9a6f2e;--gold:#9a6f2e;
 }
 body.lr-n7-split{
   --n7-g1:#0f3b5c;--n7-g2:#1e6fa3;--n7-acc:#0f3b5c;--n7-glow:rgba(15,59,92,.28);--n7-ring:rgba(30,111,163,.32);
-  --lg-brand:#0f3b5c;--lg-brand2:#1e6fa3;--lg-brandsoft:rgba(15,59,92,.09);--lg-pill:#0f3b5c;--lg-pillsoft:rgba(15,59,92,.07);
-  --lg-grad:linear-gradient(135deg,#1e6fa3 0%,#0f3b5c 100%);--lg-under:linear-gradient(90deg,#38bdf8 0%,#93c5fd 70%,transparent 100%);
-  --lg-ring:rgba(30,111,163,.22);
-  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(30,111,163,.11),transparent 62%),linear-gradient(168deg,#f2f7fb 0%,#eaf2f8 54%,#e3eef6 100%);
-  --brand:#0f3b5c;--brand2:#1e6fa3;--brandsoft:#e1eff8;--h1:#0c2d48;--h2:#1e6fa3;
-  --gold:#1e6fa3;--goldsoft:rgba(30,111,163,.11);--goldline:rgba(30,111,163,.32);
-  --edsoft:rgba(15,59,92,.09);--edline:rgba(15,59,92,.26);--edink:#0f3b5c;
+  --lg-brand:#0f3b5c;--lg-brand2:#1e6fa3;--lg-brandsoft:rgba(15,59,92,.09);--lg-pill:#0f3b5c;
+  --lg-grad:linear-gradient(135deg,#1e6fa3 0%,#0f3b5c 100%);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(30,111,163,.11),transparent 62%),linear-gradient(168deg,#f2f7fb 0%,#e3eef6 100%);
+  --brand:#0f3b5c;--brand2:#1e6fa3;--brandsoft:#e1eff8;--h1:#0c2d48;--h2:#1e6fa3;--gold:#1e6fa3;
 }
 body.lr-n7-minimal{
   --n7-g1:#1f2933;--n7-g2:#3f6212;--n7-acc:#3f6212;--n7-glow:rgba(63,98,18,.24);--n7-ring:rgba(63,98,18,.28);
-  --lg-brand:#3f6212;--lg-brand2:#4d7c0f;--lg-brandsoft:rgba(63,98,18,.09);--lg-pill:#1f2933;--lg-pillsoft:rgba(31,41,51,.06);
-  --lg-grad:linear-gradient(135deg,#3f6212 0%,#1f2933 100%);--lg-under:linear-gradient(90deg,#65a30d 0%,#bef264 70%,transparent 100%);
-  --lg-ring:rgba(63,98,18,.20);
+  --lg-brand:#3f6212;--lg-brand2:#4d7c0f;--lg-brandsoft:rgba(63,98,18,.09);--lg-pill:#1f2933;
+  --lg-grad:linear-gradient(135deg,#3f6212 0%,#1f2933 100%);
   --lg-bg:linear-gradient(180deg,#f7f8f5 0%,#f0f2ec 100%);
-  --brand:#3f6212;--brand2:#1f2933;--brandsoft:#e9f0df;--h1:#1f2933;--h2:#3f6212;
-  --gold:#4d7c0f;--goldsoft:rgba(77,124,15,.11);--goldline:rgba(77,124,15,.32);
-  --edsoft:rgba(63,98,18,.09);--edline:rgba(63,98,18,.28);--edink:#3f6212;
+  --brand:#3f6212;--brand2:#1f2933;--brandsoft:#e9f0df;--h1:#1f2933;--h2:#3f6212;--gold:#4d7c0f;
 }
-
-/* ═══ الهوية الكاملة للتطبيق — النسخة الليلية ═══ */
 html[data-theme="dark"] body.lr-n7-obsidian{
-  --n7-g1:#f59e0b;--n7-g2:#d97706;--n7-acc:#f59e0b;--n7-glow:rgba(245,158,11,.34);--n7-ring:rgba(245,158,11,.34);
-  --lg-brand:#fbbf24;--lg-brand2:#f59e0b;--lg-brandsoft:rgba(245,158,11,.15);--lg-pill:#334155;--lg-pillsoft:rgba(51,65,85,.32);
-  --lg-grad:linear-gradient(135deg,#f59e0b 0%,#b45309 100%);--lg-under:linear-gradient(90deg,#fbbf24 0%,#fde68a 70%,transparent 100%);
-  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(245,158,11,.10),transparent 62%),linear-gradient(168deg,#111722 0%,#0d121b 100%);
   --brand:#f59e0b !important;--brand2:#fbbf24 !important;--brandsoft:rgba(245,158,11,.15) !important;
-  --h1:#fef3c7 !important;--h2:#fbbf24 !important;--gold:#fbbf24 !important;
-  --edsoft:rgba(245,158,11,.15) !important;--edline:rgba(245,158,11,.32) !important;--edink:#fde68a !important;
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(245,158,11,.10),transparent 62%),linear-gradient(168deg,#111722 0%,#0d121b 100%);
 }
 html[data-theme="dark"] body.lr-n7-bento{
-  --n7-g1:#e0b973;--n7-g2:#b08035;--n7-acc:#e0b973;--n7-glow:rgba(224,185,115,.30);--n7-ring:rgba(224,185,115,.32);
-  --lg-brand:#e8c98a;--lg-brand2:#c99640;--lg-brandsoft:rgba(224,185,115,.14);--lg-pill:#3a2f22;--lg-pillsoft:rgba(58,47,34,.35);
-  --lg-grad:linear-gradient(135deg,#c99640 0%,#8a6222 100%);--lg-under:linear-gradient(90deg,#e0b973 0%,#f5e3ba 70%,transparent 100%);
-  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(201,150,64,.12),transparent 62%),linear-gradient(168deg,#191511 0%,#13100d 100%);
   --brand:#e0b973 !important;--brand2:#c99640 !important;--brandsoft:rgba(224,185,115,.14) !important;
-  --h1:#f5e6c8 !important;--h2:#e0b973 !important;--gold:#e0b973 !important;
-  --edsoft:rgba(224,185,115,.14) !important;--edline:rgba(224,185,115,.32) !important;--edink:#f3dfb6 !important;
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(201,150,64,.12),transparent 62%),linear-gradient(168deg,#191511 0%,#13100d 100%);
 }
 html[data-theme="dark"] body.lr-n7-split{
-  --n7-g1:#38bdf8;--n7-g2:#0284c7;--n7-acc:#38bdf8;--n7-glow:rgba(56,189,248,.34);--n7-ring:rgba(56,189,248,.34);
-  --lg-brand:#7dd3fc;--lg-brand2:#38bdf8;--lg-brandsoft:rgba(56,189,248,.14);--lg-pill:#0f3b5c;--lg-pillsoft:rgba(15,59,92,.36);
-  --lg-grad:linear-gradient(135deg,#38bdf8 0%,#0369a1 100%);--lg-under:linear-gradient(90deg,#38bdf8 0%,#bae6fd 70%,transparent 100%);
-  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(56,189,248,.12),transparent 62%),linear-gradient(168deg,#0e1822 0%,#0a121a 100%);
   --brand:#38bdf8 !important;--brand2:#0ea5e9 !important;--brandsoft:rgba(56,189,248,.14) !important;
-  --h1:#bae6fd !important;--h2:#38bdf8 !important;--gold:#7dd3fc !important;
-  --edsoft:rgba(56,189,248,.14) !important;--edline:rgba(56,189,248,.32) !important;--edink:#bae6fd !important;
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(56,189,248,.12),transparent 62%),linear-gradient(168deg,#0e1822 0%,#0a121a 100%);
 }
 html[data-theme="dark"] body.lr-n7-minimal{
-  --n7-g1:#a3e635;--n7-g2:#65a30d;--n7-acc:#a3e635;--n7-glow:rgba(163,230,53,.28);--n7-ring:rgba(163,230,53,.30);
-  --lg-brand:#bef264;--lg-brand2:#a3e635;--lg-brandsoft:rgba(163,230,53,.13);--lg-pill:#263022;--lg-pillsoft:rgba(38,48,34,.35);
-  --lg-grad:linear-gradient(135deg,#84cc16 0%,#3f6212 100%);--lg-under:linear-gradient(90deg,#a3e635 0%,#d9f99d 70%,transparent 100%);
-  --lg-bg:linear-gradient(180deg,#141712 0%,#10130e 100%);
   --brand:#a3e635 !important;--brand2:#84cc16 !important;--brandsoft:rgba(163,230,53,.13) !important;
-  --h1:#ecfccb !important;--h2:#a3e635 !important;--gold:#bef264 !important;
-  --edsoft:rgba(163,230,53,.13) !important;--edline:rgba(163,230,53,.30) !important;--edink:#d9f99d !important;
+  --lg-bg:linear-gradient(180deg,#141712 0%,#10130e 100%);
 }
 
-/* ═══ تخطيط الأنماط الأربعة الجديدة عملياً ═══ */
+/* إخفاء الشريط السفلي الافتراضي في جميع الأنماط الأربعة المغايرة */
+body.lr-n7-obsidian nav.tabs,
+body.lr-n7-bento nav.tabs,
+body.lr-n7-split nav.tabs,
+body.lr-n7-minimal nav.tabs{display:none !important}
+body.lr-n7-obsidian #app,
+body.lr-n7-bento #app,
+body.lr-n7-split #app{padding-bottom:84px !important}
+body.lr-n7-minimal #app{padding-bottom:28px !important;padding-top:54px !important}
+body.lr-n7-minimal #app header{top:52px !important}
 
-/* 1) المعماري الداكن (Obsidian): شريط سفلي معماري حاد وعالي التباين */
-body.lr-n7-obsidian nav.tabs{
-  left:10px !important;right:10px !important;bottom:calc(8px + env(safe-area-inset-bottom,0px)) !important;
-  border-radius:16px !important;
-  background:#1e293b !important;
-  border:1px solid rgba(255,255,255,.10) !important;
-  box-shadow:0 16px 36px rgba(15,23,42,.38) !important;
-  padding:6px 8px !important;gap:4px;
+/* ═══ 1) Obsidian: زر/شريط الأوامر السريع + لوحة Spotlight ═══ */
+#lrCmdTrigger{
+  display:none;position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%);z-index:35;
+  width:min(92vw,420px);height:50px;padding:0 16px;border-radius:14px;
+  border:1px solid rgba(245,158,11,.42);
+  background:rgba(30,41,59,.95);color:#f1f5f9;
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  box-shadow:0 14px 32px rgba(15,23,42,.38);
+  font-family:inherit;font-size:13px;font-weight:700;
+  align-items:center;justify-content:space-between;gap:10px;cursor:pointer;
 }
-body.lr-n7-obsidian nav.tabs button{
-  color:rgba(241,245,249,.68) !important;
-  border-radius:11px !important;
-  min-height:52px !important;
-  position:relative;
+#lrCmdTrigger .cmd-k{
+  font-size:11px;font-weight:900;color:#fbbf24;
+  background:rgba(245,158,11,.18);padding:3px 8px;border-radius:7px;
+  border:1px solid rgba(245,158,11,.32);
 }
-body.lr-n7-obsidian nav.tabs button.on{
-  background:rgba(245,158,11,.18) !important;
-  color:#fbbf24 !important;
-  transform:none !important;
-  box-shadow:inset 0 2px 0 #f59e0b !important;
-}
-body.lr-n7-obsidian nav.tabs button.dockc{
-  margin-top:0 !important;flex:0 0 60px !important;
-}
-body.lr-n7-obsidian nav.tabs button.dockc .ic{
-  width:36px !important;height:36px !important;font-size:17px !important;
-  border-radius:10px !important;border:none !important;
-  background:linear-gradient(135deg,#f59e0b,#b45309) !important;color:#fff !important;
-  box-shadow:0 4px 12px rgba(245,158,11,.35) !important;
-}
-body.lr-n7-obsidian nav.tabs button.dockc .dl{color:#e2e8f0 !important;font-size:10px !important}
+#lrCmdTrigger .cmd-cur{color:#cbd5e1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.lr-n7-obsidian #lrCmdTrigger{display:flex}
 
-/* 2) لوحة بنتو (Bento): بطاقات رئيسية منظمة مع بطاقة افتتاحية بارزة وزر عودة عائم */
-body.lr-n7-bento nav.tabs{display:none !important}
-body.lr-n7-bento #app{padding-bottom:96px}
-body.lr-n7-bento #lrGrid{
-  display:grid !important;
-  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-  gap:12px !important;
-  margin:14px 0 18px !important;
+#lrCmdOverlay{
+  display:none;position:fixed;inset:0;z-index:60;
+  background:rgba(15,23,42,.58);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  align-items:flex-start;justify-content:center;padding:10vh 14px 20px;
 }
-body.lr-n7-bento #lrGrid .n7t{
-  flex-direction:row !important;
-  justify-content:flex-start !important;
-  align-items:center !important;
-  text-align:right !important;
-  padding:14px 14px !important;
-  gap:12px !important;
-  border-radius:18px !important;
-  background:linear-gradient(155deg,#ffffff,#faf6ef) !important;
-  border:1px solid rgba(154,111,46,.18) !important;
-  box-shadow:0 8px 20px rgba(44,37,32,.07) !important;
+#lrCmdOverlay.open{display:flex;animation:n7fade .16s ease}
+#lrCmdBox{
+  width:min(94vw,480px);max-height:74vh;border-radius:20px;
+  background:#1e293b;border:1px solid rgba(245,158,11,.35);
+  box-shadow:0 24px 60px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;overflow:hidden;color:#f1f5f9;
 }
-body.lr-n7-bento #lrGrid .n7t:first-child{
-  grid-column:1 / -1 !important;
-  background:linear-gradient(135deg,#2c2520,#4a3a28) !important;
-  border-color:rgba(201,150,64,.40) !important;
-  padding:18px 18px !important;
+#lrCmdInputWrap{
+  display:flex;align-items:center;gap:10px;padding:14px 16px;
+  border-bottom:1px solid rgba(255,255,255,.10);
 }
-body.lr-n7-bento #lrGrid .n7t:first-child .n7l{color:#fff !important;font-size:14.5px !important}
-body.lr-n7-bento #lrGrid .n7t:first-child .n7i{
-  background:linear-gradient(135deg,#c99640,#9a6f2e) !important;
-  box-shadow:0 6px 16px rgba(201,150,64,.35) !important;
+#lrCmdInput{
+  flex:1;background:none;border:none;outline:none;color:#fff;
+  font-family:inherit;font-size:15px;font-weight:700;
 }
-body.lr-n7-bento #lrGrid .n7i{
-  width:46px !important;height:46px !important;border-radius:14px !important;
-  font-size:22px !important;flex:none;
-  background:linear-gradient(135deg,#9a6f2e,#c99640) !important;
-  box-shadow:0 6px 14px rgba(154,111,46,.24) !important;
+#lrCmdInput::placeholder{color:#94a3b8}
+#lrCmdList{padding:8px;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.cmd-item{
+  display:flex;align-items:center;gap:12px;width:100%;
+  padding:11px 12px;border-radius:12px;border:none;background:transparent;
+  color:#e2e8f0;font-family:inherit;font-size:13.5px;font-weight:700;
+  text-align:right;cursor:pointer;transition:background .15s;
 }
-html[data-theme="dark"] body.lr-n7-bento #lrGrid .n7t{
-  background:linear-gradient(155deg,#241f19,#1b1712) !important;
-  border-color:rgba(224,185,115,.18) !important;
+.cmd-item:hover,.cmd-item.on{background:rgba(245,158,11,.18);color:#fde68a}
+.cmd-item .ci-ic{
+  width:34px;height:34px;border-radius:10px;flex:none;
+  display:flex;align-items:center;justify-content:center;font-size:17px;
+  background:rgba(255,255,255,.08);
 }
-html[data-theme="dark"] body.lr-n7-bento #lrGrid .n7t:first-child{
-  background:linear-gradient(135deg,#3b2f22,#241c14) !important;
-  border-color:rgba(224,185,115,.36) !important;
-}
-body.lr-n7-bento.lr-n7-nothome #lrHomeFab{
-  display:flex !important;
-  background:linear-gradient(135deg,#9a6f2e,#2c2520) !important;
-}
+.cmd-item.on .ci-ic{background:#f59e0b;color:#0f172a}
+.cmd-item .ci-go{margin-inline-start:auto;font-size:12px;color:#94a3b8}
 
-/* 3) شريط متمدد عملي (Split): الزر النشط يتمدد بكبسولة واضحة والباقي مدمج ومريح */
-body.lr-n7-split nav.tabs{
-  left:12px !important;right:12px !important;bottom:calc(10px + env(safe-area-inset-bottom,0px)) !important;
-  border-radius:999px !important;
-  padding:6px 8px !important;
-  gap:6px !important;
-  background:rgba(255,255,255,.94) !important;
-  border:1px solid rgba(15,59,92,.14) !important;
-  box-shadow:0 14px 32px rgba(15,59,92,.16) !important;
+/* ═══ 2) Bento: مقبض سفلي أنيق يفتح درج Bento ببطاقات كبيرة ═══ */
+#lrSheetBtn{
+  display:none;position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%);z-index:35;
+  height:48px;min-width:190px;max-width:86vw;padding:0 18px;border-radius:999px;
+  border:1px solid rgba(154,111,46,.32);
+  background:linear-gradient(135deg,#2c2520,#4a3a28);color:#fff;
+  box-shadow:0 12px 28px rgba(44,37,32,.30);
+  font-family:inherit;font-size:13px;font-weight:800;
+  align-items:center;justify-content:center;gap:10px;cursor:pointer;
 }
-html[data-theme="dark"] body.lr-n7-split nav.tabs{
-  background:rgba(14,26,38,.94) !important;
-  border-color:rgba(56,189,248,.20) !important;
-}
-body.lr-n7-split nav.tabs button{
-  flex:0 1 54px !important;
-  flex-direction:row !important;
-  gap:6px !important;
-  min-height:48px !important;
-  border-radius:999px !important;
-  padding:0 10px !important;
-  font-size:0 !important;
-  transition:flex .28s cubic-bezier(.22,1,.36,1),background .22s ease,padding .24s ease !important;
-}
-body.lr-n7-split nav.tabs button .ic{font-size:20px !important}
-body.lr-n7-split nav.tabs button.on{
-  flex:1.65 0 auto !important;
-  font-size:12px !important;
-  font-weight:800 !important;
-  padding:0 16px !important;
-  background:linear-gradient(135deg,#0f3b5c,#1e6fa3) !important;
-  color:#fff !important;
-  transform:none !important;
-  box-shadow:0 8px 18px rgba(15,59,92,.28) !important;
-}
-html[data-theme="dark"] body.lr-n7-split nav.tabs button.on{
-  background:linear-gradient(135deg,#0284c7,#38bdf8) !important;
-  color:#082032 !important;
-}
-body.lr-n7-split nav.tabs button.dockc{
-  margin-top:0 !important;flex:0 0 50px !important;padding:0 !important;
-}
-body.lr-n7-split nav.tabs button.dockc .ic{
-  width:40px !important;height:40px !important;font-size:18px !important;
-  border:none !important;background:#0f3b5c !important;color:#fff !important;
-  box-shadow:0 6px 14px rgba(15,59,92,.28) !important;
-}
-body.lr-n7-split nav.tabs button.dockc .dl{display:none !important}
+#lrSheetBtn .sh-arr{font-size:11px;color:#e0b973}
+body.lr-n7-bento #lrSheetBtn{display:flex}
 
-/* 4) التنفيذي الصافي (Minimal): شريط مسطّح سريع بلا ضبابية وتباين عالٍ للإضاءة القوية */
-body.lr-n7-minimal nav.tabs{
-  left:0 !important;right:0 !important;bottom:0 !important;
-  border-radius:0 !important;
-  border:none !important;
-  border-top:2px solid #1f2933 !important;
-  background:#ffffff !important;
-  backdrop-filter:none !important;-webkit-backdrop-filter:none !important;
-  box-shadow:0 -4px 16px rgba(15,23,42,.06) !important;
-  padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px)) !important;
+#lrSheetOverlay{
+  display:none;position:fixed;inset:0;z-index:60;
+  background:rgba(28,22,16,.50);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
+  align-items:flex-end;justify-content:center;
 }
-html[data-theme="dark"] body.lr-n7-minimal nav.tabs{
-  background:#151813 !important;
-  border-top-color:#a3e635 !important;
+#lrSheetOverlay.open{display:flex}
+#lrSheetPanel{
+  width:min(100vw,560px);max-height:78vh;
+  background:linear-gradient(180deg,#fffdf9,#f5efe5);
+  border-radius:26px 26px 0 0;border-top:1px solid rgba(154,111,46,.28);
+  padding:10px 16px calc(20px + env(safe-area-inset-bottom,0px));
+  box-shadow:0 -18px 46px rgba(44,37,32,.25);
+  display:flex;flex-direction:column;gap:12px;overflow-y:auto;
+  animation:sheetUp .24s cubic-bezier(.22,1,.36,1);
 }
-body.lr-n7-minimal nav.tabs button{
-  border-radius:8px !important;
-  min-height:50px !important;
-  color:#52606d !important;
+html[data-theme="dark"] #lrSheetPanel{
+  background:linear-gradient(180deg,#231e19,#171410);
+  border-top-color:rgba(224,185,115,.26);
 }
-body.lr-n7-minimal nav.tabs button.on{
-  background:#e9f0df !important;
-  color:#2d4a08 !important;
-  font-weight:900 !important;
-  transform:none !important;
-  box-shadow:inset 0 -3px 0 #3f6212 !important;
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.sh-grip{width:46px;height:5px;border-radius:99px;background:rgba(154,111,46,.35);margin:0 auto}
+.sh-head{display:flex;align-items:center;justify-content:space-between;font-size:14.5px;font-weight:900;color:var(--ink)}
+.sh-close{border:none;background:var(--chip);color:var(--ink);width:32px;height:32px;border-radius:50%;cursor:pointer;font-weight:900}
+#lrSheetGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sh-tile{
+  display:flex;align-items:center;gap:11px;padding:13px 12px;
+  border-radius:16px;border:1px solid rgba(154,111,46,.20);
+  background:rgba(255,255,255,.9);color:#2c2520;
+  font-family:inherit;font-size:13px;font-weight:800;text-align:right;cursor:pointer;
 }
-html[data-theme="dark"] body.lr-n7-minimal nav.tabs button.on{
-  background:rgba(163,230,53,.14) !important;
-  color:#d9f99d !important;
-  box-shadow:inset 0 -3px 0 #a3e635 !important;
+html[data-theme="dark"] .sh-tile{background:rgba(255,255,255,.06);color:#f5e6c8;border-color:rgba(224,185,115,.18)}
+.sh-tile.on{background:linear-gradient(135deg,#2c2520,#4a3a28) !important;color:#fff !important;border-color:#c99640 !important}
+.sh-tile .st-ic{
+  width:40px;height:40px;border-radius:12px;flex:none;
+  display:flex;align-items:center;justify-content:center;font-size:19px;
+  background:rgba(154,111,46,.14);
 }
-body.lr-n7-minimal nav.tabs button.dockc{
-  margin-top:0 !important;flex:0 0 60px !important;
-}
-body.lr-n7-minimal nav.tabs button.dockc .ic{
-  width:34px !important;height:34px !important;font-size:17px !important;
-  border:none !important;border-radius:8px !important;
-  background:#3f6212 !important;color:#fff !important;
-  box-shadow:none !important;
-}
-html[data-theme="dark"] body.lr-n7-minimal nav.tabs button.dockc .ic{
-  background:#a3e635 !important;color:#141712 !important;
-}
-body.lr-n7-minimal nav.tabs button.dockc .dl{color:#1f2933 !important;font-size:10px !important}
-html[data-theme="dark"] body.lr-n7-minimal nav.tabs button.dockc .dl{color:#d9f99d !important}
+.sh-tile.on .st-ic{background:#c99640;color:#fff}
 
-/* توافق سطح المكتب مع الأنماط الأربعة الجديدة */
-@media (min-width:1024px){
-  body.lr-n7-obsidian nav.tabs,
-  body.lr-n7-split nav.tabs{
-    left:50% !important;right:auto !important;transform:translateX(-50%) !important;
-    width:min(620px,calc(100vw - 32px)) !important;
-  }
-  body.lr-n7-minimal nav.tabs{
-    left:0 !important;right:0 !important;transform:none !important;width:100% !important;
-  }
-  body.lr-n7-bento #lrGrid{
-    grid-template-columns:repeat(3,minmax(0,1fr)) !important;
-  }
+/* ═══ 3) Split: الزر المروحي العائم (Speed Dial FAB) ═══ */
+#lrDialWrap{
+  display:none;position:fixed;left:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));
+  z-index:55;flex-direction:column;align-items:flex-start;gap:10px;
 }
+body.lr-n7-split #lrDialWrap{display:flex}
+#lrDialBackdrop{
+  display:none;position:fixed;inset:0;z-index:50;
+  background:rgba(10,25,40,.42);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+}
+#lrDialBackdrop.open{display:block}
+#lrDialMenu{
+  display:none;flex-direction:column-reverse;gap:9px;margin-bottom:4px;
+}
+#lrDialWrap.open #lrDialMenu{display:flex}
+.dial-item{
+  display:flex;align-items:center;gap:10px;
+  border:none;background:none;padding:0;cursor:pointer;font-family:inherit;
+  animation:dialPop .22s cubic-bezier(.34,1.56,.64,1) both;
+}
+@keyframes dialPop{from{opacity:0;transform:translateY(14px) scale(.8)}to{opacity:1;transform:none}}
+.dial-ic{
+  width:46px;height:46px;border-radius:50%;flex:none;
+  display:flex;align-items:center;justify-content:center;font-size:19px;
+  background:#fff;color:#0f3b5c;border:1px solid rgba(15,59,92,.16);
+  box-shadow:0 8px 20px rgba(15,59,92,.22);
+}
+html[data-theme="dark"] .dial-ic{background:#122a3f;color:#7dd3fc;border-color:rgba(56,189,248,.28)}
+.dial-item.on .dial-ic{background:linear-gradient(135deg,#0f3b5c,#1e6fa3);color:#fff}
+.dial-lb{
+  background:rgba(15,59,92,.94);color:#fff;font-size:12px;font-weight:800;
+  padding:6px 12px;border-radius:999px;white-space:nowrap;
+  box-shadow:0 6px 16px rgba(0,0,0,.22);
+}
+#lrDialBtn{
+  width:60px;height:60px;border-radius:50%;border:none;cursor:pointer;
+  background:linear-gradient(135deg,#0f3b5c,#1e6fa3);color:#fff;
+  font-size:28px;font-weight:700;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 14px 30px rgba(15,59,92,.38),inset 0 1px 0 rgba(255,255,255,.25);
+  transition:transform .24s cubic-bezier(.34,1.56,.64,1);
+}
+#lrDialWrap.open #lrDialBtn{transform:rotate(45deg);background:#e5484d}
+
+/* ═══ 4) Minimal: شريط المسار العلوي + قائمة منسدلة + أسهم تنقل متتالي ═══ */
+#lrCrumbBar{
+  display:none;position:fixed;top:0;left:0;right:0;z-index:38;
+  height:50px;padding:0 12px;
+  background:#fff;border-bottom:2px solid #1f2933;
+  align-items:center;justify-content:space-between;gap:8px;
+}
+html[data-theme="dark"] #lrCrumbBar{
+  background:#151813;border-bottom-color:#a3e635;color:#ecfccb;
+}
+body.lr-n7-minimal #lrCrumbBar{display:flex}
+#lrCrumbPick{
+  flex:1;min-width:0;display:flex;align-items:center;gap:8px;
+  border:none;background:transparent;color:var(--ink);cursor:pointer;
+  font-family:inherit;font-size:13.5px;font-weight:900;text-align:right;padding:6px 4px;
+}
+#lrCrumbPick .cb-root{color:var(--mut);font-weight:700;font-size:12px}
+#lrCrumbPick .cb-sep{color:#3f6212;font-weight:900}
+html[data-theme="dark"] #lrCrumbPick .cb-sep{color:#a3e635}
+#lrCrumbPick .cb-cur{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb-arrows{display:flex;gap:5px;flex:none}
+.cb-arr{
+  width:34px;height:32px;border-radius:7px;
+  border:1px solid var(--line);background:var(--chip);color:var(--ink);
+  font-size:16px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;
+}
+.cb-arr:active{background:#3f6212;color:#fff}
+#lrCrumbDrop{
+  display:none;position:fixed;top:52px;right:10px;left:10px;z-index:58;
+  max-width:420px;background:var(--card);border:1.5px solid #1f2933;
+  border-radius:12px;padding:6px;box-shadow:0 16px 36px rgba(0,0,0,.18);
+  max-height:68vh;overflow-y:auto;
+}
+html[data-theme="dark"] #lrCrumbDrop{border-color:#a3e635;background:#1a1e17}
+#lrCrumbDrop.open{display:flex;flex-direction:column;gap:2px}
+.cd-item{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;
+  border:none;background:transparent;color:var(--ink);
+  font-family:inherit;font-size:13px;font-weight:800;text-align:right;cursor:pointer;
+}
+.cd-item:hover,.cd-item.on{background:#e9f0df;color:#2d4a08}
+html[data-theme="dark"] .cd-item:hover,html[data-theme="dark"] .cd-item.on{background:rgba(163,230,53,.16);color:#d9f99d}
 </style>
 <script id="lrNav7js">
 /* ═══ ختم 134 — منطق أنماط التنقل المحسّنة: هوية بصرية + لمسات حسّية ═══ */
