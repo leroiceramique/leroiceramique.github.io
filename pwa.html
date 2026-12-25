@@ -19,10 +19,12 @@
       Service Worker وإلغاء تسجيلها + مسح كاش APK عبر الجسر + إعادة تحميل بمُعرّف
       فريد — فتصل النسخة الجديدة من أول فتح، بلا تدخل ولا إعادة تثبيت.
    4) محاولة واحدة لكل إصدار في الجلسة (ضد الحلقات) — الفحص اتجاهي فقط (أحدث مني)
-      فلا يتأثر بنسخة نشر أقدم، وكل شيء داخل try/catch فلا يعطل الإقلاع أبداً. */
+      فلا يتأثر بنسخة نشر أقدم، وكل شيء داخل try/catch فلا يعطل الإقلاع أبداً.
+   ختم 136: أُعيدت الطبقة كما هي — كانت ساقطة من النسخة المستلمة والختم المدمج
+      يتبع إصدار هذه النسخة (136). */
 (function () {
   "use strict";
-  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "135" : "__PWA_VER__";
+  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "136" : "__PWA_VER__";
   try {
     if (new URLSearchParams(location.search).get("heal")) {
       try { history.replaceState(null, "", location.pathname + (location.hash || "")); } catch (e) {}
@@ -2736,6 +2738,7 @@ function currentTheme() {
 /* ─── الجلسات ─── */
 function showLogin(setupMode) {
   S.user = null; S.perms = {};
+  try { if (window.lrvPermSync) window.lrvPermSync(); } catch (_eV136) {}   /* ختم 136: زر المساعد الصوتي يختفي فوراً بلا جلسة */
   /* v45: تنظيف الحالة كاملة — لا تسرب بيانات بين المستخدمين + إبطال الاستجابات القديمة */
   S.invData = []; S.invQ = ""; S.invTab = "all";
   S.mov.data = []; S.mov.summary = null; S.mov.product = 0; S.mov.product_name = "";
@@ -2945,6 +2948,7 @@ function applyPerms() {
   $("#btnBcast2").style.display = (S.perms.users || S.perms.admin) ? "" : "none";   /* v206 */
   $("#spBackups").style.display = S.perms.admin ? "" : "none";   /* v254: النسخ الاحتياطي — للمدير فقط */
   const _bkCard = $("#bkCard"); if (_bkCard) _bkCard.style.display = S.perms.admin ? "" : "none";
+  try { if (window.lrvPermSync) window.lrvPermSync(); } catch (_eV136) {}   /* ختم 136: زر المساعد الصوتي يتبع صلاحية voice لحظياً */
 }
 function showApp(me) {
   bootSplashHide();   /* v210: أي دخول فعلي للتطبيق يخفي سبلاش الإقلاع (وv94) فوراً */
@@ -9489,5 +9493,1033 @@ html[data-theme="dark"] .cd-item:hover,html[data-theme="dark"] .cd-item.on{backg
     try { window.__skin134 = apply; } catch (e) {}
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();
+</script>
+
+<style id="lrVoiceCss">
+/* ═══ v258: المساعد الصوتي الجزائري (الدارجة ↔ الفرنسية) ═══ */
+#lrVoiceFab {
+  position: fixed;
+  left: 16px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 995;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(212, 168, 79, .55);
+  background: linear-gradient(135deg, #b88424 0%, #d4a84f 55%, #e6c675 100%);
+  color: #1b1408;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(184, 132, 36, .38), 0 2px 8px rgba(0, 0, 0, .25);
+  transition: transform .18s ease, box-shadow .18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+#lrVoiceFab:hover { transform: translateY(-2px) scale(1.04); }
+#lrVoiceFab:active { transform: scale(.94); }
+#lrVoiceFab svg { width: 25px; height: 25px; display: block; }
+#lrVoiceFab.listening {
+  animation: lrvPulse 1.15s infinite ease-in-out;
+  background: linear-gradient(135deg, #c0392b, #e74c3c);
+  border-color: rgba(255, 255, 255, .6);
+  color: #fff;
+}
+html[data-nav="split"] #lrVoiceFab { bottom: calc(152px + env(safe-area-inset-bottom, 0px)); }
+@keyframes lrvPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, .55), 0 8px 20px rgba(0,0,0,.3); }
+  50% { box-shadow: 0 0 0 14px rgba(231, 76, 60, 0), 0 8px 24px rgba(0,0,0,.3); }
+}
+
+#lrVoiceOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(12, 10, 8, .58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  direction: rtl;
+}
+#lrVoiceOverlay.open { display: flex; }
+
+#lrVoiceSheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  background: var(--surface, #fffaf2);
+  color: var(--text, #1f1a16);
+  border: 1px solid var(--border, rgba(160, 125, 65, .28));
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, .32);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: lrvSlideUp .22s ease;
+}
+@media (min-width: 640px) {
+  #lrVoiceOverlay { align-items: center; }
+  #lrVoiceSheet { border-radius: 24px; max-height: 84vh; }
+}
+html[data-skin="dark"] #lrVoiceSheet {
+  background: #1b1714;
+  color: #f6efe4;
+  border-color: rgba(212, 168, 79, .24);
+}
+@keyframes lrvSlideUp {
+  from { transform: translateY(30px); opacity: .4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.lrv-head {
+  padding: 14px 16px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid rgba(160, 125, 65, .18);
+}
+.lrv-title { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15.5px; }
+.lrv-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(212, 168, 79, .18);
+  color: #9e6f18;
+}
+html[data-skin="dark"] .lrv-badge { color: #e8c775; }
+.lrv-close {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid rgba(160, 125, 65, .25);
+  background: transparent; color: inherit; cursor: pointer; font-size: 18px;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.lrv-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px 0;
+}
+.lrv-tab {
+  flex: 1;
+  border: 1px solid rgba(160, 125, 65, .22);
+  background: transparent;
+  color: inherit;
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: .15s;
+}
+.lrv-tab.on {
+  background: linear-gradient(135deg, rgba(212, 168, 79, .24), rgba(184, 132, 36, .16));
+  border-color: rgba(212, 168, 79, .65);
+}
+
+.lrv-body {
+  padding: 14px 16px 20px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lrv-langs { display: flex; gap: 6px; justify-content: center; }
+.lrv-lang {
+  border: 1px solid rgba(160, 125, 65, .25);
+  background: transparent;
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.lrv-lang.on { background: #c99632; color: #1b1408; border-color: #c99632; }
+
+.lrv-mic-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 4px;
+}
+.lrv-mic-btn {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, #b88424, #e1ba62);
+  color: #1b1408;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 26px rgba(184, 132, 36, .35);
+  transition: transform .15s;
+}
+.lrv-mic-btn:active { transform: scale(.93); }
+.lrv-mic-btn.on {
+  background: linear-gradient(135deg, #c0392b, #e74c3c);
+  color: #fff;
+  animation: lrvPulse 1.1s infinite;
+}
+.lrv-mic-btn svg { width: 34px; height: 34px; }
+.lrv-status { font-size: 12.5px; opacity: .82; text-align: center; min-height: 18px; }
+
+.lrv-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.lrv-input {
+  flex: 1;
+  border: 1px solid rgba(160, 125, 65, .32);
+  border-radius: 13px;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: rgba(255, 255, 255, .7);
+  color: inherit;
+  outline: none;
+}
+html[data-skin="dark"] .lrv-input { background: rgba(255, 255, 255, .06); }
+.lrv-input:focus { border-color: #c99632; }
+.lrv-send {
+  border: none;
+  border-radius: 13px;
+  padding: 10px 16px;
+  font-weight: 800;
+  font-size: 13.5px;
+  background: #c99632;
+  color: #1b1408;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lrv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lrv-chip {
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(160, 125, 65, .28);
+  background: rgba(212, 168, 79, .08);
+  color: inherit;
+  cursor: pointer;
+}
+.lrv-chip:hover { background: rgba(212, 168, 79, .22); }
+
+.lrv-card {
+  border: 1.5px solid rgba(201, 150, 50, .48);
+  border-radius: 16px;
+  padding: 13px;
+  background: rgba(212, 168, 79, .07);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+html[data-skin="dark"] .lrv-card { background: rgba(212, 168, 79, .09); }
+.lrv-card.add { border-color: #27ae60; background: rgba(39, 174, 96, .08); }
+.lrv-card.remove { border-color: #e67e22; background: rgba(230, 126, 34, .09); }
+.lrv-card.undo_last { border-color: #c0392b; background: rgba(192, 57, 43, .09); }
+.lrv-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lrv-act { font-weight: 800; font-size: 14.5px; }
+.lrv-conf { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(39, 174, 96, .16); color: #1e8449; }
+html[data-skin="dark"] .lrv-conf { color: #6ee79c; }
+.lrv-conf.warn { background: rgba(230, 126, 34, .18); color: #b96210; }
+html[data-skin="dark"] .lrv-conf.warn { color: #f6b26b; }
+
+.lrv-prod-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .6);
+  border: 1px solid rgba(160, 125, 65, .24);
+  direction: ltr;
+  text-align: left;
+  font-weight: 800;
+  font-size: 13.5px;
+}
+html[data-skin="dark"] .lrv-prod-box { background: rgba(0, 0, 0, .28); }
+.lrv-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.lrv-field label { display: block; font-size: 11px; opacity: .75; margin-bottom: 3px; font-weight: 700; }
+.lrv-field input, .lrv-field select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(160, 125, 65, .3);
+  border-radius: 10px;
+  padding: 7px 9px;
+  font-size: 13.5px;
+  background: rgba(255, 255, 255, .75);
+  color: inherit;
+}
+html[data-skin="dark"] .lrv-field input, html[data-skin="dark"] .lrv-field select { background: rgba(0, 0, 0, .3); }
+
+.lrv-qty-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, .05);
+  font-size: 13px;
+  font-weight: 700;
+}
+html[data-skin="dark"] .lrv-qty-preview { background: rgba(255, 255, 255, .06); }
+
+.lrv-cands { display: flex; flex-direction: column; gap: 5px; }
+.lrv-cand-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(160, 125, 65, .25);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12.5px;
+  direction: ltr;
+  text-align: left;
+}
+.lrv-cand-btn:hover { background: rgba(212, 168, 79, .14); }
+.lrv-cand-btn.sel { border-color: #c99632; background: rgba(212, 168, 79, .18); font-weight: 800; }
+
+.lrv-actions { display: flex; gap: 8px; }
+.lrv-btn-ok {
+  flex: 1.4;
+  border: none;
+  border-radius: 12px;
+  padding: 11px;
+  font-size: 14px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #27ae60, #2ecc71);
+  color: #fff;
+  cursor: pointer;
+}
+.lrv-btn-no {
+  flex: 1;
+  border: 1px solid rgba(192, 57, 43, .45);
+  border-radius: 12px;
+  padding: 11px;
+  font-size: 14px;
+  font-weight: 800;
+  background: transparent;
+  color: #c0392b;
+  cursor: pointer;
+}
+html[data-skin="dark"] .lrv-btn-no { color: #ff8a80; border-color: rgba(255, 138, 128, .4); }
+
+.lrv-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(160, 125, 65, .2);
+  font-size: 12.5px;
+}
+.lrv-list-item .del {
+  border: none; background: rgba(192, 57, 43, .14); color: #c0392b;
+  border-radius: 8px; padding: 4px 8px; cursor: pointer; font-weight: 700; font-size: 11.5px;
+}
+.lrv-note { font-size: 11.5px; opacity: .78; line-height: 1.5; }
+.lrv-err { font-size: 12.5px; color: #c0392b; font-weight: 700; background: rgba(192,57,43,.09); padding: 8px 10px; border-radius: 10px; }
+</style>
+<script id="lrVoiceJs">
+(function () {
+  if (window.__lrVoiceInit) return;
+  window.__lrVoiceInit = true;
+
+  const LS_ALIAS = "ceram_voice_aliases";
+  const LS_LANG = "ceram_voice_lang";
+
+  // ── قاموس الدارجة الجزائرية ↔ الفرنسية (يعمل محلياً أيضاً كنسخة احتياطية سريعة) ──
+  const AR_TO_FR = {
+    "بلون":"blanc","بلان":"blanc","بلانك":"blanc","ابيض":"blanc","بيضاء":"blanc",
+    "نوار":"noir","نواغ":"noir","اكحل":"noir","كحل":"noir","اسود":"noir",
+    "بيج":"beige","باج":"beige","غري":"gris","قري":"gris","رمادي":"gris",
+    "مارون":"marron","مارو":"marron","بني":"marron","قهوي":"marron",
+    "بلو":"bleu","ازرق":"bleu","فير":"vert","خضر":"vert","اخضر":"vert",
+    "روج":"rouge","احمر":"rouge","جون":"jaune","اصفر":"jaune","روز":"rose","وردي":"rose",
+    "كريم":"creme","كريمي":"creme","ايفوار":"ivoire","عاجي":"ivoire",
+    "انثراسيت":"anthracite","انتراسيت":"anthracite","توب":"taupe","دوري":"dore","ذهبي":"dore",
+    "ارجون":"argent","فضي":"argent","كلير":"clair","فاتح":"clair","فونسي":"fonce","غامق":"fonce",
+    "باركيت":"parquet","باركي":"parquet","خشب":"bois","بوا":"bois","وود":"wood",
+    "موتيف":"motif","موتييف":"motif","موطيف":"motif","زخرفه":"motif",
+    "ديكور":"decor","ديكو":"decor","بلانت":"plante","بلونت":"plinthe","بلانط":"plante",
+    "ماربر":"marbre","رخام":"marbre","بيير":"pierre","بيار":"pierre","حجر":"pierre","ستون":"stone",
+    "سيمون":"ciment","اسمنت":"ciment","بيتون":"beton","باطون":"beton","موزيك":"mosaique",
+    "مات":"mat","مطفي":"mat","بريون":"brillant","لامع":"brillant","ساتيني":"satine",
+    "راستيك":"rustique","ريكتيفي":"rectifie","بولي":"poli","صول":"sol","ارضيه":"sol",
+    "مورال":"mural","حيط":"mur","فايونس":"faience","دال":"dalle","كارلاج":"carrelage",
+    "ترافرتين":"travertin","ترازو":"terrazzo","كالاكاتا":"calacatta","اونيكس":"onyx",
+    "اوك":"oak","بلوط":"oak","والنت":"walnut","جوز":"walnut","غرانيت":"granito",
+    "بورسلان":"porcelaine","سيرام":"ceram","تكنو":"techno","سيراميك":"ceramique",
+    "روما":"roma","لوير":"loire","لواغ":"loire","نيرو":"nero","اروما":"aroma",
+    "كوزي":"cosy","رينا":"rena","ايبيزا":"ibiza","موندو":"mondo","كاستل":"castel",
+    "استوريا":"astoria","سيينا":"siena","تولوز":"toulouse","فيرونا":"verona",
+    "ميلانو":"milano","نابولي":"napoli","كارارا":"carrara","فينيسيا":"venezia",
+    "ديفا":"diva","ايدن":"eden","فلورنس":"florence","دالاس":"dallas","لونا":"luna",
+    "سيتي":"city","اوربان":"urban","رويال":"royal","فالنسيا":"valencia"
+  };
+  const NUM_U = {
+    "واحد":1,"واحده":1,"وحده":1,"un":1,"une":1,
+    "زوج":2,"زوز":2,"جوج":2,"ثنين":2,"اثنين":2,"deux":2,
+    "ثلاثه":3,"تلاته":3,"ثلاث":3,"تلات":3,"تلت":3,"trois":3,
+    "ربعه":4,"اربعه":4,"اربع":4,"ربع":4,"quatre":4,
+    "خمسه":5,"خمس":5,"cinq":5,"سته":6,"ست":6,"six":6,
+    "سبعه":7,"سبع":7,"sept":7,"ثمنيه":8,"ثمانيه":8,"تمنيه":8,"huit":8,
+    "تسعه":9,"تسع":9,"neuf":9,"عشره":10,"عشر":10,"dix":10,
+    "حداش":11,"ثناش":12,"طناش":12,"اطناش":12,"ثلطاش":13,"تلطاش":13,
+    "ربعطاش":14,"خمسطاش":15,"ستاش":16,"سبعطاش":17,"ثمنطاش":18,"تسعطاش":19
+  };
+  const NUM_T = {"عشرين":20,"ثلاثين":30,"تلاتين":30,"ربعين":40,"اربعين":40,"خمسين":50,"ستين":60,"سبعين":70,"ثمانين":80,"تمانين":80,"تسعين":90};
+  const NUM_H = {"ميه":100,"مئه":100,"ميا":100,"ميتين":200,"ثلاثميه":300,"ربعميه":400,"خمسميه":500,"ستميه":600,"سبعميه":700,"ثمنميه":800,"تسعميه":900};
+  const SW = new Set(["زيد","زيدلي","دخل","دخللي","اضف","ضيف","وصل","وصلات","وصلت","حط","توريد","شاحنه","كميون","كاميو",
+    "خرج","خرجلي","نقص","نقصلي","انقص","نحي","نحيلي","بيع","بعت","بعنا","سحب","خصم","عطيت",
+    "جرد","عدل","صحح","ضبط","اضبط","ردها","رجعها","ديرها","شحال","قداه","قداش","كم","كاين","باقي","بقي","وين",
+    "اعطيني","وريني","شوف","شوفلي","قلب","ابحث","فتش","حركه","الحركات","سجل","السجل","اليوم","البارح","امبارح",
+    "واش","شكون","اخر","عمليه","نواقص","الناقص","ناقص","منخفض","الغي","الغاء","بطل","امسح","احذف",
+    "كرطون","كرطونه","كرتون","كرتونه","كراتن","كراتين","علبه","علب","بواط","بواطه","باكي","باليت","باليته","باليط",
+    "من","في","علي","عن","تاع","نتاع","ديال","هذا","هاد","هادي","للمخزون","المخزون","السلعه","سلعه",
+    "لرابح","رابح","لحسان","حسان","زبون","لزبون","كليون","سوله","كارتاغو","تصحيح","ارجاع","روتور",
+    "palette","palettes","carton","cartons","boite","box","de","du","la","le","les","aie","ايه","نعم","نفذ","لا"]);
+
+  function normAr(t) {
+    return String(t || "").toLowerCase()
+      .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
+      .replace(/[ڨگ]/g, "غ").replace(/ڤ/g, "ف").replace(/پ/g, "ب")
+      .replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
+      .replace(/[éèêë]/g, "e").replace(/[àâ]/g, "a").replace(/[îï]/g, "i").replace(/[ô]/g, "o").replace(/[ùû]/g, "u").replace(/ç/g, "c")
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+      .replace(/[×*]/g, "/")
+      .replace(/[^\w\u0600-\u06FF\s/.-]/g, " ")
+      .replace(/\s+/g, " ").trim();
+  }
+  function normSizes(t) {
+    return t.replace(/\b(\d{1,3})\s*(?:علي|في|sur|par|x|×|\/|-)\s*(\d{1,3})\b/gi, "$1/$2");
+  }
+  function extractSizes(t) {
+    const out = [], s = normSizes(normAr(t));
+    const re = /\b(\d{1,3})\/(\d{1,3})\b/g; let m;
+    while ((m = re.exec(s))) {
+      const a = +m[1], b = +m[2];
+      out.push(a <= b ? a + "/" + b : b + "/" + a);
+    }
+    return [...new Set(out)];
+  }
+  function extractQtyUnit(raw) {
+    const s = normSizes(normAr(raw)).replace(/\b\d{1,3}\/\d{1,3}\b/g, " ");
+    const unit = /\b(باليت|باليته|باليط|بليت|palette|palettes|pal)\b/.test(s) ? "palette" : "box";
+    const dm = s.match(/\b(\d{1,6})\b/);
+    if (dm) return { qty: parseInt(dm[1], 10), unit, consumed: dm[0] };
+    const toks = s.split(" ");
+    let tot = 0, cur = 0, found = false, used = [];
+    for (const tok of toks) {
+      const tc = tok.startsWith("و") && tok.length > 2 ? tok.slice(1) : tok;
+      if (NUM_U[tc] != null) { cur += NUM_U[tc]; found = true; used.push(tok); }
+      else if (NUM_T[tc] != null) { cur += NUM_T[tc]; found = true; used.push(tok); }
+      else if (NUM_H[tc] != null) { cur += NUM_H[tc]; found = true; used.push(tok); }
+      else if (tc === "الف") { tot += (cur || 1) * 1000; cur = 0; found = true; used.push(tok); }
+      else if (found && tok !== "و") break;
+    }
+    return { qty: found ? tot + cur : null, unit, consumed: used.join(" ") };
+  }
+  function detectIntent(raw) {
+    const s = normAr(raw);
+    const ws = s.split(" ").filter(Boolean);
+    const cw = new Set(["ايه","اي","نعم","واه","صح","اكد","اؤكد","نفذ","تمام","ماشي","اوكي","ok","oui","yes","ديرها"]);
+    const xw = new Set(["لا","بطل","وقف","حبس","non","no","cancel","الغيها","الغي"]);
+    if (ws.length >= 1 && ws.length <= 3 && ws.every(w => cw.has(w))) return "confirm";
+    if (ws.length >= 1 && ws.length <= 3 && ws.every(w => xw.has(w))) return "cancel";
+    if (/(الغي|الغاء|بطل|امسح|احذف|نحي|annuler).{0,20}(اخر|حركه|عمليه)/.test(s)) return "undo_last";
+    if (/(نواقص|الناقص|ناقصه|منخفض|قريب يخلص|خاصنا|خصنا|rupture)/.test(s) && !/\b(نقص|نقصلي|انقص)\s+(\d|واحد|زوج|تلات|ثلاث|ربع|اربع|خمس|ست|سبع|تمن|ثمن|تسع|عشر)/.test(s)) return "low_stock";
+    if (/(جرد|اضبط|ضبط|صحح|كميه فعليه|في الواقع|فعليا|ردها|رجعها|inventaire)/.test(s)) return "stocktake";
+    if (/(حركه|الحركات|سجل|السجل|واش خرج|شكون خرج|شكون زاد|شكون سجل|اخر عمليه|اخر حركه|mouvement|historique)/.test(s)) return "movements";
+    if (/\b(زيد|زيدلي|دخل|دخللي|اضف|ضيف|وصل|وصلات|وصلت|حط|جابو|توريد|ajouter|entree)\b/.test(s)) return "add";
+    if (/\b(خرج|خرجلي|نقص|نقصلي|انقص|بيع|بعت|بعنا|نحي|نحيلي|سحب|خصم|عطيت|sortie|retirer|vendre)\b/.test(s)) return "remove";
+    return "search";
+  }
+  function extractReason(raw, intent) {
+    const s = normAr(raw);
+    if (/(رابح|سوله|saoula)/.test(s)) return "بيع لرابح Saoula";
+    if (/(حسان|كارتاغو|carthago)/.test(s)) return "بيع لحسان Carthago";
+    if (/(شاحنه|كميون|كاميو|توريد|شحنه)/.test(s)) return "وصول شاحنة";
+    if (intent !== "stocktake" && /(روتور|ارجاع|رجع من زبون|retour)/.test(s)) return "إرجاع من زبون";
+    if (/(تصحيح|غلطه|خطا)/.test(s)) return "تصحيح مخزون";
+    if (intent === "remove" && /(بيع|بعت|بعنا|زبون|كليون|كليان|client)/.test(s)) return "بيع لزبون";
+    if (intent === "add") return "وصول شاحنة";
+    return "";
+  }
+  function extractQuery(raw, consumed) {
+    let s = normSizes(normAr(raw));
+    if (consumed) s = s.replace(normAr(consumed), " ");
+    const toks = s.split(" ").filter(t => t && (t.includes("/") || (!/^\d+$/.test(t) && !SW.has(t))));
+    const fr = toks.map(t => {
+      if (t.includes("/")) return t;
+      const b = t.startsWith("ال") && t.length > 3 ? t.slice(2) : t;
+      return AR_TO_FR[t] || AR_TO_FR[b] || b;
+    });
+    return { ar: toks.join(" "), fr: fr.join(" ") };
+  }
+  function getLocalAliases() {
+    try { return JSON.parse(localStorage.getItem(LS_ALIAS) || "[]"); } catch { return []; }
+  }
+  function saveLocalAlias(phrase, product_id, product_name) {
+    const pn = normAr(phrase);
+    if (!pn || pn.length < 2) return;
+    const arr = getLocalAliases();
+    const idx = arr.findIndex(x => x.phrase_norm === pn);
+    if (idx >= 0) {
+      arr[idx].product_id = product_id;
+      arr[idx].product_name = product_name;
+      arr[idx].hit_count = (arr[idx].hit_count || 1) + 1;
+    } else {
+      arr.unshift({ id: Date.now(), phrase_norm: pn, phrase_raw: phrase, product_id, product_name, hit_count: 1 });
+    }
+    try { localStorage.setItem(LS_ALIAS, JSON.stringify(arr.slice(0, 300))); } catch {}
+  }
+
+  // ── بناء الواجهة (الزر العائم + النافذة) ──
+  const micSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>';
+
+  const fab = document.createElement("button");
+  fab.id = "lrVoiceFab";
+  fab.type = "button";
+  fab.title = "المساعد الصوتي الجزائري";
+  fab.setAttribute("aria-label", "المساعد الصوتي");
+  fab.innerHTML = micSvg;
+
+  const ov = document.createElement("div");
+  ov.id = "lrVoiceOverlay";
+  ov.innerHTML = `
+    <div id="lrVoiceSheet" role="dialog" aria-modal="true" aria-label="المساعد الصوتي">
+      <div class="lrv-head">
+        <div class="lrv-title">🎙 المساعد الصوتي <span class="lrv-badge">دارجة 🇩🇿 ↔ FR</span></div>
+        <button type="button" class="lrv-close" id="lrvClose" aria-label="إغلاق">×</button>
+      </div>
+      <div class="lrv-tabs">
+        <button type="button" class="lrv-tab on" data-lrvtab="cmd">🎙 الأوامر الصوتية</button>
+        <button type="button" class="lrv-tab" data-lrvtab="dict">🧠 القاموس المتعلَّم</button>
+      </div>
+      <div class="lrv-body" id="lrvTabCmd">
+        <div class="lrv-langs">
+          <button type="button" class="lrv-lang" data-l="ar-DZ">🇩🇿 دارجة جزائرية</button>
+          <button type="button" class="lrv-lang" data-l="ar-SA">عربية</button>
+          <button type="button" class="lrv-lang" data-l="fr-FR">Français</button>
+        </div>
+        <div class="lrv-mic-zone">
+          <button type="button" class="lrv-mic-btn" id="lrvMicBtn" aria-label="اضغط وتحدث">${micSvg}</button>
+          <div class="lrv-status" id="lrvStatus">اضغط على الميكروفون وقول أمرك بالدارجة أو اكتب تحته</div>
+        </div>
+        <div class="lrv-input-row">
+          <input id="lrvInput" class="lrv-input" type="text" placeholder="مثال: خرجلي 5 كراتن روما بلون 120 على 60">
+          <button type="button" class="lrv-send" id="lrvSend">تحليل</button>
+        </div>
+        <div class="lrv-chips" id="lrvChips">
+          <button type="button" class="lrv-chip">خرجلي 5 كراتن روما بلون</button>
+          <button type="button" class="lrv-chip">زيد زوج باليت باركيت</button>
+          <button type="button" class="lrv-chip">شحال بقى من بيير بيج</button>
+          <button type="button" class="lrv-chip">وريني حركة اليوم</button>
+          <button type="button" class="lrv-chip">اعطيني النواقص</button>
+          <button type="button" class="lrv-chip">الغي آخر حركة</button>
+        </div>
+        <div id="lrvResult"></div>
+      </div>
+      <div class="lrv-body" id="lrvTabDict" style="display:none">
+        <div class="lrv-note">كل مرة تختار فيها السلعة الصحيحة وتؤكد الأمر، يتعلّم المساعد تلقائياً ربط العبارة المنطوقة بالسلعة المسجلة بالفرنسية.</div>
+        <div class="lrv-input-row">
+          <input id="lrvDictPhrase" class="lrv-input" placeholder="العبارة بالدارجة (مثال: روما البيضا)">
+        </div>
+        <div class="lrv-input-row">
+          <input id="lrvDictProd" class="lrv-input" placeholder="ابحث عن السلعة بالفرنسية...">
+          <button type="button" class="lrv-send" id="lrvDictFind">بحث</button>
+        </div>
+        <div id="lrvDictPick"></div>
+        <div id="lrvDictList"></div>
+      </div>
+    </div>`;
+
+  /* ختم 136: صلاحية المساعد الصوتي — الزر يظهر لمن يملك صلاحية «voice» فقط
+     (المدراء دائماً)، وتُستدعى من applyPerms/showLogin فيتزامن الزر مع الدخول
+     والخروج وتغيير الصلاحيات حياً، وتُغلق النافذة المفتوحة عند سحب الصلاحية */
+  function lrvPermSync() {
+    try {
+      var on = !!(window.S && S.user && S.perms && (S.perms.voice || S.perms.admin));
+      fab.style.display = on ? "flex" : "none";
+      if (!on && ov.classList.contains("open")) closeSheet();
+    } catch (e) {}
+  }
+  window.lrvPermSync = lrvPermSync;
+  function mount() {
+    if (!document.getElementById("lrVoiceFab")) document.body.appendChild(fab);
+    if (!document.getElementById("lrVoiceOverlay")) document.body.appendChild(ov);
+    lrvPermSync();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();
+
+  let state = {
+    lang: localStorage.getItem(LS_LANG) || "ar-DZ",
+    rec: null,
+    listening: false,
+    pending: null,
+    aliases: getLocalAliases(),
+    selectedDictProd: null,
+  };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+  function setStatus(msg) { const s = el("lrvStatus"); if (s) s.textContent = msg; }
+
+  function syncLangUI() {
+    ov.querySelectorAll(".lrv-lang").forEach(b => b.classList.toggle("on", b.dataset.l === state.lang));
+  }
+  function openSheet() {
+    ov.classList.add("open");
+    syncLangUI();
+    loadAliases();
+  }
+  function closeSheet() {
+    stopRec();
+    ov.classList.remove("open");
+  }
+
+  // ── التعرف الصوتي Web Speech API ──
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function stopRec() {
+    state.listening = false;
+    fab.classList.remove("listening");
+    const mb = el("lrvMicBtn"); if (mb) mb.classList.remove("on");
+    try { if (state.rec) state.rec.stop(); } catch {}
+  }
+  function startRec() {
+    if (!SR) {
+      setStatus("المتصفح لا يدعم التسجيل الصوتي — يمكنك الكتابة مباشرة في الخانة أسفله.");
+      return;
+    }
+    if (state.listening) { stopRec(); return; }
+    const rec = new SR();
+    rec.lang = state.lang || "ar-DZ";
+    rec.interimResults = true;
+    rec.maxAlternatives = 2;
+    state.rec = rec;
+    state.listening = true;
+    fab.classList.add("listening");
+    const mb = el("lrvMicBtn"); if (mb) mb.classList.add("on");
+    setStatus("🎙 أستمع لك الآن... تحدث بوضوح");
+
+    let finalTxt = "";
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalTxt += t + " ";
+        else interim += t;
+      }
+      const inp = el("lrvInput");
+      if (inp) inp.value = (finalTxt + interim).trim();
+    };
+    rec.onerror = (e) => {
+      setStatus(e.error === "not-allowed" ? "يرجى السماح بصلاحية الميكروفون من المتصفح." : "تعذر التقاط الصوت، حاول مرة أخرى أو اكتب الأمر.");
+      stopRec();
+    };
+    rec.onend = () => {
+      stopRec();
+      const txt = (el("lrvInput") && el("lrvInput").value.trim()) || "";
+      if (txt) analyzeCommand(txt);
+    };
+    try { rec.start(); } catch { stopRec(); }
+  }
+
+  // ── تحميل القاموس من الخادم + المحلي ──
+  async function loadAliases() {
+    let list = getLocalAliases();
+    try {
+      const r = await api("/api/voice/aliases");
+      if (r && r.ok && Array.isArray(r.aliases)) {
+        list = r.aliases;
+        try { localStorage.setItem(LS_ALIAS, JSON.stringify(list)); } catch {}
+      }
+    } catch {}
+    state.aliases = list;
+    renderDictList();
+  }
+
+  function renderDictList() {
+    const box = el("lrvDictList");
+    if (!box) return;
+    if (!state.aliases.length) {
+      box.innerHTML = '<div class="lrv-note" style="text-align:center;padding:12px">لا توجد عبارات متعلَّمة بعد — ابدأ باستخدام المساعد وسيتعلّم تلقائياً.</div>';
+      return;
+    }
+    box.innerHTML = state.aliases.map(a => `
+      <div class="lrv-list-item">
+        <div>
+          <b>${esc(a.phrase_raw)}</b>
+          <div style="font-size:11.5px;opacity:.8;direction:ltr;text-align:right">→ ${esc(a.product_name)} (${a.hit_count || 1}×)</div>
+        </div>
+        <button type="button" class="del" data-delid="${esc(a.id)}">حذف</button>
+      </div>`).join("");
+    box.querySelectorAll("[data-delid]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.delid;
+        try { await api("/api/voice/alias/delete", { method: "POST", body: { id: Number(id) } }); } catch {}
+        state.aliases = state.aliases.filter(x => String(x.id) !== String(id));
+        try { localStorage.setItem(LS_ALIAS, JSON.stringify(state.aliases)); } catch {}
+        renderDictList();
+        if (typeof toast === "function") toast("تم حذف العبارة من القاموس.");
+      });
+    });
+  }
+
+  // ── محرك التحليل (الخادم أولاً ثم احتياطي محلي ذكي) ──
+  async function analyzeCommand(text) {
+    text = String(text || "").trim();
+    if (!text) return;
+    const resBox = el("lrvResult");
+    const quickIntent = detectIntent(text);
+
+    // إذا كان هناك أمر ينتظر التأكيد وقال المستخدم "أيه / نفذ" أو "لا / الغي"
+    if (state.pending && quickIntent === "confirm") {
+      setStatus("✅ جاري تنفيذ الأمر المؤكّد...");
+      executePending();
+      return;
+    }
+    if (state.pending && quickIntent === "cancel") {
+      state.pending = null;
+      resBox.innerHTML = '<div class="lrv-note">تم إلغاء العملية — لم يتغير أي شيء في المخزون.</div>';
+      setStatus("تم الإلغاء بأمان.");
+      return;
+    }
+
+    setStatus("⏳ جاري فهم الأمر ومطابقة السلعة بالفرنسية...");
+    let parsed = null;
+    try {
+      const r = await api("/api/voice/parse", { method: "POST", body: { transcript: text } });
+      if (r && r.ok) parsed = r;
+    } catch {}
+
+    if (!parsed) {
+      // نسخة احتياطية محلية مباشرة عبر /api/products
+      parsed = await parseLocally(text);
+    }
+    if (!parsed) {
+      setStatus("تعذر تحليل الأمر الآن.");
+      return;
+    }
+    setStatus(parsed.needs_confirm ? "⚠️ راجع التفاصيل واضغط تأكيد التنفيذ (أو قل: أيه)" : "تم العثور على النتيجة:");
+    if (parsed.needs_confirm) {
+      state.pending = Object.assign({}, parsed);
+      renderConfirmCard(state.pending);
+    } else {
+      state.pending = null;
+      renderReadResult(parsed);
+    }
+  }
+
+  async function parseLocally(text) {
+    const intent = detectIntent(text);
+    const { qty, unit, consumed } = extractQtyUnit(text);
+    const reason = extractReason(text, intent);
+    const { ar, fr } = extractQuery(text, consumed);
+    const sizes = extractSizes(text);
+    let candidates = [];
+    if (["add","remove","stocktake","search"].includes(intent) && (ar || fr)) {
+      try {
+        const searchQ = (fr || ar).split(" ").filter(Boolean).slice(0, 2).join(" ");
+        const r = await api("/api/products?q=" + encodeURIComponent(searchQ));
+        const prods = (r && (r.products || r.items)) || [];
+        const arNorm = normAr(ar);
+        const aliases = getLocalAliases();
+        candidates = prods.map(p => {
+          const pn = normAr(p.name || "");
+          let score = 0.45;
+          const al = aliases.find(a => a.product_id === p.id && (a.phrase_norm === arNorm || arNorm.includes(a.phrase_norm)));
+          if (al) score = 0.99;
+          else if (fr && pn.includes(normAr(fr))) score = 0.92;
+          else {
+            const toks = normAr(fr).split(" ").filter(t => t.length >= 2 && !t.includes("/"));
+            if (toks.length) score = Math.max(0.35, (toks.filter(t => pn.includes(t)).length / toks.length) * 0.88);
+          }
+          if (sizes.length) {
+            const ps = extractSizes(p.name || "");
+            if (sizes.some(sz => ps.includes(sz))) score = Math.min(0.99, score + 0.14);
+          }
+          return { id: p.id, name: p.name, qty: Number(p.quantity != null ? p.quantity : (p.qty || 0)), min: Number(p.minimum_stock || p.min || 0), palette_boxes: p.palette_boxes, score: +score.toFixed(2), learned: !!al };
+        }).sort((a, b) => b.score - a.score).slice(0, 5);
+      } catch {}
+    }
+    const labels = {
+      add:"إضافة كمية للمخزون", remove:"إخراج كمية من المخزون", stocktake:"جرد / ضبط الكمية الفعلية",
+      search:"بحث في المخزون", movements:"عرض سجل الحركة", low_stock:"المخزون المنخفض / النواقص", undo_last:"إلغاء آخر حركة مسجّلة"
+    };
+    const top = candidates[0] || null;
+    const tn = normAr(text);
+    const mov_range = /(بارح|امبارح|hier)/.test(tn) ? "yesterday" : /(سيمانه|اسبوع|semaine)/.test(tn) ? "week" : "today";
+    return {
+      ok: true, transcript: text, intent, action_label: labels[intent] || intent,
+      needs_confirm: ["add","remove","stocktake","undo_last"].includes(intent),
+      spoken_phrase: ar || text, fr_query: fr, quantity: qty, unit, reason, mov_range,
+      product: top, candidates, confidence: top ? top.score : 0.85, _local: true
+    };
+  }
+
+  // ── بطاقة التأكيد الإلزامية قبل أي تعديل ──
+  function renderConfirmCard(p) {
+    const box = el("lrvResult");
+    const prod = p.product;
+    const isUndo = p.intent === "undo_last";
+    const confPct = Math.round((p.confidence || 0.7) * 100);
+    const confCls = confPct >= 75 ? "" : "warn";
+    let newQtyHtml = "";
+    if (!isUndo && prod && p.quantity != null) {
+      let eff = Number(p.quantity);
+      if (p.unit === "palette" && p.intent === "add" && prod.palette_boxes) eff = Number(p.quantity) * Number(prod.palette_boxes);
+      const nq = p.intent === "add" ? prod.qty + eff : p.intent === "remove" ? prod.qty - eff : Number(p.quantity);
+      newQtyHtml = `<div class="lrv-qty-preview"><span>الكمية الحالية: ${prod.qty}</span><span>⬅️ بعد التنفيذ: <b>${nq}</b></span></div>`;
+    }
+
+    const candsHtml = (!isUndo && p.candidates && p.candidates.length > 1) ? `
+      <div class="lrv-note">🔁 مطابقة بديلة (اختر إذا أردت تغيير السلعة وسيتعلّم تلقائياً):</div>
+      <div class="lrv-cands">
+        ${p.candidates.map((c, i) => `
+          <button type="button" class="lrv-cand-btn ${prod && c.id === prod.id ? "sel" : ""}" data-ci="${i}">
+            <span>${c.learned ? "🧠 " : ""}${esc(c.name)}</span>
+            <span style="opacity:.75;white-space:nowrap">${c.qty} | ${Math.round((c.score || 0) * 100)}%</span>
+          </button>`).join("")}
+      </div>` : "";
+
+    box.innerHTML = `
+      <div class="lrv-card ${esc(p.intent)}">
+        <div class="lrv-card-top">
+          <div class="lrv-act">⚠️ تأكيد: ${esc(p.action_label)}</div>
+          <span class="lrv-conf ${confCls}">دقة ${confPct}%</span>
+        </div>
+        ${isUndo
+          ? '<div class="lrv-note">سيتم حذف آخر حركة مسجّلة وردّ الكمية كما كانت قبلها تماماً.</div>'
+          : (prod
+              ? `<div class="lrv-prod-box">${prod.learned ? "🧠 " : "📦 "}${esc(prod.name)}</div>
+                 <div class="lrv-grid">
+                   <div class="lrv-field"><label>الكمية</label><input id="lrvQty" type="number" min="0" value="${p.quantity != null ? p.quantity : ""}"></div>
+                   <div class="lrv-field"><label>الوحدة</label>
+                     <select id="lrvUnit">
+                       <option value="box" ${p.unit !== "palette" ? "selected" : ""}>علب / كراتن</option>
+                       <option value="palette" ${p.unit === "palette" ? "selected" : ""}>Palette (إضافة فقط)</option>
+                     </select>
+                   </div>
+                 </div>
+                 <div class="lrv-field"><label>السبب</label><input id="lrvReason" type="text" value="${esc(p.reason || "")}" placeholder="مثال: بيع لرابح Saoula / وصول شاحنة"></div>
+                 ${newQtyHtml}
+                 ${p.unit_warning ? `<div class="lrv-err">${esc(p.unit_warning)}</div>` : ""}
+                 ${candsHtml}`
+              : '<div class="lrv-err">لم يتم العثور على سلعة مطابقة — جرّب قول الاسم بالفرنسية أو المقاس (مثال: 120 على 60).</div>')}
+        <div class="lrv-actions">
+          <button type="button" class="lrv-btn-ok" id="lrvDoConfirm" ${(!isUndo && !prod) ? "disabled" : ""}>✅ تأكيد التنفيذ</button>
+          <button type="button" class="lrv-btn-no" id="lrvDoCancel">❌ إلغاء</button>
+        </div>
+      </div>`;
+
+    box.querySelectorAll("[data-ci]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const chosen = p.candidates[Number(btn.dataset.ci)];
+        if (chosen) {
+          state.pending.product = chosen;
+          state.pending.confidence = Math.max(0.95, chosen.score || 0.95);
+          renderConfirmCard(state.pending);
+        }
+      });
+    });
+    const qInp = el("lrvQty"), uInp = el("lrvUnit"), rInp = el("lrvReason");
+    if (qInp) qInp.addEventListener("input", () => { state.pending.quantity = qInp.value === "" ? null : parseInt(qInp.value, 10); });
+    if (uInp) uInp.addEventListener("change", () => { state.pending.unit = uInp.value; renderConfirmCard(state.pending); });
+    if (rInp) rInp.addEventListener("input", () => { state.pending.reason = rInp.value; });
+    const okBtn = el("lrvDoConfirm"), noBtn = el("lrvDoCancel");
+    if (okBtn) okBtn.addEventListener("click", executePending);
+    if (noBtn) noBtn.addEventListener("click", () => {
+      state.pending = null;
+      box.innerHTML = '<div class="lrv-note">تم الإلغاء — لم يتم تعديل المخزون.</div>';
+      setStatus("تم الإلغاء بأمان.");
+    });
+  }
+
+  async function executePending() {
+    const p = state.pending;
+    if (!p) return;
+    const box = el("lrvResult");
+    const okBtn = el("lrvDoConfirm");
+    if (okBtn) { okBtn.disabled = true; okBtn.textContent = "⏳ جاري التنفيذ..."; }
+
+    const opKey = "v_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+    let done = false, msg = "";
+
+    // 1) محاولة التنفيذ عبر مسار المساعد /api/voice/execute
+    try {
+      const r = await api("/api/voice/execute", {
+        method: "POST",
+        body: {
+          confirmed: true,
+          intent: p.intent,
+          product_id: p.product ? p.product.id : null,
+          product_name: p.product ? p.product.name : "",
+          quantity: p.quantity,
+          unit: p.unit || "box",
+          reason: p.reason || "",
+          spoken_phrase: p.spoken_phrase || p.transcript,
+          transcript: p.transcript,
+          op_key: opKey,
+        }
+      });
+      if (r && r.ok) { done = true; msg = r.message || "تمت العملية بنجاح ✓"; }
+      else if (r && r.error) { msg = r.error; }
+    } catch (e) {
+      // 2) احتياطي مباشر عبر /api/qty عند عدم توفر مسار voice
+      if (["add","remove","stocktake"].includes(p.intent) && p.product && p.quantity != null) {
+        try {
+          const payload = {
+            product_id: p.product.id,
+            type: p.intent === "stocktake" ? "reconcile" : p.intent,
+            quantity: p.unit === "palette" ? 0 : Number(p.quantity),
+            reason: p.reason || "",
+            op_key: opKey
+          };
+          if (p.unit === "palette") { payload.unit = "palette"; payload.palettes = Number(p.quantity); }
+          const r2 = await api("/api/qty", { method: "POST", body: payload });
+          if (r2 && r2.ok) { done = true; msg = r2.message || "تمت العملية بنجاح ✓"; }
+          else msg = (r2 && r2.error) || String(e.message || e);
+        } catch (e2) { msg = String(e2.message || e2); }
+      } else {
+        msg = String(e.message || "تعذر تنفيذ العملية.");
+      }
+    }
+
+    if (done) {
+      if (p.product && p.spoken_phrase) {
+        saveLocalAlias(p.spoken_phrase, p.product.id, p.product.name);
+        try { await api("/api/voice/learn", { method: "POST", body: { phrase: p.spoken_phrase, product_id: p.product.id, product_name: p.product.name } }); } catch {}
+      }
+      state.pending = null;
+      box.innerHTML = `<div class="lrv-card add"><div class="lrv-act">✅ ${esc(msg)}</div>${p.product ? `<div class="lrv-note">🧠 تم حفظ ربط «${esc(p.spoken_phrase)}» ← <b>${esc(p.product.name)}</b> لتسريع الأوامر القادمة.</div>` : ""}</div>`;
+      setStatus("تم التنفيذ والتعلّم بنجاح.");
+      if (typeof toast === "function") toast(msg);
+      // تحديث الواجهة الخلفية إن وجدت دالة التحديث
+      try { if (typeof loadProducts === "function") loadProducts(); } catch {}
+      try { if (typeof loadStats === "function") loadStats(); } catch {}
+    } else {
+      if (okBtn) { okBtn.disabled = false; okBtn.textContent = "✅ تأكيد التنفيذ"; }
+      setStatus("فشل التنفيذ — راجع الرسالة.");
+      box.insertAdjacentHTML("beforeend", `<div class="lrv-err">${esc(msg || "تعذر التنفيذ.")}</div>`);
+    }
+  }
+
+  // ── نتائج القراءة (بحث / حركة / نواقص) ──
+  async function renderReadResult(p) {
+    const box = el("lrvResult");
+    if (p.intent === "search") {
+      if (!p.candidates || !p.candidates.length) {
+        box.innerHTML = '<div class="lrv-err">لم أجد سلعة مطابقة — جرّب اسمها بالفرنسية أو المقاس.</div>';
+        return;
+      }
+      box.innerHTML = `<div class="lrv-card"><div class="lrv-act">🔍 نتائج البحث (${p.candidates.length})</div>` +
+        p.candidates.map(c => `<div class="lrv-list-item"><span style="direction:ltr;text-align:left;font-weight:700">${esc(c.name)}</span><b style="white-space:nowrap">${c.qty} علبة</b></div>`).join("") +
+        `</div>`;
+      return;
+    }
+    if (p.intent === "low_stock") {
+      try {
+        const r = await api("/api/low");
+        const arr = (r && r.products) || [];
+        if (!arr.length) { box.innerHTML = '<div class="lrv-card add"><div class="lrv-act">✅ لا توجد نواقص حالياً</div></div>'; return; }
+        box.innerHTML = `<div class="lrv-card remove"><div class="lrv-act">⚠️ النواقص (${arr.length})</div>` +
+          arr.slice(0, 12).map(x => `<div class="lrv-list-item"><span style="direction:ltr;text-align:left;font-weight:700">${esc(x.name)}</span><b style="color:#c0392b;white-space:nowrap">${x.qty} / ${x.min}</b></div>`).join("") +
+          `</div>`;
+      } catch (e) { box.innerHTML = `<div class="lrv-err">${esc(e.message || "تعذر جلب النواقص.")}</div>`; }
+      return;
+    }
+    if (p.intent === "movements") {
+      try {
+        const d = new Date();
+        const pad = n => String(n).padStart(2, "0");
+        const fmt = dt => dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate());
+        let from = fmt(d), to = fmt(d), lbl = "اليوم";
+        if (p.mov_range === "yesterday") { d.setDate(d.getDate() - 1); from = to = fmt(d); lbl = "البارح"; }
+        else if (p.mov_range === "week") { const f = new Date(d); f.setDate(f.getDate() - 6); from = fmt(f); lbl = "آخر 7 أيام"; }
+        const r = await api(`/api/movements?limit=25&from=${from}&to=${to}`);
+        const list = (r && (r.movements || r.items)) || [];
+        if (!list.length) { box.innerHTML = `<div class="lrv-card"><div class="lrv-act">📋 حركة ${lbl}: لا توجد حركات مسجّلة.</div></div>`; return; }
+        box.innerHTML = `<div class="lrv-card"><div class="lrv-act">📋 حركة ${lbl} (${list.length})</div>` +
+          list.slice(0, 10).map(m => {
+            const ic = m.type === "add" ? "➕" : "➖";
+            return `<div class="lrv-list-item"><span style="direction:ltr;text-align:left">${ic} <b>${esc(m.product_name || m.name || "")}</b><div style="font-size:11px;opacity:.75;direction:rtl;text-align:right">${esc(m.user_name || m.user || "")} ${m.reason ? "• " + esc(m.reason) : ""}</div></span><b style="white-space:nowrap">${m.quantity}</b></div>`;
+          }).join("") + `</div>`;
+      } catch (e) { box.innerHTML = `<div class="lrv-err">${esc(e.message || "تعذر جلب سجل الحركة.")}</div>`; }
+    }
+  }
+
+  // ── ربط الأحداث ──
+  fab.addEventListener("click", openSheet);
+  ov.addEventListener("click", (e) => { if (e.target === ov) closeSheet(); });
+  document.addEventListener("click", (e) => {
+    if (e.target.id === "lrvClose") closeSheet();
+    else if (e.target.closest("#lrvMicBtn")) startRec();
+    else if (e.target.id === "lrvSend") analyzeCommand(el("lrvInput").value);
+    else if (e.target.classList && e.target.classList.contains("lrv-chip")) {
+      el("lrvInput").value = e.target.textContent.trim();
+      analyzeCommand(el("lrvInput").value);
+    } else if (e.target.classList && e.target.classList.contains("lrv-lang")) {
+      state.lang = e.target.dataset.l;
+      localStorage.setItem(LS_LANG, state.lang);
+      syncLangUI();
+    } else if (e.target.classList && e.target.classList.contains("lrv-tab")) {
+      const t = e.target.dataset.lrvtab;
+      ov.querySelectorAll(".lrv-tab").forEach(b => b.classList.toggle("on", b.dataset.lrvtab === t));
+      el("lrvTabCmd").style.display = t === "cmd" ? "flex" : "none";
+      el("lrvTabDict").style.display = t === "dict" ? "flex" : "none";
+      if (t === "dict") loadAliases();
+    } else if (e.target.id === "lrvDictFind") {
+      (async () => {
+        const q = (el("lrvDictProd").value || "").trim();
+        const phrase = (el("lrvDictPhrase").value || "").trim();
+        if (!q || !phrase) { if (typeof toast === "function") toast("اكتب العبارة واسم السلعة بالفرنسية أولاً.", true); return; }
+        const pick = el("lrvDictPick");
+        pick.innerHTML = '<div class="lrv-note">جاري البحث...</div>';
+        try {
+          const r = await api("/api/products?q=" + encodeURIComponent(q));
+          const prods = (r && (r.products || r.items)) || [];
+          if (!prods.length) { pick.innerHTML = '<div class="lrv-err">لا توجد سلعة بهذا الاسم.</div>'; return; }
+          pick.innerHTML = prods.slice(0, 6).map(pr => `<button type="button" class="lrv-cand-btn" data-learnid="${pr.id}" data-learnname="${esc(pr.name)}"><span>+ تعلّم: ${esc(pr.name)}</span></button>`).join("");
+          pick.querySelectorAll("[data-learnid]").forEach(b => {
+            b.addEventListener("click", async () => {
+              const pid = Number(b.dataset.learnid), pname = b.dataset.learnname;
+              saveLocalAlias(phrase, pid, pname);
+              try { await api("/api/voice/learn", { method: "POST", body: { phrase, product_id: pid, product_name: pname } }); } catch {}
+              el("lrvDictPhrase").value = "";
+              el("lrvDictProd").value = "";
+              pick.innerHTML = "";
+              loadAliases();
+              if (typeof toast === "function") toast("🧠 تم تعليم المساعد بنجاح!");
+            });
+          });
+        } catch (err) { pick.innerHTML = `<div class="lrv-err">${esc(err.message || "خطأ في البحث.")}</div>`; }
+      })();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && document.activeElement && document.activeElement.id === "lrvInput") {
+      analyzeCommand(el("lrvInput").value);
+    } else if (e.key === "Escape" && ov.classList.contains("open")) {
+      closeSheet();
+    }
+  });
 })();
 </script>
