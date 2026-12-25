@@ -1,4 +1,15 @@
 <!doctype html>
+<!--
+════════════════════════════════════════════════════════════════════════
+ ⚠️ تنبيه إلزامي لأي وكيل ذكاء اصطناعي — AGENTS.md ملزم على كل من يعمل هنا
+ هذا الملف هو واجهة التطبيق (pwa.html) — النسخة الأولى في الأولوية دائماً.
+ الأولوية المطلقة: التطبيق أولاً (pwa.html) ثم صفحة الويب (index.html) — لا يُطبَّق العكس أبداً.
+ السبب: المستخدمون يستعملون التطبيق غالباً — فكل إصلاح أو تعديل أو ميزة جديدة تبدأ من هذا
+ الملف وتُنجز وتُختبر هنا أولاً، ثم تُدمج بعدها على صفحة الويب (index.html)
+ مع الحفاظ على اتساق الختم الثلاثي (bot.py / index.html / sw.js / version.json).
+ AI AGENTS NOTICE: APP (pwa.html) FIRST, then WEB (index.html) — never the reverse.
+════════════════════════════════════════════════════════════════════════
+-->
 <html dir="rtl" lang="ar">
 <head>
 <meta charset="utf-8">
@@ -22,7 +33,7 @@
       فلا يتأثر بنسخة نشر أقدم، وكل شيء داخل try/catch فلا يعطل الإقلاع أبداً. */
 (function () {
   "use strict";
-  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "135" : "__PWA_VER__";
+  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "136" : "__PWA_VER__";   /* ختم 136: رفع إجباري لبلاغ المالك «بعض الأنماط تظهر على صفحة الويب ولا تظهر على التطبيق» — الشفاء الذاتي يجبر كل نسخة عالقة على جلب بطاقة «العرض» الكاملة بكل الأنماط */
   try {
     if (new URLSearchParams(location.search).get("heal")) {
       try { history.replaceState(null, "", location.pathname + (location.hash || "")); } catch (e) {}
