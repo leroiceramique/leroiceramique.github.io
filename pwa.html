@@ -33,7 +33,7 @@
       فلا يتأثر بنسخة نشر أقدم، وكل شيء داخل try/catch فلا يعطل الإقلاع أبداً. */
 (function () {
   "use strict";
-  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "138" : "__PWA_VER__";   /* ختم 138: إعادة بناء الجيل الثاني بهويات تنقل وعرض مستقلة لا تتكرر — درج المجموعات الدافع للمحتوى / الورقة العلوية المنسدلة / قائمة ملء الشاشة / قوس الفقاعات المقوّس + سجل هويات الخمسة عشر نمطاً في طبقة الأنماط */
+  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "139" : "__PWA_VER__";   /* ختم 139: الرصيف البارز للزر المركزي — إزالة قوس الفقاعات غير الاحترافي بالكامل ببلاغ المالك + أيقونات SVG أحادية، متطابق حرفياً مع index.html. — ختم 138: إعادة بناء الجيل الثاني بهويات تنقل وعرض مستقلة لا تتكرر — درج المجموعات الدافع للمحتوى / الورقة العلوية المنسدلة / قائمة ملء الشاشة / قوس الفقاعات المقوّس + سجل هويات الخمسة عشر نمطاً في طبقة الأنماط */
   try {
     if (new URLSearchParams(location.search).get("heal")) {
       try { history.replaceState(null, "", location.pathname + (location.hash || "")); } catch (e) {}
@@ -2081,9 +2081,9 @@ img{-webkit-user-drag:none;user-select:none}</style>
               <span class="pv-new-tag">جديد</span>
               <span class="thprev thprev-magfab" aria-hidden="true">
                 <span class="pv-mf-body"><i></i><i class="pv-sm"></i></span>
-                <span class="pv-mf-arc"><i class="b1"></i><i class="b2"></i><b class="fab">+</b><i class="b2"></i><i class="b1"></i></span>
+                <span class="pv-mf-dock2"><i></i><i></i><b class="fab">⚙</b><i></i><i class="on"></i></span>
               </span>
-              <span class="tl">الزر المركزي البارز <span class="th-sub"><em class="sw" style="--c:#c026d3"></em>فوشيا زاهي — قوس فقاعات حول الزر المركزي</span></span>
+              <span class="tl">الزر المركزي البارز <span class="th-sub"><em class="sw" style="--c:#c026d3"></em>فوشيا زاهي — رصيف بارز بزر مركزي مرفوع</span></span>
             </button>
           </div>
         </div>
@@ -6289,12 +6289,45 @@ try {
      drawer    = درج مجموعات قابل للفتح يدفع المحتوى (Accordion Push Panel)
      immersive = قائمة ملء الشاشة بصفوف كبيرة (Fullscreen Menu)
      compact   = ورقة علوية منسدلة من زر الهيدر (Top Sheet)
-     magfab    = قوس فقاعات دائرية حول الزر المركزي (Arc Dock — CSS فقط)
+     magfab    = رصيف بارز بزر مركزي مرفوع فوق حافته (Prominent Dock) + أيقونات SVG أحادية
    قاعدة المالك: كل نمط يملك هوية تنقل وطريقة عرض ولون — لا تكرار بكل الأحوال ═══ */
 (function () {
   "use strict";
   function q(s){return document.querySelector(s)}
   function buzz(){try{if(navigator.vibrate)navigator.vibrate(10)}catch(e){}}
+  /* ختم 139 — أيقونات SVG خطية أحادية لأزرار «الرصيف البارز» (magfab) بدل الإيموجي —
+     تُستبدل عند تفعيل النمط وتُستعاد تلقائياً عند التحوّل إلى أي نمط آخر */
+  var MF_SVG = {
+    home:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.8 12 3l9 6.8"/><path d="M5 8.6V21h14V8.6"/><path d="M9.8 21v-6.4h4.4V21"/></svg>',
+    inv:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5"/><path d="M12 22V12"/></svg>',
+    mov:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>',
+    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M15 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    gear:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>'
+  };
+  function mfKey(b){
+    var v = b.getAttribute("data-v") || "";
+    if (v === "v-home") return "home";
+    if (v === "v-inv") return "inv";
+    if (v === "v-mov") return "mov";
+    if (v === "v-users") return "users";
+    if (b.classList.contains("dockc")) return "gear";
+    return "";
+  }
+  function mfIcons(){
+    var nav = q("nav.tabs"); if (!nav) return;
+    var on = document.body.classList.contains("lr-n7-magfab");
+    Array.prototype.forEach.call(nav.querySelectorAll("button"), function (b) {
+      var ic = b.querySelector(".ic"); if (!ic) return;
+      var k = mfKey(b); if (!k) return;
+      if (on) {
+        if (!ic.getAttribute("data-mf-emo")) ic.setAttribute("data-mf-emo", ic.textContent);
+        ic.innerHTML = MF_SVG[k];
+      } else if (ic.getAttribute("data-mf-emo")) {
+        ic.textContent = ic.getAttribute("data-mf-emo");
+        ic.removeAttribute("data-mf-emo");
+      }
+    });
+  }
   function labelOf(b){
     var t = Array.prototype.filter.call(b.childNodes, function(n){return n.nodeType===3}).map(function(n){return n.textContent}).join("").trim();
     var dl = b.querySelector(".dl");
@@ -6455,12 +6488,12 @@ try {
     if(c2) c2.textContent = cur;
   }
   function hook2(){
-    ensureDrawer(); ensureImm(); ensureCompact(); syncLabels2();
+    ensureDrawer(); ensureImm(); ensureCompact(); syncLabels2(); mfIcons();
     document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeAll(); });
     if(typeof window.__nav7apply === "function" && !window.__navPro2Hooked){
       window.__navPro2Hooked = true;
       var orig = window.__nav7apply;
-      window.__nav7apply = function(){ var r = orig.apply(this, arguments); try{ closeAll(); syncLabels2(); }catch(e){} return r; };
+      window.__nav7apply = function(){ var r = orig.apply(this, arguments); try{ closeAll(); syncLabels2(); mfIcons(); }catch(e){} return r; };
     }
   }
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",hook2); else hook2();
@@ -9643,25 +9676,29 @@ html[data-theme="dark"] #lrThemeCard .thprev-immersive{background:linear-gradien
 #lrThemeCard .pv-mf-body{position:absolute;inset:4px 6px 32px 6px;display:flex;flex-direction:column;gap:4px}
 #lrThemeCard .pv-mf-body i{display:block;height:6px;border-radius:99px;background:rgba(192,38,211,.13)}
 #lrThemeCard .pv-mf-body i.pv-sm{width:62%}
-#lrThemeCard .pv-mf-arc{
-  position:relative;z-index:1;width:100%;height:26px;margin-bottom:6px;
-  display:flex;align-items:flex-end;justify-content:space-between;padding:0 6px;
+#lrThemeCard .pv-mf-dock2{
+  position:absolute;left:8px;right:8px;bottom:4px;height:15px;z-index:1;
+  display:flex;align-items:center;justify-content:center;gap:9px;
+  background:#fff;border-radius:99px;
+  border:1px solid rgba(192,38,211,.22);
+  box-shadow:0 2px 7px rgba(192,38,211,.20);
 }
-#lrThemeCard .pv-mf-arc i{display:block;width:11px;height:11px;border-radius:50%;background:#fff;border:1px solid rgba(192,38,211,.35);box-shadow:0 2px 5px rgba(192,38,211,.25)}
-#lrThemeCard .pv-mf-arc i.b1{transform:translateY(-2px)}
-#lrThemeCard .pv-mf-arc i.b2{transform:translateY(-6px)}
-#lrThemeCard .pv-mf-arc .fab{
-  width:16px;height:16px;border-radius:50%;
+#lrThemeCard .pv-mf-dock2 i{display:block;width:6px;height:6px;border-radius:50%;background:rgba(192,38,211,.30)}
+#lrThemeCard .pv-mf-dock2 i.on{background:#c026d3}
+#lrThemeCard .pv-mf-dock2 b{
+  width:19px;height:19px;margin-top:-11px;border-radius:50%;flex:none;
   display:flex;align-items:center;justify-content:center;
-  font-size:9px;line-height:1;font-weight:900;color:#fff;
-  background:linear-gradient(135deg,#701a75,#c026d3);
-  transform:translateY(-10px);
-  box-shadow:0 4px 10px rgba(192,38,211,.42);
+  font-size:9px;line-height:1;font-style:normal;color:#fff;font-weight:900;
+  background:linear-gradient(145deg,#701a75,#c026d3);
+  border:2px solid #f7eaf8;
+  box-shadow:0 3px 8px rgba(192,38,211,.42);
 }
-html[data-theme="dark"] #lrThemeCard .thprev-magfab{background:linear-gradient(150deg,#190e1c 0%,#0f0812 100%) !important;border-color:rgba(232,121,249,.24) !important}
-html[data-theme="dark"] #lrThemeCard .pv-mf-arc i{background:#1c1220;border-color:rgba(232,121,249,.4)}
+html[data-theme="dark"] #lrThemeCard .pv-mf-dock2{background:#241830;border-color:rgba(232,121,249,.28)}
+html[data-theme="dark"] #lrThemeCard .pv-mf-dock2 i{background:rgba(232,121,249,.32)}
+html[data-theme="dark"] #lrThemeCard .pv-mf-dock2 i.on{background:#e879f9}
+html[data-theme="dark"] #lrThemeCard .pv-mf-dock2 b{border-color:#140d1a}
 
-/* ═════════ سجل هويات الأنماط الخمسة عشر — ختم 138 ═════════
+/* ═════════ سجل هويات الأنماط الخمسة عشر — ختم 139 ═════════
    طلب المالك: كل نمط يملك هوية تنقل + طريقة عرض + لون، ولا يتكرر نمطٌ في نمطٍ بكل الأحوال.
    قاعدة ملزمة لأي وكيل ذكاء اصطناعي: قبل أي نمط جديد اقرأ هذا السجل أولاً — لا يجوز أن
    يشترك نمطان في هوية التنقل أو طريقة العرض مع تغيير الألوان فقط.
@@ -9679,7 +9716,7 @@ html[data-theme="dark"] #lrThemeCard .pv-mf-arc i{background:#1c1220;border-colo
    12) القائمة الجانبية المنزلقة ... تنقل: درج مجموعات قابل للفتح (Accordion) يدفع المحتوى ولا يغطيه | عرض: المحتوى ينزاح عند الفتح | بنفسجي ملكي #7c3aed
    13) الوضع المكثف للمخزون ........ تنقل: ورقة علوية منسدلة من زر الهيدر (Top Sheet) بلا شريط سفلي | عرض: صفوف مكثفة أعلى كثافة | تراكوتا طوبي #c2410c
    14) الشاشة الشاملة .............. تنقل: قائمة ملء الشاشة بصفوف كبيرة من الكبسولة العائمة | عرض: محتوى ممتد بلا شريط | فحمي لؤلؤي #292524
-   15) الزر المركزي البارز ......... تنقل: قوس فقاعات دائرية عائمة حول زر مركزي مرفوع بلا شريط مصمت | عرض: فقاعات فوق القوس | فوشيا زاهي #c026d3
+   15) الزر المركزي البارز ......... تنقل: رصيف كبسولي متمحور أصغر من الشاشة + زر مركزي مرفوع فوق حافته بأيقونات SVG أحادية (مغاير بنيوياً للرصيف الزجاجي العائم الممتد) | عرض: أزرار مصغّرة مسطحة بلا فقاعات ولا قوس | فوشيا زاهي #c026d3
    ═════════════════════════════════════════════════════════════════════ */
 body.lr-n7-drawer{
   --n7-g1:#4c1d95;--n7-g2:#7c3aed;--n7-acc:#7c3aed;--n7-glow:rgba(124,58,237,.28);--n7-ring:rgba(124,58,237,.32);
@@ -9867,55 +9904,74 @@ html[data-theme="dark"] .im-item .ii-ds{color:#a8a29e}
 .im-item.on .ii-ic{background:rgba(255,255,255,.20)}
 .im-item.on .ii-ds{color:rgba(255,255,255,.75)}
 
-/* ═══ 7) MagFab ختم 138: قوس الفقاعات المقوّس حول الزر المركزي — بلا شريط مصمت (هوية مستقلة عن «الشريط السفلي») ═══ */
+/* ═══ 7) MagFab ختم 139: الرصيف البارز — كبسولة مركزية فاخرة + زر مركزي مرفوع فوق حافته بأيقونات SVG أحادية
+     (بلاغ المالك: قوس الفقاعات «بشع وغير احترافي» — أُزيل كلياً.
+      الهوية مستقلة بنيوياً عن «الشريط السفلي العائم» الزجاجي الممتد بعرض الشاشة:
+      رصيف أصغر متمحور شبه مصمت، أزرار مصغّرة مسطحة بلا فقاعات، وزن مرفوع بنواقة نظيفة) ═══ */
+body.lr-n7-magfab{--mf-ring:#f7eaf8}
+html[data-theme="dark"] body.lr-n7-magfab{--mf-ring:#140d1a}
 body.lr-n7-magfab nav.tabs{
   overflow:visible !important;
-  top:auto !important;left:0 !important;right:0 !important;bottom:calc(6px + env(safe-area-inset-bottom,0px)) !important;
-  background:transparent !important;border:none !important;box-shadow:none !important;
+  top:auto !important;left:50% !important;right:auto !important;
+  transform:translateX(-50%) !important;
+  bottom:calc(10px + env(safe-area-inset-bottom,0px)) !important;
+  width:min(92vw,420px) !important;height:62px !important;min-height:0 !important;
+  border-radius:22px !important;
+  background:linear-gradient(180deg,#ffffff 0%,#fbf4fd 100%) !important;
+  border:1px solid rgba(192,38,211,.24) !important;
+  box-shadow:0 14px 34px rgba(112,26,117,.18),0 3px 10px rgba(192,38,211,.12),inset 0 1px 0 rgba(255,255,255,.9) !important;
   -webkit-backdrop-filter:none !important;backdrop-filter:none !important;
-  height:auto !important;min-height:0 !important;
-  width:auto !important;max-width:none !important;transform:none !important;border-radius:0 !important;
-  flex-direction:row !important;
-  padding:0 12px !important;gap:0 !important;
-  display:flex !important;align-items:flex-end !important;justify-content:space-between !important;
-  pointer-events:none;
+  padding:6px 8px !important;gap:2px !important;
+  display:flex !important;align-items:center !important;
 }
 body.lr-n7-magfab nav.tabs::before{display:none !important}
+/* الأزرار الأربعة: مصغّرة مسطحة بأيقونة SVG + تسمية دقيقة — بلا فقاعات ولا قوس ولا قصّ عند الأطراف */
 body.lr-n7-magfab nav.tabs button{
   pointer-events:auto;
-  flex:none !important;min-width:0 !important;min-height:0 !important;
-  width:52px !important;height:52px !important;border-radius:50% !important;
-  padding:0 !important;gap:1px !important;
+  flex:1 1 0 !important;min-width:0 !important;
+  width:auto !important;height:50px !important;min-height:0 !important;
+  border-radius:14px !important;padding:2px 0 !important;gap:2px !important;
   display:flex;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;
-  background:var(--card,#fff) !important;color:var(--mut,#6b7280);
-  border:1px solid rgba(192,38,211,.26) !important;
-  box-shadow:0 8px 22px rgba(192,38,211,.20) !important;
-  transition:transform .18s var(--n7-ez,cubic-bezier(.34,1.56,.64,1)),box-shadow .2s,background .2s !important;
+  background:transparent !important;border:none !important;box-shadow:none !important;
+  color:#7c6f86;
+  transition:background .2s,color .2s,transform .15s var(--n7-ez,cubic-bezier(.34,1.56,.64,1)) !important;
 }
-/* القوس: الطرفان ينخفضان والوسط يرتفع — هلال مميز لا يشبه أي شريط آخر */
-body.lr-n7-magfab nav.tabs button:nth-child(1),
-body.lr-n7-magfab nav.tabs button:nth-child(5){transform:translateY(18px) !important}
-body.lr-n7-magfab nav.tabs button:nth-child(2),
-body.lr-n7-magfab nav.tabs button:nth-child(4){transform:translateY(7px) !important}
-body.lr-n7-magfab nav.tabs button .dl{font-size:8.5px !important;font-weight:800;color:inherit}
+body.lr-n7-magfab nav.tabs button:active{transform:scale(.94) !important}
+body.lr-n7-magfab nav.tabs button .ic{
+  font-size:0 !important;line-height:0 !important;width:21px;height:21px;
+  display:flex;align-items:center;justify-content:center;
+}
+body.lr-n7-magfab nav.tabs button .ic svg{width:21px;height:21px;display:block}
+body.lr-n7-magfab nav.tabs button .dl{font-size:9.5px !important;font-weight:800;color:inherit;line-height:1}
 body.lr-n7-magfab nav.tabs button:not(.dockc).on{
-  color:#c026d3 !important;background:#fff !important;
-  border-color:rgba(192,38,211,.55) !important;
-  box-shadow:0 10px 26px rgba(192,38,211,.34) !important;
+  color:#a21caf !important;background:rgba(192,38,211,.09) !important;
 }
+body.lr-n7-magfab nav.tabs button:not(.dockc).on .ic{color:#c026d3}
+/* الزر المركزي: مرفوع فوق حافة الرصيف بنواقة نظيفة بلون الخلفية — عنصر الهوية الوحيد */
 body.lr-n7-magfab nav.tabs button.dockc{
-  width:64px !important;height:64px !important;border-radius:50% !important;
-  transform:translateY(-18px) !important;
-  background:linear-gradient(135deg,#701a75,#c026d3) !important;
+  flex:0 0 auto !important;
+  width:58px !important;height:58px !important;min-height:0 !important;border-radius:50% !important;
+  transform:translateY(-24px) !important;
+  padding:0 !important;gap:0 !important;
+  background:linear-gradient(145deg,#701a75 0%,#a21caf 48%,#c026d3 100%) !important;
   color:#fff !important;
-  box-shadow:0 16px 34px rgba(192,38,211,.44),inset 0 1px 0 rgba(255,255,255,.25) !important;
-  border:3px solid rgba(255,255,255,.85) !important;
+  border:4px solid var(--mf-ring,#f7eaf8) !important;
+  box-shadow:0 14px 30px rgba(192,38,211,.40),0 4px 10px rgba(112,26,117,.28),inset 0 1px 0 rgba(255,255,255,.30) !important;
+  transition:transform .2s var(--n7-ez,cubic-bezier(.34,1.56,.64,1)),box-shadow .2s !important;
 }
-body.lr-n7-magfab nav.tabs button.dockc .ic{font-size:25px !important}
-body.lr-n7-magfab nav.tabs button.dockc .dl{color:#f0abfc !important;font-weight:900 !important;font-size:9px !important}
-html[data-theme="dark"] body.lr-n7-magfab nav.tabs button{background:#1c1220 !important;border-color:rgba(232,121,249,.30) !important;color:#d6d3d1}
-html[data-theme="dark"] body.lr-n7-magfab nav.tabs button:not(.dockc).on{background:#241428 !important;color:#e879f9 !important;border-color:rgba(232,121,249,.55) !important}
-html[data-theme="dark"] body.lr-n7-magfab nav.tabs button.dockc{border-color:rgba(28,25,23,.85) !important}
+body.lr-n7-magfab nav.tabs button.dockc:active{transform:translateY(-24px) scale(.95) !important}
+body.lr-n7-magfab nav.tabs button.dockc .ic{width:24px;height:24px;color:#fff}
+body.lr-n7-magfab nav.tabs button.dockc .ic svg{width:24px;height:24px}
+body.lr-n7-magfab nav.tabs button.dockc .dl{display:none !important}
+html[data-theme="dark"] body.lr-n7-magfab nav.tabs{
+  background:linear-gradient(180deg,#241830 0%,#1a1124 100%) !important;
+  border-color:rgba(232,121,249,.26) !important;
+  box-shadow:0 14px 34px rgba(0,0,0,.5),0 3px 10px rgba(232,121,249,.10),inset 0 1px 0 rgba(255,255,255,.06) !important;
+}
+html[data-theme="dark"] body.lr-n7-magfab nav.tabs button{color:#b9a9c4}
+html[data-theme="dark"] body.lr-n7-magfab nav.tabs button:not(.dockc).on{color:#e879f9 !important;background:rgba(232,121,249,.12) !important}
+html[data-theme="dark"] body.lr-n7-magfab nav.tabs button:not(.dockc).on .ic{color:#e879f9}
+html[data-theme="dark"] body.lr-n7-magfab nav.tabs button.dockc{color:#fff !important;border-color:var(--mf-ring,#140d1a) !important}
 
 /* ═══ 8) Compact ختم 138: ورقة علوية منسدلة من زر الهيدر + كثافة صفوف أعلى (هوية مستقلة — بلا شريط سفلي) ═══ */
 body.lr-n7-compact #app{font-size:12.5px}
