@@ -2,12 +2,12 @@
 <!--
 ════════════════════════════════════════════════════════════════════════
  ⚠️ تنبيه إلزامي لأي وكيل ذكاء اصطناعي — AGENTS.md ملزم على كل من يعمل هنا
- هذا الملف هو واجهة التطبيق (pwa.html) — النسخة الأولى في الأولوية دائماً.
- الأولوية المطلقة: التطبيق أولاً (pwa.html) ثم صفحة الويب (index.html) — لا يُطبَّق العكس أبداً.
- السبب: المستخدمون يستعملون التطبيق غالباً — فكل إصلاح أو تعديل أو ميزة جديدة تبدأ من هذا
- الملف وتُنجز وتُختبر هنا أولاً، ثم تُدمج بعدها على صفحة الويب (index.html)
- مع الحفاظ على اتساق الختم الثلاثي (bot.py / index.html / sw.js / version.json).
- AI AGENTS NOTICE: APP (pwa.html) FIRST, then WEB (index.html) — never the reverse.
+ هذا الملف هو صفحة الويب (pwa.html) — تُنجَز وتُختبر بعد إتمام نسخة التطبيق واختبارها.
+ الأولوية المطلقة: التطبيق أولاً (index.html) ثم صفحة الويب (pwa.html) — لا يُطبَّق العكس أبداً.
+ السبب: المستخدمون يستعملون التطبيق غالباً — فكل إصلاح أو تعديل أو ميزة جديدة تبدأ من
+ نسخة التطبيق (index.html) وتُنجز وتُختبر هناك أولاً، ثم تُدمج بعدها على هذه الصفحة.
+ مع الحفاظ على اتساق الختم الثلاثي (bot.py / pwa.html / sw.js / version.json).
+ AI AGENTS NOTICE: APP (index.html) FIRST, then WEB (pwa.html) — never the reverse.
 ════════════════════════════════════════════════════════════════════════
 -->
 <html dir="rtl" lang="ar">
@@ -33,7 +33,7 @@
       فلا يتأثر بنسخة نشر أقدم، وكل شيء داخل try/catch فلا يعطل الإقلاع أبداً. */
 (function () {
   "use strict";
-  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "136" : "__PWA_VER__";   /* ختم 136: رفع إجباري لبلاغ المالك «بعض الأنماط تظهر على صفحة الويب ولا تظهر على التطبيق» — الشفاء الذاتي يجبر كل نسخة عالقة على جلب بطاقة «العرض» الكاملة بكل الأنماط */
+  window.CERAM_PWA_STAMP = ("__PWA_VER__".indexOf("__PWA") === 0) ? "137" : "__PWA_VER__";   /* ختم 137: الأنماط الاحترافية الجيل الثاني (4 أنماط بهوية لونية محددة لكل نمط) + إصلاح ختم 136 المرفوع خطأً بلا طبقة الأنماط */
   try {
     if (new URLSearchParams(location.search).get("heal")) {
       try { history.replaceState(null, "", location.pathname + (location.hash || "")); } catch (e) {}
@@ -2010,7 +2010,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
         </div>
 
         <div class="disp-sec">
-          <p class="thmode-t"><span>أنماط احترافية جديدة</span><small class="badge-new-sec">4 أنماط</small></p>
+          <p class="thmode-t"><span>أنماط احترافية — الجيل الأول</span><small class="badge-new-sec">4 أنماط</small></p>
           <div class="thmodes thmodes-pro">
             <button type="button" class="thmode" id="layoutObsidian" data-accent="obsidian">
               <span class="pv-new-tag">جديد</span>
@@ -2045,6 +2045,43 @@ img{-webkit-user-drag:none;user-select:none}</style>
                 <span class="pv-body"><i></i><i></i></span>
               </span>
               <span class="tl">شريط المسار العلوي <span class="th-sub"><em class="sw" style="--c:#3f6212"></em>قائمة + أسهم تنقل</span></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="disp-sec">
+          <p class="thmode-t"><span>أنماط احترافية — الجيل الثاني</span><small class="badge-new-sec2">4 أنماط</small></p>
+          <div class="thmodes thmodes-pro thmodes-pro2">
+            <button type="button" class="thmode" id="layoutDrawer" data-accent="drawer">
+              <span class="pv-new-tag">جديد</span>
+              <span class="thprev thprev-drawer" aria-hidden="true">
+                <span class="pv-dr-side"><i class="on"></i><i></i><i></i></span>
+                <span class="pv-dr-dim"><i></i><i class="pv-sm"></i></span>
+              </span>
+              <span class="tl">القائمة الجانبية المنزلقة <span class="th-sub"><em class="sw" style="--c:#7c3aed"></em>بنفسجي ملكي — درج كامل من الجانب</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutCompact" data-accent="compact">
+              <span class="pv-new-tag">جديد</span>
+              <span class="thprev thprev-compact" aria-hidden="true">
+                <span class="pv-cp-row on"></span><span class="pv-cp-row"></span><span class="pv-cp-row short"></span><span class="pv-cp-row short2"></span>
+              </span>
+              <span class="tl">الوضع المكثف للمخزون <span class="th-sub"><em class="sw" style="--c:#c2410c"></em>تراكوتا طوبي — صفوف أكثر على الشاشة</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutImmersive" data-accent="immersive">
+              <span class="pv-new-tag">جديد</span>
+              <span class="thprev thprev-immersive" aria-hidden="true">
+                <span class="pv-im-body"><i></i><i></i><i></i></span>
+                <span class="pv-im-pill"><i></i><b>☰</b></span>
+              </span>
+              <span class="tl">الشاشة الشاملة <span class="th-sub"><em class="sw" style="--c:#292524"></em>فحمي لؤلؤي — محتوى ممتد بلا شريط</span></span>
+            </button>
+            <button type="button" class="thmode" id="layoutMagFab" data-accent="magfab">
+              <span class="pv-new-tag">جديد</span>
+              <span class="thprev thprev-magfab" aria-hidden="true">
+                <span class="pv-mf-body"><i></i><i class="pv-sm"></i></span>
+                <span class="pv-mf-dock"><i></i><b class="mf-fab">+</b><i></i></span>
+              </span>
+              <span class="tl">الزر المركزي البارز <span class="th-sub"><em class="sw" style="--c:#c026d3"></em>فوشيا زاهي — زر رئيسي مرفوع</span></span>
             </button>
           </div>
         </div>
@@ -2106,7 +2143,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
           </div>
         </div>
 
-        <p class="disp-note">💡 صُمّمت الأنماط الاحترافية الأربعة بهوية متناسقة لمتاجر ومخازن السيراميك مع وضوح عالٍ وسرعة لمس عملية، وتعمل جميعها بنسختين نهارية وليلية متكاملتين.</p>
+        <p class="disp-note">💡 صُمّمت الأنماط الاحترافية الثمانية (جيلان) بهوية لونية محددة لكل نمط — بنفسجي ملكي للقائمة الجانبية، تراكوتا طوبي للوضع المكثف، فحمي لؤلؤي للشاشة الشاملة، فوشيا زاهي للزر المركزي البارز، مع هويات الجيل الأول — لتناسب متاجر ومخازن السيراميك بوضوح عالٍ وسرعة لمس عملية، وتعمل جميعها بنسختين نهارية وليلية متكاملتين.</p>
       </div>
       <div class="card" id="setSecCard" style="margin-bottom:12px">
         <p class="sect">🔒 الأمان والحساب</p>
@@ -6244,6 +6281,102 @@ try {
   setTimeout(hook, 350);
 })();
 </script>
+
+<script id="lrNavPro2Js">
+/* ═══ ختم 137 — ميكانيكيات الجيل الثاني: القائمة الجانبية المنزلقة + كبسولة الشاشة الشاملة ═══ */
+(function () {
+  "use strict";
+  function q(s){return document.querySelector(s)}
+  function buzz(){try{if(navigator.vibrate)navigator.vibrate(10)}catch(e){}}
+  function labelOf(b){
+    var t = Array.prototype.filter.call(b.childNodes, function(n){return n.nodeType===3}).map(function(n){return n.textContent}).join("").trim();
+    var dl = b.querySelector(".dl");
+    return dl ? dl.textContent.trim() : t;
+  }
+  function getItems(){
+    var nav = q("nav.tabs"); if(!nav) return [];
+    var out = [];
+    Array.prototype.forEach.call(nav.querySelectorAll("button"), function(b){
+      if(b.hidden || b.style.display==="none" || getComputedStyle(b).display==="none") return;
+      var v = b.getAttribute("data-v"), dock = b.classList.contains("dockc");
+      if(!v && !dock) return;
+      var ic = b.querySelector(".ic");
+      out.push({
+        label: labelOf(b) || (dock ? "المركز" : ""),
+        icon: ic ? ic.textContent.trim() : "•",
+        active: b.classList.contains("on"),
+        v: v,
+        dock: dock,
+        go: function(){
+          buzz();
+          if(dock){ var d = q("#dockC"); if(d) d.click(); }
+          else if(typeof window.switchView==="function") window.switchView(v);
+        }
+      });
+    });
+    return out;
+  }
+  function currentLabel(items){
+    var cur = items.filter(function(x){return x.active})[0];
+    if(cur) return cur.icon + " " + cur.label;
+    return items[0] ? (items[0].icon + " " + items[0].label) : "القائمة";
+  }
+  function closeDr(){ var o=q("#lrDrawerOverlay"); if(o) o.classList.remove("open"); }
+  /* 5) القائمة الجانبية المنزلقة (تخدم drawer وimmersive معاً) */
+  function ensureDrawer(){
+    if(q("#lrDrawerBtn")) return;
+    var btn=document.createElement("button");
+    btn.id="lrDrawerBtn"; btn.type="button";
+    btn.innerHTML='<span class="dr-ic">☰</span><span class="dr-cur"></span>';
+    var ov=document.createElement("div");
+    ov.id="lrDrawerOverlay"; ov.setAttribute("dir","rtl");
+    ov.innerHTML='<div id="lrDrawerPanel" role="dialog" aria-label="القائمة الجانبية"><div class="dr-head"><span class="dr-title">☰ القائمة الجانبية</span><button type="button" class="dr-close" aria-label="إغلاق">×</button></div><div id="lrDrawerList"></div><p class="dr-note">اضغط أي واجهة للانتقال الفوري</p></div>';
+    document.body.appendChild(btn);
+    document.body.appendChild(ov);
+    function render(){
+      var l=q("#lrDrawerList"); l.innerHTML="";
+      getItems().forEach(function(it){
+        var b=document.createElement("button"); b.type="button"; b.className="dr-item"+(it.active?" on":"");
+        b.innerHTML='<span class="di-ic"></span><span class="di-lb"></span>';
+        b.querySelector(".di-ic").textContent=it.icon;
+        b.querySelector(".di-lb").textContent=it.label;
+        b.addEventListener("click",function(){closeDr(); it.go();});
+        l.appendChild(b);
+      });
+    }
+    function open(){ buzz(); render(); ov.classList.add("open"); }
+    btn.addEventListener("click",open);
+    ov.addEventListener("click",function(e){ if(e.target===ov) closeDr(); });
+    ov.querySelector(".dr-close").addEventListener("click",closeDr);
+  }
+  /* 6) كبسولة الشاشة الشاملة — تفتح نفس الدرج الجانبي */
+  function ensureImm(){
+    if(q("#lrImmPill")) return;
+    var p=document.createElement("button");
+    p.id="lrImmPill"; p.type="button";
+    p.innerHTML='<span class="im-ic">☰</span><span class="im-cur"></span>';
+    document.body.appendChild(p);
+    p.addEventListener("click",function(){ buzz(); var b=q("#lrDrawerBtn"); if(b) b.click(); });
+  }
+  function syncLabels2(){
+    var cur = currentLabel(getItems());
+    var c1=q("#lrDrawerBtn .dr-cur"), c2=q("#lrImmPill .im-cur");
+    if(c1) c1.textContent = cur;
+    if(c2) c2.textContent = cur;
+  }
+  function hook2(){
+    ensureDrawer(); ensureImm(); syncLabels2();
+    document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeDr(); });
+    if(typeof window.__nav7apply === "function" && !window.__navPro2Hooked){
+      window.__navPro2Hooked = true;
+      var orig = window.__nav7apply;
+      window.__nav7apply = function(){ var r = orig.apply(this, arguments); try{ closeDr(); syncLabels2(); }catch(e){} return r; };
+    }
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",hook2); else hook2();
+  setTimeout(hook2, 450);
+})();
+</script>
 </body>
 <style id="lr-v125-invhead">
 /* ── ختم 125: أزرار رأس شاشة المخزون فوق البحث متساوية ولا تُقص (نفس طبقة index.html) ── */
@@ -9337,13 +9470,253 @@ html[data-theme="dark"] #lrCrumbDrop{border-color:#a3e635;background:#1a1e17}
 .cd-item:hover,.cd-item.on{background:#e9f0df;color:#2d4a08}
 html[data-theme="dark"] .cd-item:hover,html[data-theme="dark"] .cd-item.on{background:rgba(163,230,53,.16);color:#d9f99d}
 </style>
+
+<style id="lrDisplayFixV300">
+/* ═══ ختم 137 — الأنماط الاحترافية الجيل الثاني: القائمة الجانبية المنزلقة / الوضع المكثف للمخزون / الشاشة الشاملة / الزر المركزي البارز ═══ */
+
+#lrThemeCard .badge-new-sec2{
+  background:linear-gradient(135deg,#701a75,#c026d3) !important;
+  color:#fff !important;
+}
+
+/* ألوان بطاقات الجيل الثاني داخل #lrThemeCard */
+#lrThemeCard .thmode[data-accent="drawer"]{--tm-c:#7c3aed;--tm-c2:#8b5cf6;--tm-ring:rgba(124,58,237,.30);--tm-soft:rgba(124,58,237,.08);--tm-glow:rgba(124,58,237,.24)}
+#lrThemeCard .thmode[data-accent="compact"]{--tm-c:#c2410c;--tm-c2:#ea580c;--tm-ring:rgba(194,65,12,.30);--tm-soft:rgba(194,65,12,.08);--tm-glow:rgba(194,65,12,.24)}
+#lrThemeCard .thmode[data-accent="immersive"]{--tm-c:#292524;--tm-c2:#57534e;--tm-ring:rgba(41,37,36,.30);--tm-soft:rgba(41,37,36,.07);--tm-glow:rgba(41,37,36,.22)}
+#lrThemeCard .thmode[data-accent="magfab"]{--tm-c:#c026d3;--tm-c2:#d946ef;--tm-ring:rgba(192,38,211,.30);--tm-soft:rgba(192,38,211,.08);--tm-glow:rgba(192,38,211,.24)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="drawer"]{--tm-c:#a78bfa;--tm-c2:#c4b5fd;--tm-ring:rgba(167,139,250,.32);--tm-soft:rgba(167,139,250,.13);--tm-glow:rgba(167,139,250,.24)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="compact"]{--tm-c:#fb923c;--tm-c2:#fdba74;--tm-ring:rgba(251,146,60,.32);--tm-soft:rgba(251,146,60,.13);--tm-glow:rgba(251,146,60,.24)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="immersive"]{--tm-c:#e7e5e4;--tm-c2:#d6d3d1;--tm-ring:rgba(231,229,228,.32);--tm-soft:rgba(231,229,228,.13);--tm-glow:rgba(231,229,228,.22)}
+html[data-theme="dark"] #lrThemeCard .thmode[data-accent="magfab"]{--tm-c:#e879f9;--tm-c2:#f0abfc;--tm-ring:rgba(232,121,249,.32);--tm-soft:rgba(232,121,249,.13);--tm-glow:rgba(232,121,249,.22)}
+
+/* ── معاينات الجيل الثاني ── */
+/* 1. القائمة الجانبية المنزلقة */
+#lrThemeCard .thprev-drawer{
+  background:linear-gradient(150deg,#f4f1fb 0%,#e7e1f7 100%) !important;
+  border-color:rgba(124,58,237,.26) !important;
+  flex-direction:row !important;justify-content:flex-start !important;padding:0 !important;
+}
+#lrThemeCard .pv-dr-side{
+  width:36%;height:100%;display:flex;flex-direction:column;gap:4px;padding:6px 5px;
+  background:#fff;border-radius:0 11px 11px 0;
+  box-shadow:-4px 0 10px rgba(124,58,237,.16);
+}
+#lrThemeCard .pv-dr-side i{display:block;width:100%;height:6px;border-radius:99px;background:rgba(124,58,237,.18)}
+#lrThemeCard .pv-dr-side i.on{background:linear-gradient(90deg,#7c3aed,#8b5cf6)}
+#lrThemeCard .pv-dr-dim{flex:1;height:100%;display:flex;flex-direction:column;gap:5px;padding:8px 7px;background:rgba(124,58,237,.10)}
+#lrThemeCard .pv-dr-dim i{display:block;height:7px;border-radius:99px;background:rgba(124,58,237,.14)}
+#lrThemeCard .pv-dr-dim i.pv-sm{width:64%}
+html[data-theme="dark"] #lrThemeCard .thprev-drawer{background:linear-gradient(150deg,#191327 0%,#100b1a 100%) !important;border-color:rgba(167,139,250,.26) !important}
+html[data-theme="dark"] #lrThemeCard .pv-dr-side{background:#1d1730}
+
+/* 2. الوضع المكثف للمخزون */
+#lrThemeCard .thprev-compact{
+  background:linear-gradient(150deg,#faf3ee 0%,#f3e6dd 100%) !important;
+  border-color:rgba(194,65,12,.26) !important;
+  justify-content:center !important;gap:5px !important;
+}
+#lrThemeCard .pv-cp-row{display:block;height:7px;border-radius:4px;background:rgba(194,65,12,.16)}
+#lrThemeCard .pv-cp-row.on{background:linear-gradient(90deg,#c2410c,#ea580c)}
+#lrThemeCard .pv-cp-row.short{width:78%}
+#lrThemeCard .pv-cp-row.short2{width:56%}
+html[data-theme="dark"] #lrThemeCard .thprev-compact{background:linear-gradient(150deg,#1c120c 0%,#120b07 100%) !important;border-color:rgba(251,146,60,.26) !important}
+
+/* 3. الشاشة الشاملة */
+#lrThemeCard .thprev-immersive{
+  background:linear-gradient(150deg,#2c2926 0%,#191614 100%) !important;
+  border-color:rgba(231,229,228,.22) !important;
+  justify-content:flex-end !important;align-items:center !important;padding:0 !important;
+}
+#lrThemeCard .pv-im-body{position:absolute;inset:4px 6px 26px 6px;display:flex;flex-direction:column;gap:4px}
+#lrThemeCard .pv-im-body i{display:block;height:6px;border-radius:99px;background:rgba(231,229,228,.20)}
+#lrThemeCard .pv-im-body i:nth-child(2){width:70%}
+#lrThemeCard .pv-im-body i:nth-child(3){width:44%}
+#lrThemeCard .pv-im-pill{
+  position:relative;z-index:1;margin-bottom:4px;display:flex;align-items:center;gap:4px;
+  height:13px;padding:0 6px;border-radius:999px;background:#e7e5e4;
+  box-shadow:0 2px 6px rgba(0,0,0,.4);
+}
+#lrThemeCard .pv-im-pill i{display:block;width:16px;height:3px;border-radius:99px;background:#292524}
+#lrThemeCard .pv-im-pill b{font-size:8px;line-height:1;color:#292524}
+html[data-theme="dark"] #lrThemeCard .thprev-immersive{background:linear-gradient(150deg,#0c0a09 0%,#070606 100%) !important;border-color:rgba(231,229,228,.20) !important}
+
+/* 4. الزر المركزي البارز */
+#lrThemeCard .thprev-magfab{
+  background:linear-gradient(150deg,#fdf2fd 0%,#f7e2fa 100%) !important;
+  border-color:rgba(192,38,211,.24) !important;
+  justify-content:flex-end !important;padding:0 !important;
+}
+#lrThemeCard .pv-mf-body{position:absolute;inset:4px 6px 20px 6px;display:flex;flex-direction:column;gap:4px}
+#lrThemeCard .pv-mf-body i{display:block;height:6px;border-radius:99px;background:rgba(192,38,211,.13)}
+#lrThemeCard .pv-mf-body i.pv-sm{width:62%}
+#lrThemeCard .pv-mf-dock{
+  position:relative;z-index:1;width:100%;height:14px;
+  display:flex;align-items:center;justify-content:space-around;
+  background:#fff;border-radius:8px 8px 0 0;
+  box-shadow:0 -3px 8px rgba(192,38,211,.12);
+}
+#lrThemeCard .pv-mf-dock i{display:block;width:6px;height:6px;border-radius:50%;background:rgba(192,38,211,.28)}
+#lrThemeCard .pv-mf-dock .mf-fab{
+  width:22px;height:22px;margin-top:-10px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;line-height:1;font-weight:900;color:#fff;
+  background:linear-gradient(135deg,#701a75,#c026d3);
+  box-shadow:0 4px 10px rgba(192,38,211,.42);
+}
+html[data-theme="dark"] #lrThemeCard .thprev-magfab{background:linear-gradient(150deg,#190e1c 0%,#0f0812 100%) !important;border-color:rgba(232,121,249,.24) !important}
+html[data-theme="dark"] #lrThemeCard .pv-mf-dock{background:#1c1220}
+
+/* ═══ الهويات اللونية الكاملة — الجيل الثاني ═══ */
+body.lr-n7-drawer{
+  --n7-g1:#4c1d95;--n7-g2:#7c3aed;--n7-acc:#7c3aed;--n7-glow:rgba(124,58,237,.28);--n7-ring:rgba(124,58,237,.32);
+  --lg-brand:#4c1d95;--lg-brand2:#7c3aed;--lg-brandsoft:rgba(124,58,237,.10);--lg-pill:#4c1d95;
+  --lg-grad:linear-gradient(135deg,#7c3aed 0%,#4c1d95 100%);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(124,58,237,.10),transparent 60%),linear-gradient(168deg,#f7f5fc 0%,#ece6f7 100%);
+  --brand:#5b21b6;--brand2:#7c3aed;--brandsoft:#efe9fb;--h1:#2e1065;--h2:#7c3aed;--gold:#8b5cf6;
+}
+html[data-theme="dark"] body.lr-n7-drawer{
+  --brand:#a78bfa !important;--brand2:#c4b5fd !important;--brandsoft:rgba(167,139,250,.15) !important;
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(167,139,250,.10),transparent 62%),linear-gradient(168deg,#14101f 0%,#0e0b17 100%);
+}
+body.lr-n7-compact{
+  --n7-g1:#7c2d12;--n7-g2:#c2410c;--n7-acc:#c2410c;--n7-glow:rgba(194,65,12,.28);--n7-ring:rgba(194,65,12,.32);
+  --lg-brand:#7c2d12;--lg-brand2:#c2410c;--lg-brandsoft:rgba(194,65,12,.10);--lg-pill:#7c2d12;
+  --lg-grad:linear-gradient(135deg,#c2410c 0%,#7c2d12 100%);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(194,65,12,.09),transparent 60%),linear-gradient(168deg,#faf5f0 0%,#f2e7de 100%);
+  --brand:#9a3412;--brand2:#c2410c;--brandsoft:#f9e9e0;--h1:#431407;--h2:#c2410c;--gold:#ea580c;
+}
+html[data-theme="dark"] body.lr-n7-compact{
+  --brand:#fb923c !important;--brand2:#fdba74 !important;--brandsoft:rgba(251,146,60,.14) !important;
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(251,146,60,.10),transparent 62%),linear-gradient(168deg,#1a120c 0%,#120c08 100%);
+}
+body.lr-n7-immersive{
+  --n7-g1:#1c1917;--n7-g2:#44403c;--n7-acc:#57534e;--n7-glow:rgba(28,25,23,.30);--n7-ring:rgba(87,83,78,.30);
+  --lg-brand:#1c1917;--lg-brand2:#57534e;--lg-brandsoft:rgba(28,25,23,.08);--lg-pill:#1c1917;
+  --lg-grad:linear-gradient(135deg,#44403c 0%,#1c1917 100%);
+  --lg-bg:linear-gradient(168deg,#f5f5f4 0%,#e7e5e4 100%);
+  --brand:#292524;--brand2:#57534e;--brandsoft:#e7e5e4;--h1:#1c1917;--h2:#44403c;--gold:#78716c;
+}
+html[data-theme="dark"] body.lr-n7-immersive{
+  --brand:#e7e5e4 !important;--brand2:#d6d3d1 !important;--brandsoft:rgba(231,229,228,.12) !important;
+  --lg-bg:linear-gradient(168deg,#0c0a09 0%,#070606 100%);
+}
+body.lr-n7-magfab{
+  --n7-g1:#701a75;--n7-g2:#c026d3;--n7-acc:#c026d3;--n7-glow:rgba(192,38,211,.26);--n7-ring:rgba(192,38,211,.30);
+  --lg-brand:#701a75;--lg-brand2:#c026d3;--lg-brandsoft:rgba(192,38,211,.10);--lg-pill:#701a75;
+  --lg-grad:linear-gradient(135deg,#c026d3 0%,#701a75 100%);
+  --lg-bg:radial-gradient(900px 460px at 88% -8%,rgba(192,38,211,.09),transparent 60%),linear-gradient(168deg,#fcf5fd 0%,#f5e4f8 100%);
+  --brand:#86198f;--brand2:#c026d3;--brandsoft:#fbeaf9;--h1:#4a044e;--h2:#c026d3;--gold:#d946ef;
+}
+html[data-theme="dark"] body.lr-n7-magfab{
+  --brand:#e879f9 !important;--brand2:#f0abfc !important;--brandsoft:rgba(232,121,249,.14) !important;
+  --lg-bg:radial-gradient(900px 480px at 88% -8%,rgba(232,121,249,.10),transparent 62%),linear-gradient(168deg,#180f1c 0%,#100a13 100%);
+}
+
+/* إخفاء الشريط السفلي في نمطين فقط (القائمة الجانبية والشاشة الشاملة) — المكثف والزر المركزي يحتفظان بالشريط */
+body.lr-n7-drawer nav.tabs,
+body.lr-n7-immersive nav.tabs{display:none !important}
+body.lr-n7-drawer #app,
+body.lr-n7-immersive #app{padding-bottom:84px !important}
+
+/* ═══ 5) Drawer: زر القائمة الجانبية + الدرج المنزلق من جهة البداية ═══ */
+#lrDrawerBtn{
+  display:none;position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  z-index:35;height:46px;min-width:150px;max-width:72vw;padding:0 14px;border-radius:999px;
+  border:1px solid rgba(167,139,250,.42);
+  background:linear-gradient(135deg,#4c1d95,#7c3aed);color:#fff;
+  box-shadow:0 12px 28px rgba(76,29,149,.35);
+  font-family:inherit;font-size:12.5px;font-weight:800;
+  align-items:center;justify-content:center;gap:8px;cursor:pointer;
+}
+#lrDrawerBtn .dr-ic{font-size:15px;line-height:1}
+#lrDrawerBtn .dr-cur{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw}
+body.lr-n7-drawer #lrDrawerBtn{display:flex}
+
+#lrDrawerOverlay{
+  display:none;position:fixed;inset:0;z-index:60;
+  background:rgba(30,15,60,.46);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
+}
+#lrDrawerOverlay.open{display:block}
+#lrDrawerPanel{
+  position:absolute;top:0;right:0;bottom:0;
+  width:min(84vw,360px);max-width:88vw;
+  background:linear-gradient(180deg,#faf8fe,#efe9fa);
+  border-left:1px solid rgba(124,58,237,.30);
+  box-shadow:-18px 0 46px rgba(30,15,60,.28);
+  padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;gap:12px;overflow-y:auto;
+  animation:drIn .24s cubic-bezier(.22,1,.36,1);
+}
+@keyframes drIn{from{transform:translateX(105%)}to{transform:translateX(0)}}
+html[data-theme="dark"] #lrDrawerPanel{
+  background:linear-gradient(180deg,#1c1428,#120c1c);
+  border-left-color:rgba(167,139,250,.28);
+}
+.dr-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dr-title{font-size:14.5px;font-weight:900;color:var(--ink)}
+.dr-close{border:none;background:var(--chip);color:var(--ink);width:32px;height:32px;border-radius:50%;cursor:pointer;font-weight:900;font-size:16px}
+#lrDrawerList{display:flex;flex-direction:column;gap:7px}
+.dr-item{
+  display:flex;align-items:center;gap:11px;width:100%;
+  padding:12px;border-radius:14px;border:1px solid rgba(124,58,237,.18);
+  background:rgba(255,255,255,.85);color:var(--ink);
+  font-family:inherit;font-size:13.5px;font-weight:800;text-align:right;cursor:pointer;
+  transition:background .15s,transform .15s;
+}
+.dr-item:active{transform:scale(.985)}
+html[data-theme="dark"] .dr-item{background:rgba(255,255,255,.06);border-color:rgba(167,139,250,.20);color:#ede9fe}
+.dr-item.on{background:linear-gradient(135deg,#4c1d95,#7c3aed) !important;color:#fff !important;border-color:#8b5cf6 !important}
+.dr-item .di-ic{width:38px;height:38px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px;background:rgba(124,58,237,.12)}
+.dr-item.on .di-ic{background:rgba(255,255,255,.22)}
+.dr-note{margin:0;font-size:11px;color:var(--mut);text-align:center}
+
+/* ═══ 6) Immersive: كبسولة عائمة رفيعة تفتح القائمة الجانبية ═══ */
+#lrImmPill{
+  display:none;position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%);z-index:35;
+  height:44px;min-width:180px;max-width:84vw;padding:0 16px;border-radius:999px;
+  border:1px solid rgba(231,229,228,.30);
+  background:rgba(28,25,23,.94);color:#f5f5f4;
+  box-shadow:0 12px 28px rgba(0,0,0,.35);
+  font-family:inherit;font-size:12.5px;font-weight:800;
+  align-items:center;justify-content:center;gap:9px;cursor:pointer;
+}
+#lrImmPill .im-ic{font-size:14px;line-height:1}
+#lrImmPill .im-cur{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
+body.lr-n7-immersive #lrImmPill{display:flex}
+
+/* ═══ 7) MagFab: الزر المركزي البارز (نمط Material 3) — الشريط نفسه مع زر مرفوع ═══ */
+body.lr-n7-magfab nav.tabs{overflow:visible !important}
+body.lr-n7-magfab nav.tabs button.dockc{
+  width:60px !important;height:60px !important;border-radius:50% !important;
+  transform:translateY(-16px) !important;
+  background:linear-gradient(135deg,#701a75,#c026d3) !important;
+  color:#fff !important;
+  box-shadow:0 14px 30px rgba(192,38,211,.42),inset 0 1px 0 rgba(255,255,255,.25) !important;
+  border:3px solid rgba(255,255,255,.85) !important;
+}
+body.lr-n7-magfab nav.tabs button.dockc .ic{font-size:24px !important}
+body.lr-n7-magfab nav.tabs button.dockc .dl{color:#c026d3 !important;font-weight:900 !important}
+body.lr-n7-magfab nav.tabs button:not(.dockc).on{color:#c026d3}
+body.lr-n7-magfab nav.tabs button:not(.dockc).on .ic{background:rgba(192,38,211,.14);border-color:rgba(192,38,211,.35)}
+html[data-theme="dark"] body.lr-n7-magfab nav.tabs button.dockc{border-color:rgba(28,25,23,.85)}
+html[data-theme="dark"] body.lr-n7-magfab nav.tabs button.dockc .dl{color:#e879f9}
+
+/* ═══ 8) Compact: كثافة أعلى — بطاقات وصفوف أضيق ومسافات أصغر ═══ */
+body.lr-n7-compact #app{font-size:12.5px}
+body.lr-n7-compact .card{padding:12px 14px !important;margin-bottom:10px !important;border-radius:14px !important}
+body.lr-n7-compact nav.tabs{height:54px !important}
+body.lr-n7-compact #app header{padding-top:8px !important;padding-bottom:8px !important}
+body.lr-n7-compact .disp-note,
+body.lr-n7-compact p.hint{font-size:11px !important}
+</style>
 <script id="lrNav7js">
 /* ═══ ختم 134 — منطق أنماط التنقل المحسّنة: هوية بصرية + لمسات حسّية ═══ */
 (function () {
   "use strict";
   var NKEY = "ceram_nav7";
-  var MODES = ["float", "rail", "grid", "ctop", "obsidian", "bento", "split", "minimal"];
-  var IDS = { float: "layoutFloat", rail: "layoutRail", grid: "layoutGrid", ctop: "layoutCTop", obsidian: "layoutObsidian", bento: "layoutBento", split: "layoutSplit", minimal: "layoutMinimal" };
+  var MODES = ["float", "rail", "grid", "ctop", "obsidian", "bento", "split", "minimal", "drawer", "compact", "immersive", "magfab"];
+  var IDS = { float: "layoutFloat", rail: "layoutRail", grid: "layoutGrid", ctop: "layoutCTop", obsidian: "layoutObsidian", bento: "layoutBento", split: "layoutSplit", minimal: "layoutMinimal", drawer: "layoutDrawer", compact: "layoutCompact", immersive: "layoutImmersive", magfab: "layoutMagFab" };
   /* هوية كل نمط — لون شريط حالة الجهاز: c نهاري / d ليلي */
   var IDENT = { float:    { c: "#2563eb", d: "#60a5fa" },
                 rail:     { c: "#059669", d: "#34d399" },
@@ -9352,7 +9725,11 @@ html[data-theme="dark"] .cd-item:hover,html[data-theme="dark"] .cd-item.on{backg
                 obsidian: { c: "#1e293b", d: "#f59e0b" },
                 bento:    { c: "#9a6f2e", d: "#e0b973" },
                 split:    { c: "#0f3b5c", d: "#38bdf8" },
-                minimal:  { c: "#3f6212", d: "#a3e635" } };
+                minimal:  { c: "#3f6212", d: "#a3e635" },
+                drawer:   { c: "#7c3aed", d: "#a78bfa" },
+                compact:  { c: "#c2410c", d: "#fb923c" },
+                immersive:{ c: "#292524", d: "#e7e5e4" },
+                magfab:   { c: "#c026d3", d: "#e879f9" } };
   var busy = false;
   function q7(s) { return document.querySelector(s); }
   function lsG(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
