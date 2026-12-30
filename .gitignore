@@ -18,3 +18,6 @@ __pycache__/
 .DS_Store
 *.log
 *.tmp
+
+# ناتج بناء الواجهة الثابتة (Cloudflare Pages)
+dist/

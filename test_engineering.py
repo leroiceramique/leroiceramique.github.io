@@ -422,3 +422,14 @@ def test_backup_retention_gfs():
     assert "backups/backup_2026-11-15_17-00.json" in keep
     assert "backups/backup_2026-08-01_17-00.json" not in keep
     assert "backups/notes.json" not in keep
+
+
+def test_build_static_allowlist_never_publishes_server():
+    # P2: نشر جذر المستودع على Cloudflare كان سيعرّض bot.py والوثائق —
+    # قائمة السماح واجهة فقط، ولا ملف خادم أو سر فيها أبداً
+    import build_static
+    for name in build_static.ALLOWLIST:
+        assert name not in ("bot.py", ".env", "AGENTS.md", "render.yaml"), name
+        assert not name.endswith((".py", ".md", ".toml", ".yml")), name
+    assert "index.html" in build_static.ALLOWLIST
+    assert "version.json" in build_static.ALLOWLIST

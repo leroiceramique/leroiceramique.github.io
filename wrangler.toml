@@ -1,0 +1,4 @@
+# P2 — Cloudflare Pages: يُبنى dist بقائمة سماح، لا يُنشر جذر المستودع.
+name = "leroiceramique"
+compatibility_date = "2026-12-30"
+pages_build_output_dir = "dist"
