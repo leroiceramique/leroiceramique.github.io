@@ -433,3 +433,14 @@ def test_build_static_allowlist_never_publishes_server():
         assert not name.endswith((".py", ".md", ".toml", ".yml")), name
     assert "index.html" in build_static.ALLOWLIST
     assert "version.json" in build_static.ALLOWLIST
+
+
+def test_frontend_drift_ratchet():
+    # P3: انجراف الواجهتين ينقص فقط — زيادة عن خط الأساس تعني إصلاحاً
+    # وصل لواجهة ولم يصل للأخرى
+    import check_frontend_drift as drift
+    r = drift.drift_report(_read("index.html"), _read("pwa.html"))
+    assert len(r["drifted"]) <= drift.BASELINE_DRIFTED, \
+        "انجراف جديد: " + ", ".join(r["drifted"][:10])
+    assert len(r["only_pwa"]) <= drift.BASELINE_ONLY_PWA, \
+        "دوال ويب بلا نظير تطبيق: " + ", ".join(r["only_pwa"])
