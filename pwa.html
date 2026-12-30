@@ -4858,7 +4858,7 @@ async function pollNotifs() {
 }
 function startNotifPolling() {
   stopNotifPolling();
-  S.notif.timer = setInterval(pollNotifs, 20000);
+  S.notif.timer = setInterval(pollNotifs, 60000);
   pollNotifs();
 }
 function stopNotifPolling() {
@@ -4874,7 +4874,7 @@ document.addEventListener("visibilitychange", () => {
     if (S.notif.timer) { clearInterval(S.notif.timer); S.notif.timer = null; }
   } else {
     try { pollNotifs(); } catch (e) {}
-    if (!S.notif.timer) S.notif.timer = setInterval(pollNotifs, 20000);
+    if (!S.notif.timer) S.notif.timer = setInterval(pollNotifs, 60000);
   }
 });
 function webNotifAllowed() {
@@ -5514,7 +5514,7 @@ try {
     history.replaceState(null, "", location.pathname);
   }
 } catch (e) {}
-setInterval(checkAppUpdate, 300000);  /* كل 5 دقائق */
+setInterval(function(){ if(!document.hidden) checkAppUpdate(); }, 900000);  /* كل 5 دقائق */
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) checkAppUpdate();  /* فحص لحظة العودة للتطبيق */
 });

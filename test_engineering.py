@@ -368,3 +368,57 @@ def test_usrrow_self_by_row_identity():
     for fname in ("index.html", "pwa.html"):
         src = _read(fname)
         assert "u.id === S.user.id" in src, "مقارنة هوية الصف مفقودة في " + fname
+
+
+# ── P1: حماية الحصص المجانية ──────────────────────────────────────────
+def test_quota_level_thresholds():
+    assert bot._quota_level(0) == "ok"
+    assert bot._quota_level(69.9) == "ok"
+    assert bot._quota_level(70) == "warn"
+    assert bot._quota_level(89.9) == "warn"
+    assert bot._quota_level(90) == "critical"
+
+
+def test_keepalive_window():
+    assert bot._keepalive_window_open(7, 7, 20)
+    assert bot._keepalive_window_open(19, 7, 20)
+    assert not bot._keepalive_window_open(20, 7, 20)
+    assert not bot._keepalive_window_open(3, 7, 20)
+    assert bot._keepalive_window_open(23, 22, 6)   # نافذة تعبر منتصف الليل
+    assert bot._keepalive_window_open(5, 22, 6)
+    assert not bot._keepalive_window_open(12, 22, 6)
+
+
+def test_daily_backup_slot_catchup():
+    import datetime as _dt
+    tz = _dt.timezone(_dt.timedelta(hours=1))
+    assert bot._daily_backup_slot(_dt.datetime(2026, 12, 30, 18, tzinfo=tz), 17) == "2026-12-30_17"
+    assert bot._daily_backup_slot(_dt.datetime(2026, 12, 30, 8, tzinfo=tz), 17) == "2026-12-29_17"
+    assert bot._daily_backup_slot(_dt.datetime(2026, 1, 1, 0, tzinfo=tz), 17) == "2025-12-31_17"
+
+
+def test_watchdog_lets_neon_sleep():
+    assert bot._watchdog_sleep_seconds(False, 0) == 900
+    assert bot._watchdog_sleep_seconds(False, 7) == 900
+    assert bot._watchdog_sleep_seconds(False, 8) == 21600
+    assert bot._watchdog_sleep_seconds(True, 0) == 21600
+
+
+def test_backup_retention_gfs():
+    import datetime as _dt
+    today = _dt.date(2026, 12, 30)
+    paths = [
+        "backups/backup_2026-12-30_17-00.json",
+        "backups/backup_2026-12-30_09-00.json",   # نفس اليوم — الأحدث فقط يبقى يومياً
+        "backups/backup_2026-12-29_17-00.json",
+        "backups/backup_2026-12-20_17-00.json",   # أسبوعي
+        "backups/backup_2026-11-15_17-00.json",   # شهري
+        "backups/backup_2026-08-01_17-00.json",   # أقدم من 3 أشهر — يُحذف
+        "backups/notes.json",                      # بلا تاريخ — لا يُحتفظ به
+    ]
+    keep = bot._backup_retention_keep(paths, today=today)
+    assert "backups/backup_2026-12-30_17-00.json" in keep
+    assert "backups/backup_2026-12-29_17-00.json" in keep
+    assert "backups/backup_2026-11-15_17-00.json" in keep
+    assert "backups/backup_2026-08-01_17-00.json" not in keep
+    assert "backups/notes.json" not in keep
