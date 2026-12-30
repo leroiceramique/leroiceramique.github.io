@@ -1,0 +1,4 @@
+# P2 fix — Cloudflare Pages only (GitHub Pages and Render ignore this file).
+# pwa.html is the server-served variant; on static hosting the root is the entry.
+/pwa.html / 302
+/pwa / 302

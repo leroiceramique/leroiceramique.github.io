@@ -15,7 +15,8 @@ DIST = ROOT / "dist"
 # فقط ما تحتاجه الواجهة في المتصفح. أي ملف جديد للواجهة يُضاف هنا عمداً.
 ALLOWLIST = [
     "index.html",
-    "pwa.html",
+    # pwa.html ليست هنا عمداً: هي نسخة الخادم على Render، ومدخل Cloudflare
+    # هو الجذر فقط — _redirects يحوّل /pwa.html إلى / حتى لا تكون مدخلاً مضللاً.
     "sw.js",
     "version.json",
     "manifest.webmanifest",
@@ -23,6 +24,7 @@ ALLOWLIST = [
     "app_version.json",
     "app_latest.apk",
     "_headers",
+    "_redirects",
 ]
 
 
