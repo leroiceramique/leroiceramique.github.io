@@ -1,0 +1,54 @@
+name: engineering-checks
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engineering-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: تثبيت متطلبات الخادم + أداة الاختبار
+        run: pip install -r requirements.txt pytest
+      - name: تجميع الخادم والأدوات (py_compile)
+        run: python -m py_compile bot.py bump_stamp.py verify_backup.py check_inline_js.py check_integration_compat.py
+      - name: توافق عقد التكامل
+        run: python check_integration_compat.py .
+      - name: فحص أسرار (لا مفاتيح في الكود)
+        run: |
+          python - <<'EOF'
+          import re, sys
+          src = open("bot.py", encoding="utf-8").read()
+          hits = []
+          for pat, label in [
+              (r"(postgres(?:ql)?://[^\s\"'<>]+:[^@\s\"'<>]+@)[^\s\"'<>]+", "رابط قاعدة بكلمة مرور حرفية"),
+              (r"(AKIA[0-9A-Z]{16})", "مفتاح AWS"),
+              (r"(sk-[A-Za-z0-9]{20,})", "مفتاح OpenAI/واجهة متوافقة"),
+              (r"(ghp_[A-Za-z0-9]{30,})", "توكن GitHub"),
+              (r"\b(\d{10}:[A-Za-z0-9_-]{35})\b", "توكن بوت تلغرام"),
+          ]:
+              for m in re.finditer(pat, src):
+                  hits.append(label + ": " + m.group(0)[:30] + "…")
+          if hits:
+              print("\n".join(hits[:20]))
+              sys.exit("أسرار داخل الكود — احذفها وضَعها في متغيرات البيئة")
+          print("✅ لا أسرار في الكود")
+          EOF
+      - name: تشغيل الاختبارات الهندسية
+        run: python -m pytest -q test_engineering.py
+      - name: توافق الأختام
+        run: python bump_stamp.py --check
+      - name: تركيب سكربتات الواجهتين
+        run: python check_inline_js.py index.html pwa.html
+        
