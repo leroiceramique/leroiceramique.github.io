@@ -433,6 +433,10 @@ def test_build_static_allowlist_never_publishes_server():
         assert not name.endswith((".py", ".md", ".toml", ".yml")), name
     assert "index.html" in build_static.ALLOWLIST
     assert "version.json" in build_static.ALLOWLIST
+    # pwa.html نسخة خادم — لا تُنشر ثابتة، والتحويل يقود للجذر
+    assert "pwa.html" not in build_static.ALLOWLIST
+    assert "_redirects" in build_static.ALLOWLIST
+    assert len(build_static.ALLOWLIST) == 9
 
 
 def test_frontend_drift_ratchet():
