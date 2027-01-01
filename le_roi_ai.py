@@ -10,6 +10,12 @@
 عبر AI_API_KEY / AI_API_BASE / AI_MODEL من البيئة. بلا مفتاح لا يوجد
 «عقل كلمات مفتاحية» متنكر — المحادثة تقول ذلك صراحة وتبقى الأدوات
 القرائية (السجل/الذاكرة/الفهرس) متاحة عبر مساراتها.
+
+ختم 146: مزود احتياطي مجاني تلقائي (افتراضياً Groq) عبر
+AI_FALLBACK_API_KEY / AI_FALLBACK_API_BASE / AI_FALLBACK_MODEL —
+عند نفاد حصة الأساسي (429) أو موت مفتاحه (401/403) أو عطله
+(5xx/شبكة) يخدم الاحتياطي نفس الطلب دون أن يشعر المستخدم، مع
+تهدئة 30 دقيقة للأساسي بعد 429. بلا مفتاح احتياطي السلوك كما كان.
 """
 import asyncio
 import base64
@@ -168,7 +174,8 @@ class OpenAICompatibleProvider:
     """
 
     def __init__(self, api_key=None, base=None, model=None, timeout=60,
-                 sleep=None, transport=None):
+                 sleep=None, transport=None, label=None,
+                 transcribe_model=None):
         self.api_key = (api_key if api_key is not None
                         else os.getenv("AI_API_KEY", "")).strip()
         self.base = (base or os.getenv(
@@ -180,6 +187,24 @@ class OpenAICompatibleProvider:
         # نقل قابل للحقن للاختبارات: async (url, headers, payload)
         # -> (status, dict|str). الإنتاج None = aiohttp.
         self._transport = transport
+        # اسم قصير للمزود للسجل/الاستهلاك فقط — لا مفتاح فيه أبداً
+        self.label = label or self._derive_label()
+        self.transcribe_model = (
+            transcribe_model
+            or os.getenv("AI_FALLBACK_TRANSCRIBE_MODEL", "")
+            or "whisper-large-v3-turbo").strip()
+        # آخر خدمة ناجحة {provider, model} لحساب الاستهلاك
+        self.last_served = None
+
+    def _derive_label(self):
+        base = (self.base or "").lower()
+        if "generativelanguage.googleapis.com" in base:
+            return "gemini"
+        if "groq.com" in base:
+            return "groq"
+        if "z.ai" in base or "bigmodel" in base:
+            return "zai"
+        return "primary"
 
     @property
     def configured(self):
@@ -189,22 +214,33 @@ class OpenAICompatibleProvider:
     def is_gemini(self):
         return "generativelanguage.googleapis.com" in (self.base or "")
 
-    async def chat(self, messages, tools):
+    @property
+    def is_groq(self):
+        return "groq.com" in (self.base or "")
+
+    @property
+    def can_transcribe(self):
+        return self.configured and (self.is_gemini or self.is_groq)
+
+    async def chat(self, messages, tools, attempts=2):
         if not self.configured:
             raise ProviderError("AI_API_KEY غير مضبوط على الخادم.")
         last = None
-        for attempt in (1, 2):
+        for attempt in range(1, max(1, attempts) + 1):
             try:
-                return await self._call(messages, tools)
+                out = await self._call(messages, tools)
+                out["provider"] = self.label
+                self.last_served = {"provider": self.label,
+                                    "model": out.get("model") or self.model}
+                return out
             except ProviderError as e:
                 last = e
-                if not e.transient or attempt == 2:
+                if not e.transient or attempt >= attempts:
                     raise
                 await self._sleep(1.5)
         raise last
 
     async def _call(self, messages, tools):
-        import aiohttp
         payload = {"model": self.model, "temperature": 0.3,
                    "max_tokens": 1500, "messages": messages}
         if tools:
@@ -227,6 +263,7 @@ class OpenAICompatibleProvider:
                     transient=status in (408, 429) or status >= 500,
                     detail=txt)
             return self._parse_chat(data)
+        import aiohttp
         timeout = aiohttp.ClientTimeout(total=self.timeout)
         try:
             async with aiohttp.ClientSession(timeout=timeout) as sess:
@@ -294,10 +331,13 @@ class OpenAICompatibleProvider:
     async def transcribe(self, audio_bytes, mime):
         if not self.configured:
             raise ProviderError("AI_API_KEY غير مضبوط على الخادم.")
+        if self.is_groq:
+            return await self._transcribe_whisper(audio_bytes, mime)
         if not self.is_gemini:
             raise ProviderError(
                 "التفريغ الصوتي الخادمي يحتاج إعداد Gemini "
-                "(AI_API_BASE على generativelanguage.googleapis.com).")
+                "(AI_API_BASE على generativelanguage.googleapis.com) "
+                "أو مزوداً احتياطياً Groq بمفتاح AI_FALLBACK_API_KEY.")
         native = re.sub(r"/v1beta/openai$", "/v1beta", self.base)
         url = "%s/models/%s:generateContent" % (native, self.model)
         payload = {"contents": [{"parts": [
@@ -352,7 +392,284 @@ class OpenAICompatibleProvider:
             raise ProviderError("رد تفريغ غير مفهوم من المزود.")
         if not text:
             raise ProviderError("لم يُسمع كلام واضح في التسجيل.")
+        self.last_served = {"provider": self.label, "model": self.model}
         return text
+
+    async def _transcribe_whisper(self, audio_bytes, mime):
+        """تفريغ Groq Whisper (ختم 146) — multipart على
+        /audio/transcriptions بنفس مفتاح الاحتياطي. الصوت لا يُحفظ."""
+        ext = {"audio/webm": "webm", "audio/mp4": "m4a",
+               "audio/ogg": "ogg", "audio/wav": "wav",
+               "audio/mpeg": "mp3", "audio/aac": "aac",
+               "audio/flac": "flac"}.get(mime, "webm")
+        form = {"model": self.transcribe_model, "language": "ar",
+                "prompt": "دارجة جزائرية وعربية وفرنسية، أسماء منتجات "
+                          "سيراميك كما نُطقت تماماً.",
+                "response_format": "json",
+                "file": ("audio." + ext, audio_bytes, mime)}
+        url = self.base + "/audio/transcriptions"
+        headers = {"Authorization": "Bearer " + self.api_key}
+        if self._transport is not None:
+            status, data = await self._transport(url, headers, form)
+            if status >= 300:
+                txt = _scrub_provider_text(
+                    data if isinstance(data, str)
+                    else json.dumps(data, ensure_ascii=False),
+                    self.api_key)
+                log.warning("AI whisper HTTP %d: %s", status, txt)
+                raise ProviderError(
+                    "مزود الذكاء الاصطناعي رد بخطأ HTTP %d" % status,
+                    status=status,
+                    transient=status in (408, 429) or status >= 500,
+                    detail=txt)
+        else:
+            import aiohttp
+            fd = aiohttp.FormData()
+            for k, v in form.items():
+                if k == "file":
+                    fd.add_field("file", v[1], filename=v[0],
+                                 content_type=v[2])
+                else:
+                    fd.add_field(k, v)
+            timeout = aiohttp.ClientTimeout(total=self.timeout)
+            try:
+                async with aiohttp.ClientSession(timeout=timeout) as sess:
+                    async with sess.post(url, headers=headers,
+                                         data=fd) as resp:
+                        if resp.status >= 300:
+                            txt = _scrub_provider_text(
+                                await resp.text(), self.api_key)
+                            log.warning("AI whisper HTTP %d: %s",
+                                        resp.status, txt)
+                            raise ProviderError(
+                                "مزود الذكاء الاصطناعي رد بخطأ HTTP %d"
+                                % resp.status,
+                                status=resp.status,
+                                transient=resp.status in (408, 429)
+                                or resp.status >= 500,
+                                detail=txt)
+                        data = await resp.json()
+            except ProviderError:
+                raise
+            except Exception as e:
+                raise ProviderError(
+                    "تعذر الوصول إلى مزود الذكاء الاصطناعي: "
+                    + type(e).__name__, transient=True)
+        text = str((data or {}).get("text") or "").strip() \
+            if isinstance(data, dict) else ""
+        if not text:
+            raise ProviderError("لم يُسمع كلام واضح في التسجيل.")
+        self.last_served = {"provider": self.label,
+                            "model": self.transcribe_model}
+        return text
+
+
+# ── سلسلة المزودين: أساسي + احتياطي مجاني (ختم 146) ──
+
+def _fallback_eligible(err):
+    """أخطاء تستحق تجربة الاحتياطي: نفاد حصة 429، مفتاح ميت
+    401/403، عطل مزود 5xx، مهلة/شبكة. لا 400 — خطأ في الطلب
+    نفسه سيتكرر غالباً عند الاحتياطي ويخفي علة حقيقية."""
+    if not isinstance(err, ProviderError):
+        return False
+    if err.status in (401, 403, 429):
+        return True
+    if err.status is not None and err.status >= 500:
+        return True
+    return err.status is None and err.transient
+
+
+class FallbackProvider:
+    """يغلّف مزودين بواجهة المزود نفسها (chat/transcribe/configured).
+
+    بلا مفتاح احتياطي مضبوط يتصرف كالأساسي حرفياً. عند 429 من
+    الأساسي يدخل تهدئة (افتراضياً 30 دقيقة) تذهب فيها الطلبات
+    مباشرة للاحتياطي، ثم يُجرَّب الأساسي من جديد بعدها. التبديل
+    صامت للمستخدم؛ يُسجَّل في اللوغ ويُحسب الاستهلاك على من خدم.
+    """
+
+    def __init__(self, primary, fallback=None, cooldown_seconds=1800,
+                 clock=None):
+        self.primary = primary
+        self.fallback = fallback
+        self.cooldown_seconds = cooldown_seconds
+        self._clock = clock or time.monotonic
+        self._cooldown_until = 0.0
+        self.last_served = None
+
+    @property
+    def _fb(self):
+        fb = self.fallback
+        return fb if fb is not None and getattr(fb, "configured",
+                                                False) else None
+
+    @property
+    def configured(self):
+        return bool(getattr(self.primary, "configured", False)
+                    or self._fb is not None)
+
+    @property
+    def model(self):
+        return getattr(self.primary, "model", None)
+
+    @property
+    def label(self):
+        return getattr(self.primary, "label", "primary")
+
+    @property
+    def fallback_configured(self):
+        return self._fb is not None
+
+    @property
+    def fallback_model(self):
+        return getattr(self.fallback, "model", None)
+
+    @property
+    def is_gemini(self):
+        return bool(getattr(self.primary, "is_gemini", False))
+
+    @property
+    def can_transcribe(self):
+        if getattr(self.primary, "can_transcribe", False):
+            return True
+        fb = self._fb
+        return bool(fb is not None
+                    and getattr(fb, "can_transcribe", False))
+
+    @property
+    def in_cooldown(self):
+        return self._clock() < self._cooldown_until
+
+    def _both_failed(self, first, second):
+        detail = " | ".join(d for d in (getattr(first, "detail", ""),
+                                        getattr(second, "detail", ""))
+                            if d)[:300]
+        return ProviderError(
+            "مزودا الذكاء الاصطناعي (الأساسي والاحتياطي) غير "
+            "متاحين الآن",
+            status=getattr(second, "status", None)
+            or getattr(first, "status", None),
+            transient=True, detail=detail)
+
+    async def chat(self, messages, tools):
+        fb = self._fb
+        if fb is None:
+            out = await self.primary.chat(messages, tools)
+            self.last_served = getattr(self.primary, "last_served", None)
+            return out
+        if not getattr(self.primary, "configured", False):
+            out = await fb.chat(messages, tools, attempts=1)
+            self.last_served = getattr(fb, "last_served", None)
+            return out
+        if self.in_cooldown:
+            try:
+                out = await fb.chat(messages, tools, attempts=1)
+                self.last_served = getattr(fb, "last_served", None)
+                return out
+            except ProviderError as fb_err:
+                # الاحتياطي سقط أثناء التهدئة: جرّب الأساسي مرة —
+                # ربما عادت حصته — وإلا خطأ عربي واحد بالاثنين
+                try:
+                    out = await self.primary.chat(messages, tools,
+                                                  attempts=1)
+                    self._cooldown_until = 0.0
+                    self.last_served = getattr(self.primary,
+                                               "last_served", None)
+                    return out
+                except ProviderError as prim_err:
+                    raise self._both_failed(prim_err, fb_err)
+        try:
+            # محاولة واحدة عند الأساسي: الاحتياطي هو إعادة المحاولة،
+            # وتكرار 429 يهدر حصة بلا فائدة
+            out = await self.primary.chat(messages, tools, attempts=1)
+            self.last_served = getattr(self.primary, "last_served", None)
+            return out
+        except ProviderError as prim_err:
+            if not _fallback_eligible(prim_err):
+                raise
+            if prim_err.status == 429:
+                self._cooldown_until = self._clock() \
+                    + self.cooldown_seconds
+            log.warning("AI primary %s failed (HTTP %s) — fallback %s "
+                        "serves", self.label, prim_err.status,
+                        getattr(fb, "label", "fallback"))
+            try:
+                out = await fb.chat(messages, tools, attempts=1)
+            except ProviderError as fb_err:
+                raise self._both_failed(prim_err, fb_err)
+            self.last_served = getattr(fb, "last_served", None)
+            return out
+
+    async def transcribe(self, audio_bytes, mime):
+        fb = self._fb
+        prim_can = getattr(self.primary, "can_transcribe", False)
+        fb_can = fb is not None and getattr(fb, "can_transcribe", False)
+        if fb is None or not fb_can:
+            text = await self.primary.transcribe(audio_bytes, mime)
+            self.last_served = getattr(self.primary, "last_served", None)
+            return text
+        if not prim_can or self.in_cooldown:
+            try:
+                text = await fb.transcribe(audio_bytes, mime)
+                self.last_served = getattr(fb, "last_served", None)
+                return text
+            except ProviderError as fb_err:
+                if not prim_can:
+                    raise
+                try:
+                    text = await self.primary.transcribe(audio_bytes,
+                                                         mime)
+                    self._cooldown_until = 0.0
+                    self.last_served = getattr(self.primary,
+                                               "last_served", None)
+                    return text
+                except ProviderError as prim_err:
+                    raise self._both_failed(prim_err, fb_err)
+        try:
+            text = await self.primary.transcribe(audio_bytes, mime)
+            self.last_served = getattr(self.primary, "last_served", None)
+            return text
+        except ProviderError as prim_err:
+            if not _fallback_eligible(prim_err):
+                raise
+            if prim_err.status == 429:
+                self._cooldown_until = self._clock() \
+                    + self.cooldown_seconds
+            log.warning("AI transcribe primary %s failed (HTTP %s) — "
+                        "fallback %s serves", self.label,
+                        prim_err.status, getattr(fb, "label", "fallback"))
+            try:
+                text = await fb.transcribe(audio_bytes, mime)
+            except ProviderError as fb_err:
+                raise self._both_failed(prim_err, fb_err)
+            self.last_served = getattr(fb, "last_served", None)
+            return text
+
+
+def provider_from_env(primary_key=None, primary_base=None,
+                      primary_model=None, transport=None,
+                      fallback_transport=None, clock=None,
+                      fallback_key=None, fallback_base=None,
+                      fallback_model=None):
+    """يبني سلسلة المزودين من البيئة: أساسي AI_* + احتياطي
+    AI_FALLBACK_* (افتراضياً Groq المجاني). بلا مفتاح احتياطي
+    يرجع الأساسي وحده بسلوكه القائم حرفياً."""
+    primary = OpenAICompatibleProvider(
+        api_key=primary_key, base=primary_base, model=primary_model,
+        transport=transport)
+    fb_key = (fallback_key if fallback_key is not None
+              else os.getenv("AI_FALLBACK_API_KEY", "")).strip()
+    if not fb_key:
+        return primary
+    fallback = OpenAICompatibleProvider(
+        api_key=fb_key,
+        base=fallback_base or os.getenv(
+            "AI_FALLBACK_API_BASE", "https://api.groq.com/openai/v1"),
+        model=fallback_model or os.getenv(
+            "AI_FALLBACK_MODEL", "openai/gpt-oss-120b"),
+        transport=fallback_transport if fallback_transport is not None
+        else transport)
+    return FallbackProvider(primary, fallback, clock=clock)
 
 
 def normalize_audio_mime(mime):
@@ -407,6 +724,8 @@ SCHEMA_STATEMENTS = [
         id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL, model TEXT,
         prompt_tokens INTEGER, completion_tokens INTEGER,
         total_tokens INTEGER, created_at TIMESTAMPTZ DEFAULT NOW())""",
+    # ختم 146: أي مزود خدم فعلاً (أساسي/احتياطي) لعدّ الحصة اليومية
+    "ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS provider TEXT",
     "CREATE INDEX IF NOT EXISTS idx_ai_messages_conv "
     "ON ai_messages(conversation_id, id)",
     "CREATE INDEX IF NOT EXISTS idx_ai_memory_user "
@@ -651,16 +970,34 @@ class PostgresStore:
                 return cur.rowcount == 1
         return self._run(go)
 
-    def usage_add(self, user_id, model, usage):
+    def usage_add(self, user_id, model, usage, provider=None):
         def go(conn):
             with conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO ai_usage (user_id, model, prompt_tokens,"
-                    " completion_tokens, total_tokens) VALUES (%s,%s,%s,%s,%s)",
-                    (user_id, model, usage.get("prompt_tokens"),
-                     usage.get("completion_tokens"),
-                     usage.get("total_tokens")))
+                    " completion_tokens, total_tokens, provider)"
+                    " VALUES (%s,%s,%s,%s,%s,%s)",
+                    (user_id, model, (usage or {}).get("prompt_tokens"),
+                     (usage or {}).get("completion_tokens"),
+                     (usage or {}).get("total_tokens"), provider))
                 return True
+        return self._run(go)
+
+    def usage_today(self):
+        """طلبات اليوم (بتوقيت الجزائر) لكل مزود/موديل — رؤية حصة."""
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COALESCE(provider, 'primary') AS provider,"
+                    " model, COUNT(*) AS requests,"
+                    " COALESCE(SUM(total_tokens), 0) AS total_tokens"
+                    " FROM ai_usage WHERE created_at >="
+                    " (date_trunc('day', NOW() AT TIME ZONE"
+                    "   'Africa/Algiers')"
+                    "  AT TIME ZONE 'Africa/Algiers')"
+                    " GROUP BY provider, model"
+                    " ORDER BY requests DESC")
+                return self._rows(cur)
         return self._run(go)
 
     # قراءة منتجات حقيقية
@@ -860,9 +1197,21 @@ class MemoryStore:
         p["status"] = status
         return True
 
-    def usage_add(self, user_id, model, usage):
-        self.usage.append({"user_id": user_id, "model": model, **usage})
+    def usage_add(self, user_id, model, usage, provider=None):
+        self.usage.append({"user_id": user_id, "model": model,
+                           "provider": provider, **(usage or {})})
         return True
+
+    def usage_today(self):
+        out = {}
+        for u in self.usage:
+            key = (u.get("provider") or "primary", u.get("model"))
+            row = out.setdefault(key, {"provider": key[0],
+                                       "model": key[1], "requests": 0,
+                                       "total_tokens": 0})
+            row["requests"] += 1
+            row["total_tokens"] += u.get("total_tokens") or 0
+        return sorted(out.values(), key=lambda r: -r["requests"])
 
     def get_product(self, pid):
         p = self.products.get(pid)
@@ -1077,10 +1426,24 @@ class LeRoiBrain:
                         "reason": None if allowed else
                         "لا تملك صلاحية هذه الأداة."})
         out.extend(UNAVAILABLE_TOOLS)
+        try:
+            self.store.ensure_tables()
+            usage_today = self.store.usage_today()
+        except Exception:
+            usage_today = []
         return {"ok": True, "tools": out,
                 "provider_configured": bool(
                     getattr(self.provider, "configured", False)),
-                "model": getattr(self.provider, "model", None)}
+                "model": getattr(self.provider, "model", None),
+                "provider": getattr(self.provider, "label", None),
+                "fallback_configured": bool(
+                    getattr(self.provider, "fallback_configured", False)),
+                "fallback_model": getattr(self.provider,
+                                          "fallback_model", None),
+                "primary_in_cooldown": bool(
+                    getattr(self.provider, "in_cooldown", False)),
+                # ختم 146: استهلاك اليوم لكل مزود/موديل لمتابعة الحصة
+                "usage_today": usage_today}
 
     def _provider_tools(self, user):
         pm = self.perms(user)
@@ -1558,12 +1921,16 @@ class LeRoiBrain:
             return {"ok": False,
                     "error": "مفتاح الذكاء الاصطناعي غير مضبوط على "
                              "الخادم (AI_API_KEY في Render)."}
-        if not getattr(self.provider, "is_gemini", False):
+        can_tr = getattr(self.provider, "can_transcribe",
+                         getattr(self.provider, "is_gemini", False))
+        if not can_tr:
             return {"ok": False,
                     "error": "التفريغ الصوتي الخادمي يحتاج إعداد Gemini "
                              "في Render (AI_API_BASE على "
                              "generativelanguage.googleapis.com وAI_MODEL "
-                             "موديل Gemini). اكتب رسالتك نصاً الآن."}
+                             "موديل Gemini) أو مزوداً احتياطياً Groq "
+                             "بمفتاح AI_FALLBACK_API_KEY. اكتب رسالتك "
+                             "نصاً الآن."}
         norm_mime = normalize_audio_mime(mime)
         if norm_mime is None:
             return {"ok": False,
@@ -1590,6 +1957,17 @@ class LeRoiBrain:
             return {"ok": False,
                     "error": "تعذر تفريغ الصوت الآن (%s%s). اكتب "
                              "رسالتك نصاً." % (e, detail)}
+        served = getattr(self.provider, "last_served", None) or {}
+        try:
+            await asyncio.to_thread(
+                self.store.ensure_tables)
+            await asyncio.to_thread(
+                self.store.usage_add, user["id"],
+                served.get("model")
+                or getattr(self.provider, "model", None), {},
+                served.get("provider"))
+        except Exception:
+            pass
         return {"ok": True, "transcript": text}
 
     # ── المحادثة ──
@@ -1667,6 +2045,14 @@ class LeRoiBrain:
                            "باختصار وبنفس لغته، دون طلب أدوات جديدة."}]
                     try:
                         resp2 = await self.provider.chat(plain, [])
+                        try:
+                            await asyncio.to_thread(
+                                self.store.usage_add, user["id"],
+                                resp2.get("model"),
+                                resp2.get("usage") or {},
+                                resp2.get("provider"))
+                        except Exception:
+                            pass
                         if (resp2.get("content") or "").strip():
                             reply = resp2["content"]
                             break
@@ -1677,14 +2063,16 @@ class LeRoiBrain:
                          "(%s%s). لم يُنفذ شيء جديد؛ حاول بعد قليل أو "
                          "استعمل وظائف التطبيق اليدوية." % (e, detail))
                 break
+            # ختم 146: صف استهلاك لكل نداء مزود ناجح حتى بلا توكنات
+            # معادة — عدّ طلبات اليوم لكل مزود/موديل لمتابعة الحصة،
+            # والموديل المسجل هو من خدم فعلاً (أساسي أو احتياطي)
             usage = resp.get("usage") or {}
-            if any(usage.get(k) is not None for k in usage):
-                try:
-                    await asyncio.to_thread(
-                        self.store.usage_add, user["id"],
-                        resp.get("model"), usage)
-                except Exception:
-                    pass
+            try:
+                await asyncio.to_thread(
+                    self.store.usage_add, user["id"],
+                    resp.get("model"), usage, resp.get("provider"))
+            except Exception:
+                pass
             calls = resp.get("tool_calls") or []
             if not calls:
                 reply = resp.get("content") or ""
