@@ -12,6 +12,8 @@
 القرائية (السجل/الذاكرة/الفهرس) متاحة عبر مساراتها.
 """
 import asyncio
+import base64
+import copy
 import difflib
 import json
 import logging
@@ -138,10 +140,24 @@ def palette_boxes(factor, palettes):
 # ───────────────────────── طبقة المزود ─────────────────────────
 
 class ProviderError(Exception):
-    def __init__(self, message, status=None, transient=False):
+    def __init__(self, message, status=None, transient=False, detail=""):
         super().__init__(message)
         self.status = status
         self.transient = transient
+        # سبب قصير من جسم رد المزود (منقّى من أي مفتاح) للتشخيص فقط
+        self.detail = detail or ""
+
+
+def _scrub_provider_text(txt, api_key=""):
+    """تنقية جسم خطأ المزود قبل التسجيل/العرض: لا مفاتيح أبداً."""
+    out = str(txt or "")
+    if api_key:
+        out = out.replace(api_key, "***")
+    out = re.sub(r"(?i)(api[_-]?key|authorization|bearer)\s*[:=]?\s*"
+                 r"[A-Za-z0-9_\-\.]{8,}", r"\1 ***", out)
+    out = re.sub(r"\bAIza[0-9A-Za-z_\-]{10,}\b", "***", out)
+    out = re.sub(r"\bsk-[0-9A-Za-z_\-]{10,}\b", "***", out)
+    return out.strip()[:300]
 
 
 class OpenAICompatibleProvider:
@@ -152,7 +168,7 @@ class OpenAICompatibleProvider:
     """
 
     def __init__(self, api_key=None, base=None, model=None, timeout=60,
-                 sleep=None):
+                 sleep=None, transport=None):
         self.api_key = (api_key if api_key is not None
                         else os.getenv("AI_API_KEY", "")).strip()
         self.base = (base or os.getenv(
@@ -161,10 +177,17 @@ class OpenAICompatibleProvider:
             "AI_MODEL", "glm-4.5-flash")).strip() or "glm-4.5-flash"
         self.timeout = timeout
         self._sleep = sleep or asyncio.sleep
+        # نقل قابل للحقن للاختبارات: async (url, headers, payload)
+        # -> (status, dict|str). الإنتاج None = aiohttp.
+        self._transport = transport
 
     @property
     def configured(self):
         return bool(self.api_key)
+
+    @property
+    def is_gemini(self):
+        return "generativelanguage.googleapis.com" in (self.base or "")
 
     async def chat(self, messages, tools):
         if not self.configured:
@@ -187,6 +210,23 @@ class OpenAICompatibleProvider:
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
+        if self._transport is not None:
+            status, data = await self._transport(
+                self.base + "/chat/completions",
+                {"Authorization": "Bearer " + self.api_key,
+                 "Content-Type": "application/json"}, payload)
+            if status >= 300:
+                txt = _scrub_provider_text(
+                    data if isinstance(data, str)
+                    else json.dumps(data, ensure_ascii=False),
+                    self.api_key)
+                log.warning("AI provider HTTP %d: %s", status, txt)
+                raise ProviderError(
+                    "مزود الذكاء الاصطناعي رد بخطأ HTTP %d" % status,
+                    status=status,
+                    transient=status in (408, 429) or status >= 500,
+                    detail=txt)
+            return self._parse_chat(data)
         timeout = aiohttp.ClientTimeout(total=self.timeout)
         try:
             async with aiohttp.ClientSession(timeout=timeout) as sess:
@@ -196,18 +236,26 @@ class OpenAICompatibleProvider:
                                  "Content-Type": "application/json"},
                         json=payload) as resp:
                     if resp.status >= 300:
-                        txt = (await resp.text())[:200]
+                        txt = _scrub_provider_text(
+                            await resp.text(), self.api_key)
+                        log.warning("AI provider HTTP %d: %s",
+                                    resp.status, txt)
                         raise ProviderError(
-                            "مزود الذكاء الاصطناعي رد بخطأ HTTP %d" % resp.status,
+                            "مزود الذكاء الاصطناعي رد بخطأ HTTP %d"
+                            % resp.status,
                             status=resp.status,
                             transient=resp.status in (408, 429)
-                            or resp.status >= 500)
+                            or resp.status >= 500,
+                            detail=txt)
                     data = await resp.json()
         except ProviderError:
             raise
         except Exception as e:   # مهلة/شبكة — عابر
             raise ProviderError("تعذر الوصول إلى مزود الذكاء الاصطناعي: "
                                 + type(e).__name__, transient=True)
+        return self._parse_chat(data)
+
+    def _parse_chat(self, data):
         try:
             msg = data["choices"][0]["message"]
         except Exception:
@@ -220,14 +268,106 @@ class OpenAICompatibleProvider:
                 args = json.loads(raw) if isinstance(raw, str) else dict(raw)
             except Exception:
                 args = {}
-            calls.append({"id": tc.get("id") or uuid.uuid4().hex[:12],
-                          "name": fn.get("name") or "", "arguments": args})
+            # ختم 143: نحتفظ بكائن tool_call الخام كما أرسله المزود
+            # ونعيده حرفياً في رسالة المساعد التالية. Gemini 3.x يرفض
+            # (HTTP 400) نتائج الأدوات إن غاب thought_signature داخل
+            # extra_content.google — وإعادة البناء اليدوية كانت تسقطه.
+            raw_tc = copy.deepcopy(tc) if isinstance(tc, dict) else {}
+            cid = raw_tc.get("id") or uuid.uuid4().hex[:12]
+            raw_tc["id"] = cid
+            raw_tc.setdefault("type", "function")
+            calls.append({"id": cid,
+                          "name": fn.get("name") or "", "arguments": args,
+                          "raw": raw_tc})
         usage = data.get("usage") or {}
         return {"content": msg.get("content") or "", "tool_calls": calls,
                 "usage": {"prompt_tokens": usage.get("prompt_tokens"),
                           "completion_tokens": usage.get("completion_tokens"),
                           "total_tokens": usage.get("total_tokens")},
                 "model": data.get("model") or self.model}
+
+    # ── تفريغ صوتي خادمي (ختم 143) ──
+    # SpeechRecognition داخل APK WebView يفشل بـ not-allowed رغم منح
+    # إذن الميكروفون، لذا نسجّل بـ MediaRecorder ونفرّغ هنا بنفس
+    # مفتاح/موديل Gemini المضبوطين (واجهته الأصلية generateContent
+    # مع inline_data). الصوت لا يُحفظ على قرص ولا قاعدة.
+    async def transcribe(self, audio_bytes, mime):
+        if not self.configured:
+            raise ProviderError("AI_API_KEY غير مضبوط على الخادم.")
+        if not self.is_gemini:
+            raise ProviderError(
+                "التفريغ الصوتي الخادمي يحتاج إعداد Gemini "
+                "(AI_API_BASE على generativelanguage.googleapis.com).")
+        native = re.sub(r"/v1beta/openai$", "/v1beta", self.base)
+        url = "%s/models/%s:generateContent" % (native, self.model)
+        payload = {"contents": [{"parts": [
+            {"text": "فرّغ هذا التسجيل الصوتي حرفياً كما قيل، بالدارجة "
+                     "الجزائرية أو العربية أو الفرنسية، وحافظ على أسماء "
+                     "المنتجات كما نُطقت تماماً. أعد النص المفرّغ فقط "
+                     "دون أي شرح أو علامات إضافية."},
+            {"inline_data": {
+                "mime_type": mime,
+                "data": base64.b64encode(audio_bytes).decode("ascii")}},
+        ]}], "generationConfig": {"temperature": 0}}
+        headers = {"x-goog-api-key": self.api_key,
+                   "Content-Type": "application/json"}
+        if self._transport is not None:
+            status, data = await self._transport(url, headers, payload)
+            if status >= 300:
+                txt = _scrub_provider_text(
+                    data if isinstance(data, str)
+                    else json.dumps(data, ensure_ascii=False),
+                    self.api_key)
+                log.warning("AI transcribe HTTP %d: %s", status, txt)
+                raise ProviderError(
+                    "مزود الذكاء الاصطناعي رد بخطأ HTTP %d" % status,
+                    status=status, detail=txt)
+        else:
+            import aiohttp
+            timeout = aiohttp.ClientTimeout(total=self.timeout)
+            try:
+                async with aiohttp.ClientSession(timeout=timeout) as sess:
+                    async with sess.post(url, headers=headers,
+                                         json=payload) as resp:
+                        if resp.status >= 300:
+                            txt = _scrub_provider_text(
+                                await resp.text(), self.api_key)
+                            log.warning("AI transcribe HTTP %d: %s",
+                                        resp.status, txt)
+                            raise ProviderError(
+                                "مزود الذكاء الاصطناعي رد بخطأ HTTP %d"
+                                % resp.status,
+                                status=resp.status, detail=txt)
+                        data = await resp.json()
+            except ProviderError:
+                raise
+            except Exception as e:
+                raise ProviderError(
+                    "تعذر الوصول إلى مزود الذكاء الاصطناعي: "
+                    + type(e).__name__, transient=True)
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+            text = "".join(p.get("text") or "" for p in parts).strip()
+        except Exception:
+            raise ProviderError("رد تفريغ غير مفهوم من المزود.")
+        if not text:
+            raise ProviderError("لم يُسمع كلام واضح في التسجيل.")
+        return text
+
+
+def normalize_audio_mime(mime):
+    """تطبيع نوع الصوت القادم من MediaRecorder لما يقبله Gemini."""
+    m = str(mime or "").split(";")[0].strip().lower()
+    m = {"audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4",
+         "audio/x-wav": "audio/wav", "audio/wave": "audio/wav",
+         "audio/mp3": "audio/mpeg"}.get(m, m)
+    if m in ("audio/webm", "audio/mp4", "audio/ogg", "audio/wav",
+             "audio/mpeg", "audio/aac", "audio/flac"):
+        return m
+    return None
+
+
+MAX_AUDIO_BYTES = 4 * 1024 * 1024
 
 
 # ───────────────────────── طبقة التخزين ─────────────────────────
@@ -1407,6 +1547,51 @@ class LeRoiBrain:
                     ip)
         return result
 
+    # ── التفريغ الصوتي (ختم 143) ──
+    async def transcribe(self, user, audio_b64, mime):
+        """صوت مسجل داخل التطبيق -> نص، بنفس مزود المحادثة.
+
+        لا حفظ للصوت إطلاقاً. الحارس: مصادقة في bot.py، حد معدل
+        هنا، سقف حجم، نوع صوت معروف فقط.
+        """
+        if not getattr(self.provider, "configured", False):
+            return {"ok": False,
+                    "error": "مفتاح الذكاء الاصطناعي غير مضبوط على "
+                             "الخادم (AI_API_KEY في Render)."}
+        if not getattr(self.provider, "is_gemini", False):
+            return {"ok": False,
+                    "error": "التفريغ الصوتي الخادمي يحتاج إعداد Gemini "
+                             "في Render (AI_API_BASE على "
+                             "generativelanguage.googleapis.com وAI_MODEL "
+                             "موديل Gemini). اكتب رسالتك نصاً الآن."}
+        norm_mime = normalize_audio_mime(mime)
+        if norm_mime is None:
+            return {"ok": False,
+                    "error": "صيغة الصوت غير مدعومة: %s"
+                             % str(mime or "")[:60]}
+        try:
+            audio = base64.b64decode(str(audio_b64 or ""), validate=True)
+        except Exception:
+            return {"ok": False, "error": "بيانات الصوت غير صالحة."}
+        if not audio:
+            return {"ok": False, "error": "التسجيل فارغ — أعد المحاولة."}
+        if len(audio) > MAX_AUDIO_BYTES:
+            return {"ok": False,
+                    "error": "التسجيل طويل جداً — اختصره في أقل من "
+                             "30 ثانية."}
+        if not self._rate_ok(user["id"]):
+            return {"ok": False,
+                    "error": "طلبات كثيرة في وقت قصير — انتظر قليلاً "
+                             "ثم أعد المحاولة."}
+        try:
+            text = await self.provider.transcribe(audio, norm_mime)
+        except ProviderError as e:
+            detail = (" — " + e.detail[:160]) if e.detail else ""
+            return {"ok": False,
+                    "error": "تعذر تفريغ الصوت الآن (%s%s). اكتب "
+                             "رسالتك نصاً." % (e, detail)}
+        return {"ok": True, "transcript": text}
+
     # ── المحادثة ──
     async def chat(self, user, message, conversation_id=None, ip=""):
         message = str(message or "").strip()
@@ -1461,14 +1646,36 @@ class LeRoiBrain:
                                  "content": m["content"]})
         tools = self._provider_tools(user)
         actions, operations, confirmations = [], [], []
+        tool_results = []
         reply = ""
         for _step in range(MAX_TOOL_STEPS):
             try:
                 resp = await self.provider.chat(messages, tools)
             except ProviderError as e:
+                # ختم 143: إن رفض المزود (400) رسالة متابعة الأدوات
+                # بعد تنفيذ فعلي، نطلب جواباً نصياً واحداً بلا أدوات
+                # من النتائج الموجودة أصلاً — بلا إعادة تنفيذ أي أداة
+                # — حتى يصل المستخدم جوابه بدل رسالة خطأ.
+                if e.status == 400 and tool_results:
+                    plain = [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": message},
+                        {"role": "user", "content":
+                         "نتائج أدوات التطبيق المنفذة فعلاً:\n"
+                         + "\n".join(tool_results)
+                         + "\nأجب المستخدم الآن من هذه النتائج فقط، "
+                           "باختصار وبنفس لغته، دون طلب أدوات جديدة."}]
+                    try:
+                        resp2 = await self.provider.chat(plain, [])
+                        if (resp2.get("content") or "").strip():
+                            reply = resp2["content"]
+                            break
+                    except ProviderError:
+                        pass
+                detail = (" — " + e.detail[:160]) if e.detail else ""
                 reply = ("تعذر الاتصال بمزود الذكاء الاصطناعي الآن "
-                         "(%s). لم يُنفذ شيء جديد؛ حاول بعد قليل أو "
-                         "استعمل وظائف التطبيق اليدوية." % e)
+                         "(%s%s). لم يُنفذ شيء جديد؛ حاول بعد قليل أو "
+                         "استعمل وظائف التطبيق اليدوية." % (e, detail))
                 break
             usage = resp.get("usage") or {}
             if any(usage.get(k) is not None for k in usage):
@@ -1482,9 +1689,13 @@ class LeRoiBrain:
             if not calls:
                 reply = resp.get("content") or ""
                 break
+            # ختم 143: إعادة كائن tool_call الخام حرفياً (يحمل
+            # thought_signature عند Gemini)؛ البناء اليدوي احتياط فقط
+            # لمزودات وهمية/قديمة لا تعطي raw.
             messages.append({
                 "role": "assistant", "content": resp.get("content") or "",
                 "tool_calls": [
+                    c["raw"] if isinstance(c.get("raw"), dict) else
                     {"id": c["id"], "type": "function",
                      "function": {"name": c["name"],
                                   "arguments": json.dumps(
@@ -1503,10 +1714,12 @@ class LeRoiBrain:
                                    "ok": bool(result.get("ok")),
                                    "verified": result.get("verified"),
                                    "result": _jsonable(result)})
+                result_json = json.dumps(_jsonable(result),
+                                         ensure_ascii=False)[:6000]
+                tool_results.append("%s: %s" % (c["name"], result_json))
                 messages.append({
                     "role": "tool", "tool_call_id": c["id"],
-                    "content": json.dumps(_jsonable(result),
-                                          ensure_ascii=False)[:6000]})
+                    "content": result_json})
         else:
             reply = ("نفذت عدة خطوات ولم أكمل كل شيء — راجع نتائج "
                      "العمليات المعروضة واطلب الباقي من جديد.")

@@ -496,5 +496,138 @@ def test_rate_limit():
     assert not out["ok"] and "انتظر" in out["error"]
 
 
+# ── ختم 143: Gemini thought_signature + احتياط 400 + تفريغ صوتي ──
+
+GEMINI_RAW_CALL = {
+    "id": "call_1", "type": "function",
+    "function": {"name": "search_products",
+                 "arguments": "{\"query\": \"terracotta\"}"},
+    "extra_content": {"google": {"thought_signature": "SIG-abc-123"}}}
+
+
+def test_provider_preserves_raw_tool_call_and_error_detail():
+    async def transport(url, headers, payload):
+        return 200, {"choices": [{"message": {
+            "content": "", "tool_calls": [copy.deepcopy(GEMINI_RAW_CALL)]}}],
+            "usage": {}, "model": "gemini-3.5-flash-lite"}
+    prov = ai.OpenAICompatibleProvider(
+        api_key="test-key", base="https://generativelanguage.googleapis.com"
+        "/v1beta/openai", model="gemini-3.5-flash-lite",
+        transport=transport)
+    out = run(prov.chat([{"role": "user", "content": "x"}], []))
+    assert out["tool_calls"][0]["raw"] == GEMINI_RAW_CALL
+    assert out["tool_calls"][0]["arguments"] == {"query": "terracotta"}
+
+    async def bad(url, headers, payload):
+        return 400, {"error": {"message": "thought signature missing "
+                                "key=test-key " + "AIza" + "SyDUMMY123456"}}
+    prov2 = ai.OpenAICompatibleProvider(
+        api_key="test-key", base="https://example.invalid/v1",
+        model="m", transport=bad)
+    with pytest.raises(ai.ProviderError) as exc:
+        run(prov2.chat([], []))
+    assert exc.value.status == 400
+    assert "thought signature" in exc.value.detail
+    assert "test-key" not in exc.value.detail
+    assert "AIza" not in exc.value.detail
+
+
+def test_thought_signature_echoed_verbatim_to_provider():
+    step = {"content": "", "usage": {}, "model": "gemini-3.5-flash-lite",
+            "tool_calls": [{"id": "call_1", "name": "search_products",
+                            "arguments": {"query": "beige"},
+                            "raw": copy.deepcopy(GEMINI_RAW_CALL)}]}
+    provider = FakeProvider([step, text("كاين beige.")])
+    brain, *_ = make_brain([], provider=provider)
+    out = run(brain.chat(USER, "شوف شحال كاين beige"))
+    assert out["ok"] and "beige" in out["reply"]
+    second = provider.seen[1]
+    assistant = [m for m in second if m.get("role") == "assistant"
+                 and m.get("tool_calls")][0]
+    assert assistant["tool_calls"] == [GEMINI_RAW_CALL]
+
+
+def test_400_after_tool_falls_back_without_reexecuting():
+    step = calls(("add_boxes", {"product_name": "Chanel beige",
+                                 "quantity": 5}))
+    provider = FakeProvider([
+        step,
+        ai.ProviderError("HTTP 400", status=400,
+                         detail="thought signature"),
+        text("زدت 5 علب، الكمية الآن 105.")])
+    brain, _f, _s, products, tx = make_brain([], provider=provider)
+    out = run(brain.chat(USER, "زيد 5 علب chanel beige"))
+    assert out["ok"] and "105" in out["reply"]
+    assert products[1]["quantity"] == 105  # نُفذت مرة واحدة فقط
+    assert len(tx) == 1
+    # النداء الاحتياطي بلا أدوات وبلا رسائل tool
+    assert all(m.get("role") != "tool" for m in provider.seen[2])
+
+
+def _gemini_provider(transport):
+    return ai.OpenAICompatibleProvider(
+        api_key="test-key",
+        base="https://generativelanguage.googleapis.com/v1beta/openai",
+        model="gemini-3.5-flash-lite", transport=transport)
+
+
+def test_transcribe_gemini_native_inline_audio():
+    seen = {}
+
+    async def transport(url, headers, payload):
+        seen.update(url=url, headers=headers, payload=payload)
+        return 200, {"candidates": [{"content": {"parts": [
+            {"text": "شوف شحال كاين terracotta"}]}}]}
+    brain, *_ = make_brain([], provider=_gemini_provider(transport))
+    import base64 as b64
+    out = run(brain.transcribe(
+        USER, b64.b64encode(b"fake-audio").decode(),
+        "audio/webm;codecs=opus"))
+    assert out == {"ok": True, "transcript": "شوف شحال كاين terracotta"}
+    assert seen["url"].endswith(
+        "/v1beta/models/gemini-3.5-flash-lite:generateContent")
+    part = seen["payload"]["contents"][0]["parts"][1]["inline_data"]
+    assert part["mime_type"] == "audio/webm"
+    assert b64.b64decode(part["data"]) == b"fake-audio"
+    assert seen["headers"]["x-goog-api-key"] == "test-key"
+
+
+def test_transcribe_guards():
+    import base64 as b64
+    brain, *_ = make_brain([], provider=_gemini_provider(
+        lambda *a: None))
+    enc = lambda b: b64.b64encode(b).decode()  # noqa: E731
+    assert not run(brain.transcribe(USER, "!!not-b64!!",
+                                    "audio/webm"))["ok"]
+    assert not run(brain.transcribe(USER, enc(b""), "audio/webm"))["ok"]
+    assert not run(brain.transcribe(
+        USER, enc(b"x" * (ai.MAX_AUDIO_BYTES + 1)), "audio/webm"))["ok"]
+    assert not run(brain.transcribe(USER, enc(b"a"),
+                                    "video/mp4"))["ok"]
+    # مزود غير Gemini: رسالة عربية صريحة
+    brain2, *_ = make_brain([], provider=ai.OpenAICompatibleProvider(
+        api_key="k", base="https://api.z.ai/api/paas/v4",
+        model="glm-4.5-flash"))
+    out = run(brain2.transcribe(USER, enc(b"a"), "audio/webm"))
+    assert not out["ok"] and "Gemini" in out["error"]
+    # حد المعدل
+    async def ok_transport(url, headers, payload):
+        return 200, {"candidates": [{"content": {"parts": [
+            {"text": "سلام"}]}}]}
+    brain3, *_ = make_brain([], provider=_gemini_provider(ok_transport))
+    brain3.rate_limit = 1
+    assert run(brain3.transcribe(USER, enc(b"a"), "audio/mp4"))["ok"]
+    assert not run(brain3.transcribe(USER, enc(b"a"),
+                                     "audio/mp4"))["ok"]
+
+
+def test_normalize_audio_mime():
+    assert ai.normalize_audio_mime("audio/webm;codecs=opus") == "audio/webm"
+    assert ai.normalize_audio_mime("audio/mp4") == "audio/mp4"
+    assert ai.normalize_audio_mime("audio/x-m4a") == "audio/mp4"
+    assert ai.normalize_audio_mime("audio/ogg;codecs=opus") == "audio/ogg"
+    assert ai.normalize_audio_mime("text/plain") is None
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

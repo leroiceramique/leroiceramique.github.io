@@ -1,3 +1,7 @@
+## v266 — «Le Roi AI ختم 143: إعادة tool_call الخام حرفياً (thought_signature) واحتياط جواب نصي عند 400، وتسجيل MediaRecorder مع تفريغ Gemini خادمي بدل SpeechRecognition داخل APK (ختم 143)»
+
+---
+
 ## v265 — «Le Roi AI — عقل تشغيلي داخل التطبيق (ختم 142)»
 
 ---

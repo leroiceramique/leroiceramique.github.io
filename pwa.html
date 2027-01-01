@@ -6550,7 +6550,8 @@ try {
    التنفيذ كله خادمي عبر أدوات داخلية؛ الواجهة تطبق فقط إجراءات
    العميل (تنقل/بحث/فلتر/ترتيب) بدوال التطبيق نفسها. */
 window.__aiBrain = window.__aiBrain || { open: false, conv: null, busy: false,
-  speak: true, rec: null, listening: false, loaded: false, ignore: false };
+  speak: true, rec: null, listening: false, loaded: false, ignore: false,
+  recording: false, mrec: null, mstream: null, mtimer: null, discard: false };
 function aiBrainEsc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;")
   .replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 function aiBrainEl(id) { return document.getElementById(id); }
@@ -6664,7 +6665,81 @@ async function aiBrainSend(textOverride) { var st = window.__aiBrain;
       if (!input.value) input.value = text; } }
   st.busy = false; aiBrainStatus("");
   aiBrainEl("lraiStopBtn").style.display = "none"; }
+function aiBrainMicUI(on) {
+  ["lraiMicBtn", "lraiFabMic"].forEach(function (id) { var el = aiBrainEl(id);
+    if (el) el.classList[on ? "add" : "remove"]("lrai-listening"); }); }
 function aiBrainMic() { var st = window.__aiBrain;
+  /* ختم 143: التسجيل داخل التطبيق هو الأساس — SpeechRecognition
+     يفشل بـ not-allowed داخل APK WebView رغم إذن الميكروفون.
+     نسجّل بـ MediaRecorder ونفرّغ خادمياً عبر Gemini؛ والتعرف
+     المحلي احتياط فقط عند غياب التسجيل. */
+  if (st.recording) { aiBrainRecordStop(); return; }
+  if (st.listening && st.rec) { try { st.rec.stop(); } catch (e) {} return; }
+  aiBrainToggle(true);
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+      window.MediaRecorder) { aiBrainRecord(); return; }
+  aiBrainMicSR(); }
+async function aiBrainRecord() { var st = window.__aiBrain;
+  var stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { var name = (e && e.name) || "";
+    var msg = (name === "NotAllowedError" || name === "SecurityError")
+      ? "الميكروفون ممنوع لهذا التطبيق — اسمح به من إعدادات الهاتف ← التطبيقات ← Le Roi ← الأذونات ← الميكروفون."
+      : (name === "NotFoundError" || name === "OverconstrainedError")
+      ? "لا يوجد ميكروفون متاح في هذا الجهاز."
+      : "تعذر فتح الميكروفون (" + (name || e) + ") — اكتب رسالتك نصاً.";
+    aiBrainAdd("bot", "🎙️ " + msg); return; }
+  var mimes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4",
+               "audio/ogg;codecs=opus", "audio/ogg"];
+  var mime = "";
+  for (var i = 0; i < mimes.length; i++)
+    if (MediaRecorder.isTypeSupported &&
+        MediaRecorder.isTypeSupported(mimes[i])) { mime = mimes[i]; break; }
+  var rec;
+  try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+  catch (e) { stream.getTracks().forEach(function (t) { t.stop(); });
+    aiBrainMicSR(); return; }
+  var chunks = [];
+  st.mrec = rec; st.mstream = stream; st.recording = true; st.discard = false;
+  rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) chunks.push(ev.data); };
+  rec.onstop = function () { aiBrainRecordDone(chunks, rec.mimeType || mime); };
+  aiBrainMicUI(true);
+  aiBrainStatus("🎙️ أسجّل… تكلم الآن، واضغط الميكروفون للإنهاء والإرسال.");
+  st.mtimer = setTimeout(function () { aiBrainRecordStop(); }, 30000);
+  try { rec.start(); } catch (e) { aiBrainRecordDone([], mime);
+    aiBrainAdd("bot", "🎙️ تعذر بدء التسجيل — اكتب رسالتك نصاً."); } }
+function aiBrainRecordStop() { var st = window.__aiBrain;
+  if (st.mtimer) { clearTimeout(st.mtimer); st.mtimer = null; }
+  if (st.mrec && st.recording) { try { st.mrec.stop(); } catch (e) {} } }
+async function aiBrainRecordDone(chunks, mime) { var st = window.__aiBrain;
+  st.recording = false; st.mrec = null;
+  if (st.mtimer) { clearTimeout(st.mtimer); st.mtimer = null; }
+  if (st.mstream) { st.mstream.getTracks().forEach(function (t) { t.stop(); });
+    st.mstream = null; }
+  aiBrainMicUI(false);
+  if (st.discard) { st.discard = false; aiBrainStatus(""); return; }
+  var blob = new Blob(chunks, { type: mime || "audio/webm" });
+  if (!blob.size) { aiBrainStatus("");
+    aiBrainAdd("bot", "🎙️ لم يُسجَّل صوت — قرّب الهاتف وأعد المحاولة."); return; }
+  if (blob.size > 4 * 1024 * 1024) { aiBrainStatus("");
+    aiBrainAdd("bot", "🎙️ التسجيل طويل جداً — اختصره في أقل من 30 ثانية."); return; }
+  aiBrainStatus("🧠 أفرّغ صوتك…");
+  try {
+    var b64 = await new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result).split(",")[1] || ""); };
+      fr.onerror = reject; fr.readAsDataURL(blob); });
+    var d = await api("/api/ai/transcribe", { method: "POST", timeout: 90000,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ audio: b64, mime: blob.type || mime }) });
+    aiBrainStatus("");
+    var t = String((d && d.transcript) || "").trim();
+    if (!t) { aiBrainAdd("bot", "🎙️ لم أفهم الصوت — أعد المحاولة أو اكتب نصاً."); return; }
+    aiBrainEl("lraiInput").value = t;
+    aiBrainSend(t);
+  } catch (e) { aiBrainStatus("");
+    aiBrainAdd("bot", "🎙️ " + ((e && e.message) || "تعذر تفريغ الصوت — اكتب رسالتك نصاً.")); } }
+function aiBrainMicSR() { var st = window.__aiBrain;
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { aiBrainToggle(true);
     aiBrainAdd("bot", "🎙️ هذا المتصفح/الغلاف لا يدعم التعرف على الصوت. " +
@@ -6703,6 +6778,7 @@ function aiBrainStop() { var st = window.__aiBrain; st.ignore = true;
   st.busy = false; aiBrainStatus("⏹ أوقفت الانتظار.");
   aiBrainEl("lraiStopBtn").style.display = "none";
   try { if (st.rec && st.listening) st.rec.stop(); } catch (e) {}
+  if (st.recording) { st.discard = true; aiBrainRecordStop(); }
   try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
 function aiBrainInit() { var fab = aiBrainEl("lraiFab"); if (!fab) return;
   aiBrainEl("lraiFabChat").onclick = function () { aiBrainToggle(); };
