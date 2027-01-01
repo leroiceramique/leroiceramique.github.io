@@ -797,7 +797,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
      الخادم إطلاقاً ولا على واجهات النسخة القديمة نفسها: تعمل من pagesboot
      الأقدم في الصفحة. حمايات: محاولة واحدة لكل إصدار (sessionStorage) ضد
      الحلقات، وعند فشل التحديث مرتين بانر ثابت يشرح الحل اليدوي بدل الصمت. */
-window.CERAM_STAMP = "146";   /* ختم 139: بلاغ المالك «الزر المركزي البارز هو النمط الوحيد الذي يبدو بشعاً جداً وغير احترافي» — قوس الفقاعات أُزيل كلياً واستُبدل بالرصيف البارز: كبسولة مركزية فاخرة (min(92vw,420px) متمحورة) بأزرار مصغّرة مسطحة بأيقونات SVG خطية أحادية بدل الإيموجي، وزر المركز مرفوع 24px فوق حافة الرصيف بنواقة نظيفة بلون الخلفية — بهوية الفوشيا نفسها (#701a75→#c026d3) وهوية مستقلة بنيوياً عن الرصيف الزجاجي العائم الممتد بعرض الشاشة فلا تكرار، والطبقة متطابقة حرفياً بين التطبيق وصفحة الويب مع رفع الختم في bot.py وsw.js وversion.json وpwa.html معاً. — ختم 138: بلاغ المالك «الأنماط الاحترافية الجيل الثاني وبعض من القديمة تغيّرت ألوانها فقط والتنقل والعرض مكرران» — أعيد بناء الجيل الثاني بهويات تنقل وعرض مستقلة لا تتكرر: القائمة الجانبية المنزلقة صارت درج مجموعات قابل للفتح يدفع المحتوى ولا يغطيه (مغاير تماماً للشريط الجانبي)، الوضع المكثف صار ورقة علوية منسدلة من زر الهيدر بلا شريط سفلي (مغاير للشريط السفلي)، الشاشة الشاملة صارت قائمة ملء الشاشة بصفوف كبيرة من الكبسولة العائمة بدل فتح الدرج نفسه، الزر المركزي البارز صار قوس فقاعات دائرية مقوّساً حول الزر المرفوع بلا شريط مصمت — مع سجل هويات الخمسة عشر نمطاً (تنقل/عرض/لون) معلّقاً في طبقة الأنماط وقاعدة ملزمة لأي وكيل: لا تكرار بكل الأحوال. — ختم 137: الأنماط الاحترافية الجيل الثاني + إصلاح الرفع الخاطئ لختم 136 */
+window.CERAM_STAMP = "147";   /* ختم 139: بلاغ المالك «الزر المركزي البارز هو النمط الوحيد الذي يبدو بشعاً جداً وغير احترافي» — قوس الفقاعات أُزيل كلياً واستُبدل بالرصيف البارز: كبسولة مركزية فاخرة (min(92vw,420px) متمحورة) بأزرار مصغّرة مسطحة بأيقونات SVG خطية أحادية بدل الإيموجي، وزر المركز مرفوع 24px فوق حافة الرصيف بنواقة نظيفة بلون الخلفية — بهوية الفوشيا نفسها (#701a75→#c026d3) وهوية مستقلة بنيوياً عن الرصيف الزجاجي العائم الممتد بعرض الشاشة فلا تكرار، والطبقة متطابقة حرفياً بين التطبيق وصفحة الويب مع رفع الختم في bot.py وsw.js وversion.json وpwa.html معاً. — ختم 138: بلاغ المالك «الأنماط الاحترافية الجيل الثاني وبعض من القديمة تغيّرت ألوانها فقط والتنقل والعرض مكرران» — أعيد بناء الجيل الثاني بهويات تنقل وعرض مستقلة لا تتكرر: القائمة الجانبية المنزلقة صارت درج مجموعات قابل للفتح يدفع المحتوى ولا يغطيه (مغاير تماماً للشريط الجانبي)، الوضع المكثف صار ورقة علوية منسدلة من زر الهيدر بلا شريط سفلي (مغاير للشريط السفلي)، الشاشة الشاملة صارت قائمة ملء الشاشة بصفوف كبيرة من الكبسولة العائمة بدل فتح الدرج نفسه، الزر المركزي البارز صار قوس فقاعات دائرية مقوّساً حول الزر المرفوع بلا شريط مصمت — مع سجل هويات الخمسة عشر نمطاً (تنقل/عرض/لون) معلّقاً في طبقة الأنماط وقاعدة ملزمة لأي وكيل: لا تكرار بكل الأحوال. — ختم 137: الأنماط الاحترافية الجيل الثاني + إصلاح الرفع الخاطئ لختم 136 */
   if (!ssoOt) (function () {
     var MINE = String(window.CERAM_STAMP || "");
     if (!MINE) return;
@@ -939,6 +939,7 @@ window.CERAM_STAMP = "146";   /* ختم 139: بلاغ المالك «الزر ا
   </div>
 </div>
 <style>@keyframes bspin{to{transform:rotate(360deg)}}</style>
+<script>/* دخول موحّد: داخل تطبيق أندرويد السبلاش الأصلي هو الشاشة الوحيدة */window.__leRoiAndroid=/LeRoiAndroid/.test(navigator.userAgent||"");if(window.__leRoiAndroid){var _bs=document.getElementById("bootSplash");if(_bs)_bs.style.display="none";}</script>
 
 <!-- شاشة الدخول -->
 <div id="login">
@@ -5665,7 +5666,9 @@ function bootSplashHide() {
 }
 function bootSplashOffline() {
   const b = $("#bootSplash");
-  if (!b || b.style.display === "none") return;
+  if (!b) return;
+  if (b.style.display === "none" && !window.__leRoiAndroid) return;
+  if (window.__leRoiAndroid) b.style.display = "flex";
   const sp = $("#bsSpin"), ms = $("#bsMsg"), rt = $("#bsRetry");
   if (sp) sp.style.display = "none";
   if (ms) ms.innerHTML = "📡 انقطع الاتصال بالإنترنت<br><span style=\"font-size:12px;font-weight:600;opacity:.75\">تحقق من الشبكة ثم أعد المحاولة</span>";
@@ -5939,7 +5942,7 @@ window.addEventListener("online", () => {
 });
 
 /* ─── التحديث الداخلي v44: فحص دوري للإصدار + تحديث بنقرة «نعم» دون إعادة تثبيت ─── */
-const APP_VER = "146";
+const APP_VER = "147";
 /* ختم 137: الأنماط الاحترافية الجيل الثاني + إصلاح الرفع الخاطئ — تعبئة كل مواضع «الإصدار» الظاهرة بالختم الفعلي */
 try {
   document.querySelectorAll(".jsAppVer").forEach(function (el) {
@@ -6946,7 +6949,7 @@ try {
     document.head.appendChild(st);
     document.body.appendChild(splash);
   }
-  function show(msg) { build(); sMsg.textContent = msg || "جاري استعادة جلستك…"; sBtn.style.display = "none"; sSpin.style.display = ""; splash.style.display = "flex"; }
+  function show(msg) { if (window.__leRoiAndroid) return; build(); sMsg.textContent = msg || "جاري استعادة جلستك…"; sBtn.style.display = "none"; sSpin.style.display = ""; splash.style.display = "flex"; }
   function transient(msg) { build(); sMsg.textContent = msg || "انقطع الاتصال بالإنترنت."; sSpin.style.display = "none"; sBtn.style.display = ""; splash.style.display = "flex"; }
   function hide() { if (splash) splash.style.display = "none"; }
   function rawRemember(token) {
@@ -9892,6 +9895,7 @@ try { window.v119WorkersSection = v93wk; } catch (e) {}
 /* ═══ v131: رسالة الترحيب — التنفيذ ═══ */
 window.__w131shown = false;
 function _v131Welcome() {
+  if (window.__leRoiAndroid) return; /* الترحيب للمتصفح فقط — دخول التطبيق شاشة واحدة */
   if (window.__w131shown) return;
   window.__w131shown = true;
   /* v133: تقليل حركة النظام لا يخفي الترحيب — يحوّله لنسخة ثابتة كاملة */
