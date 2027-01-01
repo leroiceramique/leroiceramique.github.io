@@ -448,3 +448,90 @@ def test_frontend_drift_ratchet():
         "انجراف جديد: " + ", ".join(r["drifted"][:10])
     assert len(r["only_pwa"]) <= drift.BASELINE_ONLY_PWA, \
         "دوال ويب بلا نظير تطبيق: " + ", ".join(r["only_pwa"])
+
+
+# ═══════════ ختم 145: صلاحية مساعد Le Roi AI — مخفي افتراضياً ═══════════
+
+def test_ai_assistant_permission_registered_and_defaults_closed():
+    assert bot.PERM_AI_ASSISTANT == "ai_assistant"
+    assert "مساعد Le Roi AI" in bot.PERM_LABELS["ai_assistant"]
+    assert bot.PERM_AI_ASSISTANT in bot.UPERM_MATRIX  # منح لكل مستخدم
+    for role in (bot.ROLE_SELLER, bot.ROLE_STOCK, bot.ROLE_EXTERNAL,
+                 bot.ROLE_CUSTOMER):
+        assert "ai_assistant" not in bot.ROLE_PERM_CATALOG.get(role, ())
+        assert bot.role_perm_enabled(role, "ai_assistant") is False
+    assert bot.role_perm_enabled(bot.ROLE_PENDING, "ai_assistant") is False
+    # المدراء فقط افتراضياً
+    for role in (bot.ROLE_ADMIN, bot.ROLE_MANAGER):
+        m = bot._pwa_perm_map({"role": role, "id": None})
+        assert m["ai_assistant"] is True
+    m = bot._pwa_perm_map({"role": bot.ROLE_SELLER, "id": None})
+    assert m["ai_assistant"] is False
+
+
+def test_ai_assistant_granted_by_role_and_by_user(monkeypatch):
+    import time as _t
+    # منح لفئة كاملة من مصفوفة القوالب
+    bot._ROLE_PERM_CACHE[bot.ROLE_SELLER] = (
+        _t.monotonic() + 60, {"ai_assistant": True})
+    try:
+        assert bot.role_perm_enabled(bot.ROLE_SELLER, "ai_assistant") is True
+    finally:
+        bot._ROLE_PERM_CACHE.clear()
+    # منح لمستخدم بعينه (تجاوز صريح) رغم فئته المغلقة
+    monkeypatch.setattr(bot, "_userrow_by_uid",
+                        lambda uid: {"id": uid, "telegram_id": None,
+                                     "role": bot.ROLE_STOCK})
+    monkeypatch.setattr(bot, "_uid_has_override", lambda uid: True)
+    monkeypatch.setattr(bot, "get_user_perm_states_by_uid",
+                        lambda uid: {"ai_assistant": True})
+    m = bot._pwa_perm_map({"role": bot.ROLE_STOCK, "id": 77})
+    assert m["ai_assistant"] is True
+    # وسحب صريح من مستخدم يغلقها حتى لو فئته ممنوحة
+    monkeypatch.setattr(bot, "get_user_perm_states_by_uid",
+                        lambda uid: {"ai_assistant": False})
+    bot._ROLE_PERM_CACHE[bot.ROLE_STOCK] = (
+        _t.monotonic() + 60, {"ai_assistant": True})
+    try:
+        m = bot._pwa_perm_map({"role": bot.ROLE_STOCK, "id": 77})
+        assert m["ai_assistant"] is False
+    finally:
+        bot._ROLE_PERM_CACHE.clear()
+
+
+def test_ai_handlers_block_denied_user(monkeypatch):
+    import asyncio
+
+    async def _auth(_req):
+        return {"id": 9, "role": bot.ROLE_SELLER, "telegram_id": None}
+    monkeypatch.setattr(bot, "_pwa_auth_user", _auth)
+    monkeypatch.setattr(bot, "_pwa_guard", lambda u, n: (u, None))
+    monkeypatch.setattr(bot, "_userrow_by_uid",
+                        lambda uid: {"id": uid, "telegram_id": None,
+                                     "role": bot.ROLE_SELLER})
+    monkeypatch.setattr(bot, "get_user_perm_states_by_uid", lambda uid: {})
+    monkeypatch.setattr(bot, "_uid_has_override", lambda uid: True)
+    bot._ROLE_PERM_CACHE.clear()
+
+    class _Req:
+        method = "GET"
+        query = {}
+        async def json(self):
+            return {"message": "x", "id": 1, "audio": "", "mime": "audio/webm"}
+    for handler in (bot.pwa_ai_chat_handler, bot.pwa_ai_transcribe_handler,
+                    bot.pwa_ai_confirm_handler, bot.pwa_ai_history_handler,
+                    bot.pwa_ai_tools_handler, bot.pwa_ai_memory_handler):
+        resp = asyncio.run(handler(_Req()))
+        assert resp.status == 403, handler.__name__
+    # والمدير يجتاز البوابة نفسها
+    assert bot._pwa_ai_forbidden({"role": bot.ROLE_ADMIN, "id": None}) is None
+    assert bot._pwa_ai_forbidden(
+        {"role": bot.ROLE_SELLER, "id": None}).status == 403
+
+
+def test_ai_frontend_hidden_without_permission():
+    for name in ("index.html", "pwa.html"):
+        src = (_HERE / name).read_text(encoding="utf-8")
+        assert "window.S.perms.ai_assistant" in src, name
+        assert 'aiBrainEl("lraiPanel").style.display = "none"' in src, name
+        assert 'aiBrainEl("lraiHint").style.display = "none"' in src, name

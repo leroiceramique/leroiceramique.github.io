@@ -6644,6 +6644,8 @@ function aiBrainToggle(open, voice) { var st = window.__aiBrain;
   if (!window.S || !window.S.user) {
     if (typeof toast === "function") toast("سجّل الدخول أولاً لاستعمال Le Roi AI.", true);
     return; }
+  /* ختم 145: بلا صلاحية ai_assistant لا لوحة ولا صوت — مخفي كلياً */
+  if (!window.S.perms || !window.S.perms.ai_assistant) return;
   st.open = (open == null) ? !st.open : !!open;
   aiBrainEl("lraiPanel").style.display = st.open ? "flex" : "none";
   if (st.open) { aiBrainLoadHistory();
@@ -6824,8 +6826,11 @@ function aiBrainInit() { var fab = aiBrainEl("lraiFab"); if (!fab) return;
     if (!st.speak && window.speechSynthesis) speechSynthesis.cancel(); };
   aiBrainEl("lraiInput").addEventListener("keydown", function (e) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); aiBrainSend(); } });
-  setInterval(function () { var on = !!(window.S && window.S.user);
+  setInterval(function () { var on = !!(window.S && window.S.user &&
+      window.S.perms && window.S.perms.ai_assistant);
     fab.style.display = on ? "block" : "none";
+    if (!on) { aiBrainEl("lraiPanel").style.display = "none";
+      aiBrainEl("lraiHint").style.display = "none"; }
     if (on) aiBrainHintMaybe(); }, 1200); }
 if (document.readyState === "loading")
   document.addEventListener("DOMContentLoaded", aiBrainInit);
