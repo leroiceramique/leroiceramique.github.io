@@ -22,7 +22,7 @@ jobs:
       - name: تثبيت متطلبات الخادم + أداة الاختبار
         run: pip install -r requirements.txt pytest
       - name: تجميع الخادم والأدوات (py_compile)
-        run: python -m py_compile bot.py bump_stamp.py verify_backup.py check_inline_js.py check_integration_compat.py
+        run: python -m py_compile bot.py le_roi_ai.py bump_stamp.py verify_backup.py check_inline_js.py check_integration_compat.py
       - name: توافق عقد التكامل
         run: python check_integration_compat.py .
       - name: فحص أسرار (لا مفاتيح في الكود)
@@ -46,9 +46,8 @@ jobs:
           print("✅ لا أسرار في الكود")
           EOF
       - name: تشغيل الاختبارات الهندسية
-        run: python -m pytest -q test_engineering.py
+        run: python -m pytest -q test_engineering.py test_le_roi_ai.py
       - name: توافق الأختام
         run: python bump_stamp.py --check
       - name: تركيب سكربتات الواجهتين
         run: python check_inline_js.py index.html pwa.html
-        
