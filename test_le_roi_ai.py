@@ -629,5 +629,186 @@ def test_normalize_audio_mime():
     assert ai.normalize_audio_mime("text/plain") is None
 
 
+# ── ختم 146: مزود احتياطي مجاني تلقائي (Groq) ──
+
+def _scripted_transport(script, seen):
+    """نقل وهمي: كل خطوة (status, data) أو استثناء شبكة."""
+    steps = list(script)
+
+    async def transport(url, headers, payload):
+        seen.append({"url": url, "headers": headers, "payload": payload})
+        step = steps.pop(0) if steps else (200, {
+            "choices": [{"message": {"content": "تم.", "tool_calls": []}}],
+            "usage": {}, "model": "scripted"})
+        if isinstance(step, Exception):
+            raise step
+        return step
+    return transport
+
+
+def _ok_chat(model, content="جواب الاحتياطي"):
+    return 200, {"choices": [{"message": {"content": content,
+                                          "tool_calls": []}}],
+                 "usage": {"prompt_tokens": 3, "completion_tokens": 2,
+                           "total_tokens": 5},
+                 "model": model}
+
+
+def _chain(primary_script, fallback_script, clock=None):
+    pseen, fseen = [], []
+    primary = ai.OpenAICompatibleProvider(
+        api_key="prim-key",
+        base="https://generativelanguage.googleapis.com/v1beta/openai",
+        model="gemini-3.5-flash-lite",
+        transport=_scripted_transport(primary_script, pseen),
+        sleep=lambda s: asyncio.sleep(0))
+    fallback = ai.OpenAICompatibleProvider(
+        api_key="fb-key", base="https://api.groq.com/openai/v1",
+        model="openai/gpt-oss-120b",
+        transport=_scripted_transport(fallback_script, fseen),
+        sleep=lambda s: asyncio.sleep(0))
+    chain = ai.FallbackProvider(primary, fallback, clock=clock)
+    return chain, pseen, fseen
+
+
+def test_fallback_serves_on_primary_429_and_cooldown_skips_primary():
+    now = [1000.0]
+    chain, pseen, fseen = _chain(
+        [(429, {"error": "quota"})],
+        [_ok_chat("openai/gpt-oss-120b"), _ok_chat("openai/gpt-oss-120b")],
+        clock=lambda: now[0])
+    out = run(chain.chat([{"role": "user", "content": "سلام"}], []))
+    assert out["content"] == "جواب الاحتياطي"
+    assert out["provider"] == "groq"
+    assert out["model"] == "openai/gpt-oss-120b"
+    assert len(pseen) == 1 and len(fseen) == 1
+    assert chain.in_cooldown
+    # النداء التالي داخل التهدئة: الاحتياطي مباشرة بلا لمس الأساسي
+    out2 = run(chain.chat([{"role": "user", "content": "سلام"}], []))
+    assert out2["provider"] == "groq"
+    assert len(pseen) == 1 and len(fseen) == 2
+
+
+def test_cooldown_expiry_probes_primary_again():
+    now = [1000.0]
+    chain, pseen, fseen = _chain(
+        [(429, {"error": "quota"}), _ok_chat("gemini-3.5-flash-lite",
+                                             "عاد الأساسي")],
+        [_ok_chat("openai/gpt-oss-120b")],
+        clock=lambda: now[0])
+    run(chain.chat([], []))
+    assert chain.in_cooldown
+    now[0] += 1801  # بعد تهدئة 30 دقيقة
+    out = run(chain.chat([], []))
+    assert out["provider"] == "gemini" and "عاد" in out["content"]
+    assert len(pseen) == 2 and len(fseen) == 1
+    assert not chain.in_cooldown
+
+
+def test_fallback_on_401_and_5xx_but_not_400():
+    for status in (401, 403, 503):
+        chain, pseen, fseen = _chain(
+            [(status, {"error": "x"})], [_ok_chat("openai/gpt-oss-120b")])
+        out = run(chain.chat([], []))
+        assert out["provider"] == "groq", status
+        assert not chain.in_cooldown  # التهدئة للـ429 فقط
+    chain, pseen, fseen = _chain(
+        [(400, {"error": "bad request"})],
+        [_ok_chat("openai/gpt-oss-120b")])
+    with pytest.raises(ai.ProviderError) as exc:
+        run(chain.chat([], []))
+    assert exc.value.status == 400
+    assert len(fseen) == 0  # 400 لا يذهب للاحتياطي
+
+
+def test_no_fallback_key_unchanged_behavior(monkeypatch):
+    monkeypatch.delenv("AI_FALLBACK_API_KEY", raising=False)
+    prov = ai.provider_from_env(primary_key="k",
+                                primary_base="https://example.invalid/v1",
+                                primary_model="m")
+    assert isinstance(prov, ai.OpenAICompatibleProvider)
+    assert not isinstance(prov, ai.FallbackProvider)
+    # وسلسلة بلا احتياطي مضبوط تتصرف كالأساسي (429 يخرج كما هو)
+    chain, pseen, _f = _chain([(429, {"error": "quota"}),
+                               (429, {"error": "quota"})], [])
+    chain.fallback = ai.OpenAICompatibleProvider(api_key="")
+    with pytest.raises(ai.ProviderError) as exc:
+        run(chain.chat([], []))
+    assert exc.value.status == 429
+
+
+def test_both_providers_fail_clean_arabic_error():
+    chain, _p, _f = _chain([(429, {"error": "quota"})],
+                           [(503, {"error": "down"})])
+    with pytest.raises(ai.ProviderError) as exc:
+        run(chain.chat([], []))
+    assert "الأساسي والاحتياطي" in str(exc.value)
+    # وعبر المحادثة كاملة: رد عربي واضح لا استثناء
+    chain2, _p, _f = _chain([(500, {"error": "x"})],
+                            [(500, {"error": "y"})])
+    brain, *_ = make_brain([], provider=chain2)
+    out = run(brain.chat(USER, "سلام"))
+    assert out["ok"] and "تعذر الاتصال" in out["reply"]
+
+
+def test_fallback_usage_recorded_with_fallback_model():
+    chain, _p, _f = _chain([(429, {"error": "quota"})],
+                           [_ok_chat("openai/gpt-oss-120b")])
+    brain, _fake, store, _prods, _tx = make_brain([], provider=chain)
+    out = run(brain.chat(USER, "شحال كاين beige"))
+    assert out["ok"]
+    assert store.usage[-1]["provider"] == "groq"
+    assert store.usage[-1]["model"] == "openai/gpt-oss-120b"
+    cat = brain.catalog(USER)
+    assert cat["fallback_configured"] is True
+    assert cat["fallback_model"] == "openai/gpt-oss-120b"
+    assert cat["primary_in_cooldown"] is True
+    today = {(r["provider"], r["model"]): r["requests"]
+             for r in cat["usage_today"]}
+    assert today[("groq", "openai/gpt-oss-120b")] == 1
+
+
+def test_transcribe_falls_back_to_groq_whisper():
+    import base64 as b64
+    pseen, fseen = [], []
+    primary = ai.OpenAICompatibleProvider(
+        api_key="prim-key",
+        base="https://generativelanguage.googleapis.com/v1beta/openai",
+        model="gemini-3.5-flash-lite",
+        transport=_scripted_transport([(429, {"error": "quota"})], pseen))
+    fallback = ai.OpenAICompatibleProvider(
+        api_key="fb-key", base="https://api.groq.com/openai/v1",
+        model="openai/gpt-oss-120b",
+        transport=_scripted_transport(
+            [(200, {"text": "شوف شحال كاين terracotta"})], fseen))
+    chain = ai.FallbackProvider(primary, fallback)
+    brain, _fake, store, _prods, _tx = make_brain([], provider=chain)
+    out = run(brain.transcribe(
+        USER, b64.b64encode(b"fake-audio").decode(), "audio/webm"))
+    assert out == {"ok": True, "transcript": "شوف شحال كاين terracotta"}
+    assert fseen[0]["url"].endswith("/audio/transcriptions")
+    form = fseen[0]["payload"]
+    assert form["model"] == "whisper-large-v3-turbo"
+    assert form["language"] == "ar"
+    assert form["file"][0] == "audio.webm"
+    assert form["file"][1] == b"fake-audio"
+    assert fseen[0]["headers"]["Authorization"] == "Bearer fb-key"
+    assert store.usage[-1]["provider"] == "groq"
+    assert store.usage[-1]["model"] == "whisper-large-v3-turbo"
+    assert chain.in_cooldown
+
+
+def test_provider_from_env_builds_chain_with_groq_defaults(monkeypatch):
+    monkeypatch.setenv("AI_FALLBACK_API_KEY", "fb-key")
+    monkeypatch.delenv("AI_FALLBACK_API_BASE", raising=False)
+    monkeypatch.delenv("AI_FALLBACK_MODEL", raising=False)
+    prov = ai.provider_from_env(primary_key="k")
+    assert isinstance(prov, ai.FallbackProvider)
+    assert prov.fallback.base == "https://api.groq.com/openai/v1"
+    assert prov.fallback.model == "openai/gpt-oss-120b"
+    assert prov.fallback.label == "groq"
+    assert prov.can_transcribe  # Whisper عند الاحتياطي
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
