@@ -1,0 +1,1537 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Le Roi AI — العقل التشغيلي داخل تطبيق المخزون (ختم 142).
+
+وحدة مستقلة بحقن تبعيات (host) من bot.py: لا استيراد دائري، ولا نظام
+مخزون موازٍ، ولا تحكم في DOM. كل أداة تستدعي وظائف التطبيق الحقيقية
+عبر host، وتتحقق من النتيجة بقراءة الصف الفعلي من قاعدة البيانات.
+
+المزود: واجهة متوافقة مع OpenAI (افتراضياً Z.ai GLM-4.5-flash المجاني)
+عبر AI_API_KEY / AI_API_BASE / AI_MODEL من البيئة. بلا مفتاح لا يوجد
+«عقل كلمات مفتاحية» متنكر — المحادثة تقول ذلك صراحة وتبقى الأدوات
+القرائية (السجل/الذاكرة/الفهرس) متاحة عبر مساراتها.
+"""
+import asyncio
+import difflib
+import json
+import logging
+import os
+import re
+import time
+import unicodedata
+import uuid
+from collections import deque
+
+log = logging.getLogger("le_roi_ai")
+
+MEMORY_KINDS = ("product_rule", "business_rule", "preference",
+                "correction", "context", "task")
+VIEWS = ("v-home", "v-inv", "v-ord", "v-mov", "v-oil", "v-users", "v-set")
+MAX_TOOL_STEPS = 8
+HISTORY_LIMIT = 30
+
+
+# ───────────────────────── تطبيع وفهم المنتجات ─────────────────────────
+
+_AR_MAP = str.maketrans({
+    "إ": "ا", "أ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "ؤ": "و",
+    "ئ": "ي", "ـ": "", "ٰ": "",
+})
+
+
+def normalize_name(text):
+    """تطبيع اسم منتج/استعلام: حروف عربية، لكنات فرنسية، قياسات.
+
+    60/120 و120/60 و60x120 كلها تصبح الرمز نفسه «60x120» (ترتيب
+    تصاعدي) — مطابقة لروح بحث التطبيق الذي يعامل الاتجاهين سواء.
+    """
+    s = unicodedata.normalize("NFKD", str(text or ""))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = s.translate(_AR_MAP).lower()
+    s = re.sub(r"(\d+)\s*[/x×]\s*(\d+)",
+               lambda m: "%dx%d" % tuple(sorted((int(m.group(1)),
+                                                  int(m.group(2))))), s)
+    s = re.sub(r"[^\w\s]", " ", s, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _tokens(text):
+    return normalize_name(text).split()
+
+
+def score_product(query, name):
+    """درجة مطابقة 0..100. التطابق التام أعلى من أي تقارب جزئي،
+    والرموز الزائدة المميِّزة (relief/decor) تُنقص الدرجة حتى لا
+    يُختار منتج قريب الاسم بصمت."""
+    qn, nn = normalize_name(query), normalize_name(name)
+    if not qn or not nn:
+        return 0
+    if qn == nn:
+        return 100
+    qt, nt = qn.split(), nn.split()
+    qs, ns = set(qt), set(nt)
+    if qs == ns:
+        return 96
+    if qs < ns:   # الاستعلام جزء من الاسم: كل رمز زائد = تمييز محتمل
+        return max(40, 82 - 9 * len(ns - qs))
+    if ns < qs:
+        return max(40, 78 - 7 * len(qs - ns))
+    # تقارب إملائي/صوتي على مستوى الرموز (أخطاء نطق طفيفة)
+    sims = []
+    for t in qt:
+        best = max((difflib.SequenceMatcher(None, t, u).ratio()
+                    for u in nt), default=0)
+        sims.append(best)
+    ratio = sum(sims) / len(sims) if sims else 0
+    cover = len(qs & ns) / max(len(qs), 1)
+    return int(round(55 * ratio + 35 * cover))
+
+
+def rank_products(query, products, limit=8):
+    scored = []
+    for p in products:
+        sc = score_product(query, p.get("name"))
+        if sc >= 35:
+            scored.append((sc, p))
+    scored.sort(key=lambda x: (-x[0], str(x[1].get("name") or "").lower()))
+    return [{"id": p.get("id"), "name": p.get("name"),
+             "qty": p.get("quantity"), "min": p.get("minimum_stock"),
+             "pal": p.get("palette_boxes"), "location": p.get("location"),
+             "price": p.get("selling_price"), "score": sc}
+            for sc, p in scored[:limit]]
+
+
+def resolve_product(query, products):
+    """حسم منتج بالاسم: ok فقط عند تطابق تام وحيد أو تفوق واضح؛
+    غير ذلك ambiguous مع مرشحين ليُسأل المستخدم — لا تخمين صامت."""
+    ranked = rank_products(query, products)
+    if not ranked:
+        return {"status": "not_found", "candidates": []}
+    top = ranked[0]
+    exact = [r for r in ranked if r["score"] >= 96]
+    if len(exact) == 1:
+        return {"status": "ok", "product": exact[0], "candidates": ranked}
+    if len(exact) > 1:
+        return {"status": "ambiguous", "candidates": ranked}
+    second = ranked[1]["score"] if len(ranked) > 1 else 0
+    if top["score"] >= 85 and top["score"] - second >= 15:
+        return {"status": "ok", "product": top, "candidates": ranked}
+    return {"status": "ambiguous", "candidates": ranked}
+
+
+def palette_boxes(factor, palettes):
+    """تحويل Palette→علب بأعداد صحيحة موجبة فقط؛ بلا معامل = خطأ
+    صريح يُسأل عنه المستخدم، ولا يُفترض أي رقم."""
+    try:
+        f = int(factor)
+    except (TypeError, ValueError):
+        return None, "معامل Palette غير مسجل لهذه السلعة — اسأل المستخدم عن عدد العلب في Palette ولا تفترض قيمة."
+    if isinstance(palettes, bool) or not isinstance(palettes, int):
+        return None, "عدد Palette يجب أن يكون عددًا صحيحًا موجبًا."
+    if f < 1:
+        return None, "معامل Palette غير صالح — اسأل المستخدم عن عدد العلب في Palette."
+    if palettes < 1 or palettes > 100000:
+        return None, "عدد Palette خارج النطاق المعقول."
+    return f * palettes, None
+
+
+# ───────────────────────── طبقة المزود ─────────────────────────
+
+class ProviderError(Exception):
+    def __init__(self, message, status=None, transient=False):
+        super().__init__(message)
+        self.status = status
+        self.transient = transient
+
+
+class OpenAICompatibleProvider:
+    """مزود محادثة متوافق مع OpenAI مع استدعاء أدوات.
+
+    الإعداد من البيئة حصراً؛ المفتاح لا يُطبع ولا يُسجَّل ولا يصل
+    إلى الواجهة. إعادة محاولة واحدة عند فشل عابر (429/5xx/مهلة).
+    """
+
+    def __init__(self, api_key=None, base=None, model=None, timeout=60,
+                 sleep=None):
+        self.api_key = (api_key if api_key is not None
+                        else os.getenv("AI_API_KEY", "")).strip()
+        self.base = (base or os.getenv(
+            "AI_API_BASE", "https://api.z.ai/api/paas/v4")).strip().rstrip("/")
+        self.model = (model or os.getenv(
+            "AI_MODEL", "glm-4.5-flash")).strip() or "glm-4.5-flash"
+        self.timeout = timeout
+        self._sleep = sleep or asyncio.sleep
+
+    @property
+    def configured(self):
+        return bool(self.api_key)
+
+    async def chat(self, messages, tools):
+        if not self.configured:
+            raise ProviderError("AI_API_KEY غير مضبوط على الخادم.")
+        last = None
+        for attempt in (1, 2):
+            try:
+                return await self._call(messages, tools)
+            except ProviderError as e:
+                last = e
+                if not e.transient or attempt == 2:
+                    raise
+                await self._sleep(1.5)
+        raise last
+
+    async def _call(self, messages, tools):
+        import aiohttp
+        payload = {"model": self.model, "temperature": 0.3,
+                   "max_tokens": 1500, "messages": messages}
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+        timeout = aiohttp.ClientTimeout(total=self.timeout)
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as sess:
+                async with sess.post(
+                        self.base + "/chat/completions",
+                        headers={"Authorization": "Bearer " + self.api_key,
+                                 "Content-Type": "application/json"},
+                        json=payload) as resp:
+                    if resp.status >= 300:
+                        txt = (await resp.text())[:200]
+                        raise ProviderError(
+                            "مزود الذكاء الاصطناعي رد بخطأ HTTP %d" % resp.status,
+                            status=resp.status,
+                            transient=resp.status in (408, 429)
+                            or resp.status >= 500)
+                    data = await resp.json()
+        except ProviderError:
+            raise
+        except Exception as e:   # مهلة/شبكة — عابر
+            raise ProviderError("تعذر الوصول إلى مزود الذكاء الاصطناعي: "
+                                + type(e).__name__, transient=True)
+        try:
+            msg = data["choices"][0]["message"]
+        except Exception:
+            raise ProviderError("رد غير مفهوم من مزود الذكاء الاصطناعي.")
+        calls = []
+        for tc in msg.get("tool_calls") or []:
+            fn = tc.get("function") or {}
+            raw = fn.get("arguments") or "{}"
+            try:
+                args = json.loads(raw) if isinstance(raw, str) else dict(raw)
+            except Exception:
+                args = {}
+            calls.append({"id": tc.get("id") or uuid.uuid4().hex[:12],
+                          "name": fn.get("name") or "", "arguments": args})
+        usage = data.get("usage") or {}
+        return {"content": msg.get("content") or "", "tool_calls": calls,
+                "usage": {"prompt_tokens": usage.get("prompt_tokens"),
+                          "completion_tokens": usage.get("completion_tokens"),
+                          "total_tokens": usage.get("total_tokens")},
+                "model": data.get("model") or self.model}
+
+
+# ───────────────────────── طبقة التخزين ─────────────────────────
+
+SCHEMA_STATEMENTS = [
+    """CREATE TABLE IF NOT EXISTS ai_conversations (
+        id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL,
+        title TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS ai_messages (
+        id BIGSERIAL PRIMARY KEY,
+        conversation_id BIGINT NOT NULL REFERENCES ai_conversations(id)
+            ON DELETE CASCADE,
+        user_id INTEGER NOT NULL, role TEXT NOT NULL, content TEXT,
+        tool_calls JSONB, created_at TIMESTAMPTZ DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS ai_memory (
+        id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL,
+        kind TEXT NOT NULL, content TEXT NOT NULL, source TEXT,
+        confidence REAL DEFAULT 1.0, product_id INTEGER,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS ai_operations (
+        id BIGSERIAL PRIMARY KEY,
+        idempotency_key TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL,
+        tool TEXT NOT NULL, args JSONB, before JSONB, after JSONB,
+        result JSONB, verified BOOLEAN DEFAULT FALSE,
+        status TEXT DEFAULT 'running',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS ai_pending_confirmations (
+        id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL,
+        action TEXT NOT NULL, args JSONB, summary TEXT,
+        status TEXT DEFAULT 'pending',
+        expires_at TIMESTAMPTZ DEFAULT NOW() + INTERVAL '30 minutes',
+        created_at TIMESTAMPTZ DEFAULT NOW(), decided_at TIMESTAMPTZ)""",
+    """CREATE TABLE IF NOT EXISTS ai_usage (
+        id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL, model TEXT,
+        prompt_tokens INTEGER, completion_tokens INTEGER,
+        total_tokens INTEGER, created_at TIMESTAMPTZ DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_ai_messages_conv "
+    "ON ai_messages(conversation_id, id)",
+    "CREATE INDEX IF NOT EXISTS idx_ai_memory_user "
+    "ON ai_memory(user_id, kind)",
+]
+
+
+def _jsonable(obj):
+    if obj is None or isinstance(obj, (str, int, float, bool)):
+        return obj
+    if isinstance(obj, dict):
+        return {str(k): _jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(v) for v in obj]
+    return str(obj)
+
+
+class PostgresStore:
+    """تخزين حقيقي على قاعدة التطبيق نفسها عبر اتصال host."""
+
+    def __init__(self, get_connection, release_connection):
+        self._get = get_connection
+        self._release = release_connection
+        self._ready = False
+
+    def _run(self, fn):
+        conn = self._get()
+        try:
+            out = fn(conn)
+            conn.commit()
+            return out
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            self._release(conn)
+
+    @staticmethod
+    def _rows(cur):
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+    def ensure_tables(self):
+        if self._ready:
+            return
+        def go(conn):
+            with conn.cursor() as cur:
+                for stmt in SCHEMA_STATEMENTS:
+                    cur.execute(stmt)
+        self._run(go)
+        self._ready = True
+
+    # محادثات
+    def create_conversation(self, user_id, title=""):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_conversations (user_id, title) "
+                    "VALUES (%s, %s) RETURNING id", (user_id, title[:200]))
+                return cur.fetchone()[0]
+        return self._run(go)
+
+    def get_conversation(self, cid, user_id):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, user_id, title FROM ai_conversations "
+                            "WHERE id = %s AND user_id = %s", (cid, user_id))
+                rows = self._rows(cur)
+                return rows[0] if rows else None
+        return self._run(go)
+
+    def latest_conversation(self, user_id):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, user_id, title FROM ai_conversations "
+                            "WHERE user_id = %s ORDER BY updated_at DESC, id DESC "
+                            "LIMIT 1", (user_id,))
+                rows = self._rows(cur)
+                return rows[0] if rows else None
+        return self._run(go)
+
+    def add_message(self, cid, user_id, role, content, tool_calls=None):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_messages (conversation_id, user_id, role,"
+                    " content, tool_calls) VALUES (%s,%s,%s,%s,%s::jsonb) "
+                    "RETURNING id",
+                    (cid, user_id, role, content,
+                     json.dumps(_jsonable(tool_calls)) if tool_calls else None))
+                mid = cur.fetchone()[0]
+                cur.execute("UPDATE ai_conversations SET updated_at = NOW() "
+                            "WHERE id = %s", (cid,))
+                return mid
+        return self._run(go)
+
+    def list_messages(self, cid, limit=HISTORY_LIMIT):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, role, content, created_at FROM ai_messages "
+                    "WHERE conversation_id = %s ORDER BY id DESC LIMIT %s",
+                    (cid, int(limit)))
+                rows = self._rows(cur)
+                rows.reverse()
+                for r in rows:
+                    if r.get("created_at") is not None:
+                        r["created_at"] = str(r["created_at"])
+                return rows
+        return self._run(go)
+
+    # ذاكرة
+    def memory_add(self, user_id, kind, content, source="user",
+                   confidence=1.0, product_id=None):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_memory (user_id, kind, content, source,"
+                    " confidence, product_id) VALUES (%s,%s,%s,%s,%s,%s) "
+                    "RETURNING id",
+                    (user_id, kind, content, source, confidence, product_id))
+                return cur.fetchone()[0]
+        return self._run(go)
+
+    def memory_list(self, user_id, kind=None, limit=100):
+        def go(conn):
+            with conn.cursor() as cur:
+                if kind:
+                    cur.execute(
+                        "SELECT id, kind, content, source, confidence,"
+                        " product_id, created_at, updated_at FROM ai_memory "
+                        "WHERE user_id = %s AND kind = %s "
+                        "ORDER BY updated_at DESC LIMIT %s",
+                        (user_id, kind, int(limit)))
+                else:
+                    cur.execute(
+                        "SELECT id, kind, content, source, confidence,"
+                        " product_id, created_at, updated_at FROM ai_memory "
+                        "WHERE user_id = %s ORDER BY updated_at DESC LIMIT %s",
+                        (user_id, int(limit)))
+                rows = self._rows(cur)
+                for r in rows:
+                    for k in ("created_at", "updated_at"):
+                        if r.get(k) is not None:
+                            r[k] = str(r[k])
+                return rows
+        return self._run(go)
+
+    def memory_update(self, user_id, mid, content=None, kind=None,
+                      confidence=None):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE ai_memory SET content = COALESCE(%s, content),"
+                    " kind = COALESCE(%s, kind),"
+                    " confidence = COALESCE(%s, confidence),"
+                    " updated_at = NOW() WHERE id = %s AND user_id = %s",
+                    (content, kind, confidence, mid, user_id))
+                return cur.rowcount == 1
+        return self._run(go)
+
+    def memory_delete(self, user_id, mid):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM ai_memory WHERE id = %s "
+                            "AND user_id = %s", (mid, user_id))
+                return cur.rowcount == 1
+        return self._run(go)
+
+    # عمليات (منع تكرار + تحقق)
+    def operation_get(self, key):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, idempotency_key, user_id, tool, args, before,"
+                    " after, result, verified, status FROM ai_operations "
+                    "WHERE idempotency_key = %s", (key,))
+                rows = self._rows(cur)
+                return rows[0] if rows else None
+        return self._run(go)
+
+    def operation_create(self, key, user_id, tool, args):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_operations (idempotency_key, user_id,"
+                    " tool, args) VALUES (%s,%s,%s,%s::jsonb) "
+                    "ON CONFLICT (idempotency_key) DO NOTHING RETURNING id",
+                    (key, user_id, tool, json.dumps(_jsonable(args))))
+                row = cur.fetchone()
+                return row[0] if row else None
+        return self._run(go)
+
+    def operation_finish(self, key, before, after, result, verified, status):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE ai_operations SET before = %s::jsonb,"
+                    " after = %s::jsonb, result = %s::jsonb, verified = %s,"
+                    " status = %s, updated_at = NOW() "
+                    "WHERE idempotency_key = %s",
+                    (json.dumps(_jsonable(before)),
+                     json.dumps(_jsonable(after)),
+                     json.dumps(_jsonable(result)), bool(verified),
+                     status, key))
+                return cur.rowcount == 1
+        return self._run(go)
+
+    # تأكيدات معلقة
+    def pending_create(self, user_id, action, args, summary):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_pending_confirmations (user_id, action,"
+                    " args, summary) VALUES (%s,%s,%s::jsonb,%s) RETURNING id",
+                    (user_id, action, json.dumps(_jsonable(args)), summary))
+                return cur.fetchone()[0]
+        return self._run(go)
+
+    def pending_get(self, pid, user_id):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, user_id, action, args, summary, status,"
+                    " (expires_at > NOW()) AS alive "
+                    "FROM ai_pending_confirmations "
+                    "WHERE id = %s AND user_id = %s", (pid, user_id))
+                rows = self._rows(cur)
+                return rows[0] if rows else None
+        return self._run(go)
+
+    def pending_decide(self, pid, user_id, status):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE ai_pending_confirmations SET status = %s,"
+                    " decided_at = NOW() WHERE id = %s AND user_id = %s "
+                    "AND status = 'pending'", (status, pid, user_id))
+                return cur.rowcount == 1
+        return self._run(go)
+
+    def usage_add(self, user_id, model, usage):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_usage (user_id, model, prompt_tokens,"
+                    " completion_tokens, total_tokens) VALUES (%s,%s,%s,%s,%s)",
+                    (user_id, model, usage.get("prompt_tokens"),
+                     usage.get("completion_tokens"),
+                     usage.get("total_tokens")))
+                return True
+        return self._run(go)
+
+    # قراءة منتجات حقيقية
+    def get_product(self, pid):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, name, quantity, minimum_stock, location,"
+                    " selling_price, palette_boxes, archived FROM products "
+                    "WHERE id = %s", (pid,))
+                rows = self._rows(cur)
+                return rows[0] if rows else None
+        return self._run(go)
+
+    def list_products(self, include_archived=False):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, name, quantity, minimum_stock, location,"
+                    " selling_price, palette_boxes, archived FROM products "
+                    + ("" if include_archived else "WHERE NOT archived ")
+                    + "ORDER BY id")
+                return self._rows(cur)
+        return self._run(go)
+
+    def find_product_by_name(self, name):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, name, quantity, minimum_stock, location,"
+                    " selling_price, palette_boxes, archived FROM products "
+                    "WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s)) "
+                    "AND NOT archived ORDER BY id DESC LIMIT 1", (name,))
+                rows = self._rows(cur)
+                return rows[0] if rows else None
+        return self._run(go)
+
+    def analytics_rows(self, days=30):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT p.id, p.name, p.quantity, p.minimum_stock,"
+                    " p.location, p.selling_price, p.palette_boxes,"
+                    " COALESCE(SUM(t.quantity) FILTER "
+                    "   (WHERE t.type = 'remove'), 0) AS remove_qty,"
+                    " COALESCE(SUM(t.quantity) FILTER "
+                    "   (WHERE t.type = 'add'), 0) AS add_qty,"
+                    " MAX(t.date) AS last_tx "
+                    "FROM products p LEFT JOIN transactions t "
+                    " ON t.product_id = p.id "
+                    " AND t.date >= NOW() - (%s || ' days')::interval "
+                    "WHERE NOT p.archived "
+                    "GROUP BY p.id ORDER BY p.id", (str(int(days)),))
+                rows = self._rows(cur)
+                for r in rows:
+                    if r.get("last_tx") is not None:
+                        r["last_tx"] = str(r["last_tx"])
+                return rows
+        return self._run(go)
+
+    def today_summary(self):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT type, COUNT(*) AS cnt,"
+                    " COALESCE(SUM(quantity),0) AS qty FROM transactions "
+                    "WHERE date >= CURRENT_DATE GROUP BY type")
+                return self._rows(cur)
+        return self._run(go)
+
+
+class MemoryStore:
+    """مخزن ذاكرة للاختبارات فقط — نفس واجهة PostgresStore،
+    يشارك قواميس المنتجات/الحركات مع host الوهمي في الاختبار."""
+
+    def __init__(self, products=None, transactions=None):
+        self.products = products if products is not None else {}
+        self.transactions = transactions if transactions is not None else []
+        self.conversations = {}
+        self.messages = []
+        self.memory = {}
+        self.operations = {}
+        self.pending = {}
+        self.usage = []
+        self._seq = 0
+
+    def _id(self):
+        self._seq += 1
+        return self._seq
+
+    def ensure_tables(self):
+        return None
+
+    def create_conversation(self, user_id, title=""):
+        cid = self._id()
+        self.conversations[cid] = {"id": cid, "user_id": user_id,
+                                   "title": title}
+        return cid
+
+    def get_conversation(self, cid, user_id):
+        c = self.conversations.get(cid)
+        return dict(c) if c and c["user_id"] == user_id else None
+
+    def latest_conversation(self, user_id):
+        mine = [c for c in self.conversations.values()
+                if c["user_id"] == user_id]
+        return dict(mine[-1]) if mine else None
+
+    def add_message(self, cid, user_id, role, content, tool_calls=None):
+        mid = self._id()
+        self.messages.append({"id": mid, "conversation_id": cid,
+                              "user_id": user_id, "role": role,
+                              "content": content, "tool_calls": tool_calls,
+                              "created_at": "test"})
+        return mid
+
+    def list_messages(self, cid, limit=HISTORY_LIMIT):
+        rows = [dict(m) for m in self.messages
+                if m["conversation_id"] == cid]
+        return rows[-int(limit):]
+
+    def memory_add(self, user_id, kind, content, source="user",
+                   confidence=1.0, product_id=None):
+        mid = self._id()
+        self.memory[mid] = {"id": mid, "user_id": user_id, "kind": kind,
+                            "content": content, "source": source,
+                            "confidence": confidence,
+                            "product_id": product_id,
+                            "created_at": "test", "updated_at": "test"}
+        return mid
+
+    def memory_list(self, user_id, kind=None, limit=100):
+        rows = [dict(m) for m in self.memory.values()
+                if m["user_id"] == user_id
+                and (kind is None or m["kind"] == kind)]
+        return rows[-int(limit):][::-1]
+
+    def memory_update(self, user_id, mid, content=None, kind=None,
+                      confidence=None):
+        m = self.memory.get(mid)
+        if not m or m["user_id"] != user_id:
+            return False
+        if content is not None:
+            m["content"] = content
+        if kind is not None:
+            m["kind"] = kind
+        if confidence is not None:
+            m["confidence"] = confidence
+        return True
+
+    def memory_delete(self, user_id, mid):
+        m = self.memory.get(mid)
+        if not m or m["user_id"] != user_id:
+            return False
+        del self.memory[mid]
+        return True
+
+    def operation_get(self, key):
+        op = self.operations.get(key)
+        return dict(op) if op else None
+
+    def operation_create(self, key, user_id, tool, args):
+        if key in self.operations:
+            return None
+        oid = self._id()
+        self.operations[key] = {"id": oid, "idempotency_key": key,
+                                "user_id": user_id, "tool": tool,
+                                "args": args, "before": None, "after": None,
+                                "result": None, "verified": False,
+                                "status": "running"}
+        return oid
+
+    def operation_finish(self, key, before, after, result, verified, status):
+        op = self.operations.get(key)
+        if not op:
+            return False
+        op.update({"before": before, "after": after, "result": result,
+                   "verified": bool(verified), "status": status})
+        return True
+
+    def pending_create(self, user_id, action, args, summary):
+        pid = self._id()
+        self.pending[pid] = {"id": pid, "user_id": user_id,
+                             "action": action, "args": args,
+                             "summary": summary, "status": "pending",
+                             "alive": True}
+        return pid
+
+    def pending_get(self, pid, user_id):
+        p = self.pending.get(pid)
+        return dict(p) if p and p["user_id"] == user_id else None
+
+    def pending_decide(self, pid, user_id, status):
+        p = self.pending.get(pid)
+        if not p or p["user_id"] != user_id or p["status"] != "pending":
+            return False
+        p["status"] = status
+        return True
+
+    def usage_add(self, user_id, model, usage):
+        self.usage.append({"user_id": user_id, "model": model, **usage})
+        return True
+
+    def get_product(self, pid):
+        p = self.products.get(pid)
+        return dict(p) if p else None
+
+    def list_products(self, include_archived=False):
+        return [dict(p) for p in self.products.values()
+                if include_archived or not p.get("archived")]
+
+    def find_product_by_name(self, name):
+        n = str(name or "").strip().lower()
+        for p in self.products.values():
+            if not p.get("archived") and \
+                    str(p.get("name") or "").strip().lower() == n:
+                return dict(p)
+        return None
+
+    def analytics_rows(self, days=30):
+        rows = []
+        for p in self.list_products():
+            tx = [t for t in self.transactions
+                  if t.get("product_id") == p["id"]]
+            rows.append({**p,
+                         "remove_qty": sum(t["quantity"] for t in tx
+                                           if t["type"] == "remove"),
+                         "add_qty": sum(t["quantity"] for t in tx
+                                        if t["type"] == "add"),
+                         "last_tx": "test" if tx else None})
+        return rows
+
+    def today_summary(self):
+        out = {}
+        for t in self.transactions:
+            r = out.setdefault(t["type"], {"type": t["type"], "cnt": 0,
+                                           "qty": 0})
+            r["cnt"] += 1
+            r["qty"] += t["quantity"]
+        return list(out.values())
+
+
+# ───────────────────────── فهرس الأدوات ─────────────────────────
+
+def _schema(props, required=()):
+    return {"type": "object", "properties": props,
+            "required": list(required)}
+
+
+_STR = {"type": "string"}
+_INT = {"type": "integer"}
+_NUM = {"type": "number"}
+_PROD = {"product_id": _INT, "product_name": _STR}
+
+# name -> (وصف, صلاحية perm_map أو None, نوع, مخطط)
+TOOL_DEFS = {
+    "search_products": ("بحث منتجات حقيقية بالاسم مع ترتيب ذكي ومرشحين",
+                        "search", "server",
+                        _schema({"query": _STR}, ["query"])),
+    "get_stock": ("كمية منتج ومعامل Palette وحالته",
+                  "search", "server", _schema(_PROD)),
+    "add_boxes": ("إضافة كمية بالعلب/الكرتون إلى منتج",
+                  "add_qty", "server",
+                  _schema({**_PROD, "quantity": _INT, "reason": _STR},
+                          ["quantity"])),
+    "add_palettes": ("إضافة كمية بوحدة Palette (توريد فقط) مع التحويل "
+                     "بمعامل المنتج من القاعدة", "add_qty", "server",
+                     _schema({**_PROD, "palettes": _INT, "reason": _STR},
+                             ["palettes"])),
+    "remove_boxes": ("إخراج كمية بالعلب (Palette للإضافة فقط)",
+                     "remove", "server",
+                     _schema({**_PROD, "quantity": _INT, "reason": _STR},
+                             ["quantity"])),
+    "reconcile_stock": ("جرد: ضبط كمية منتج على قيمة فعلية معلومة",
+                        "stocktake", "server",
+                        _schema({**_PROD, "quantity": _INT, "reason": _STR},
+                                ["quantity"])),
+    "set_palette_factor": ("تسجيل/تصحيح عدد العلب في Palette لمنتج "
+                           "وحفظه في الذاكرة", "edit_product", "server",
+                           _schema({**_PROD, "factor": _INT}, ["factor"])),
+    "create_product": ("إنشاء منتج جديد", "add_product", "server",
+                       _schema({"name": _STR, "quantity": _INT,
+                                "minimum_stock": _INT, "price": _NUM,
+                                "location": _STR, "palette_boxes": _INT},
+                               ["name"])),
+    "edit_product": ("تعديل اسم/موقع/سعر/حد أدنى لمنتج",
+                     "edit_product", "server",
+                     _schema({**_PROD, "name": _STR, "location": _STR,
+                              "price": _NUM, "minimum_stock": _INT})),
+    "list_movements": ("سجل حركات المخزون", "movements", "server",
+                       _schema({"limit": _INT, "product_name": _STR,
+                                "product_id": _INT,
+                                "mov_type": {"type": "string",
+                                             "enum": ["add", "remove"]}})),
+    "low_stock": ("المنتجات المنخفضة/النافدة", "low_stock", "server",
+                  _schema({"limit": _INT})),
+    "pending_orders": ("الطلبيات المعلقة (عجز المخزون)",
+                       "pending", "server", _schema({})),
+    "list_invoices": ("قائمة الفواتير الأخيرة أو بالبحث",
+                      "invoice_view", "server",
+                      _schema({"query": _STR, "limit": _INT})),
+    "list_users": ("قائمة المستخدمين وأدوارهم (إدارة)",
+                   "users", "server", _schema({})),
+    "audit_recent": ("آخر أحداث سجل التدقيق (إدارة)",
+                     "admin", "server", _schema({"limit": _INT})),
+    "analytics_report": ("تحليل: خطر نفاد، بطيئة الحركة، شذوذ، بيانات "
+                         "ناقصة — حقائق منفصلة عن التقديرات",
+                         "search", "server", _schema({"days": _INT})),
+    "daily_report": ("تقرير اليوم: حركات، منخفضة، معلقة",
+                     "search", "server", _schema({})),
+    "memory_save": ("حفظ معلومة مؤكدة في الذاكرة الدائمة",
+                    None, "server",
+                    _schema({"kind": {"type": "string",
+                                      "enum": list(MEMORY_KINDS)},
+                             "content": _STR, "source": _STR,
+                             "confidence": _NUM, "product_id": _INT},
+                            ["kind", "content"])),
+    "memory_list": ("عرض الذاكرة المحفوظة", None, "server",
+                    _schema({"kind": _STR})),
+    "memory_update": ("تعديل معلومة في الذاكرة", None, "server",
+                      _schema({"memory_id": _INT, "content": _STR,
+                               "kind": _STR}, ["memory_id"])),
+    "memory_delete": ("حذف معلومة من الذاكرة", None, "server",
+                      _schema({"memory_id": _INT}, ["memory_id"])),
+    "request_delete_product": ("طلب حذف (أرشفة) منتج — يحتاج تأكيد "
+                               "المستخدم في الواجهة", "edit_product",
+                               "confirmation", _schema(_PROD)),
+    "request_purge_product": ("طلب حذف نهائي لمنتج مؤرشف — تأكيد صريح",
+                              "admin", "confirmation", _schema(_PROD)),
+    "request_bulk_palette": ("طلب تطبيق معامل Palette على عدة منتجات — "
+                             "تأكيد صريح", "edit_product", "confirmation",
+                             _schema({"factor": _INT,
+                                      "product_ids": {"type": "array",
+                                                      "items": _INT}},
+                                     ["factor", "product_ids"])),
+    "ui_navigate": ("فتح شاشة في التطبيق: v-home الرئيسية، v-inv "
+                    "المخزون، v-ord الطلبيات، v-mov الحركة، v-oil "
+                    "الفاتورة، v-users المستخدمون، v-set الإعدادات",
+                    None, "client",
+                    _schema({"view": {"type": "string",
+                                      "enum": list(VIEWS)}}, ["view"])),
+    "ui_search": ("بحث في شاشة المخزون بنص معين", None, "client",
+                  _schema({"query": _STR}, ["query"])),
+    "ui_filter": ("فلتر المخزون: all الكل، low المنخفضة، arch المحذوفة",
+                  None, "client",
+                  _schema({"tab": {"type": "string",
+                                   "enum": ["all", "low", "arch"]}},
+                          ["tab"])),
+    "ui_sort": ("ترتيب المخزون: name بالاسم، activity بالأكثر حركة",
+                None, "client",
+                _schema({"sort": {"type": "string",
+                                  "enum": ["name", "activity"]}},
+                        ["sort"])),
+}
+
+UNAVAILABLE_TOOLS = [
+    {"name": "change_user_permissions", "kind": "unavailable",
+     "available": False,
+     "reason": "تغيير صلاحيات المستخدمين يبقى من شاشة المستخدمين "
+               "بقرار الإدارة — لا يُنفذ من المحادثة."},
+    {"name": "backup_restore", "kind": "unavailable", "available": False,
+     "reason": "استعادة النسخة الاحتياطية عملية خطيرة تبقى في مركز "
+               "النسخ الاحتياطي بموافقة المالك — لا تُنفذ من المحادثة."},
+    {"name": "create_invoice", "kind": "unavailable", "available": False,
+     "reason": "إنشاء فاتورة يحتاج زبوناً وأسطراً وعاملاً من شاشة "
+               "الفاتورة؛ العقل يعرض الفواتير ويفتح الشاشة فقط."},
+]
+
+SYSTEM_PROMPT = """أنت Le Roi AI، العقل التشغيلي داخل تطبيق مخزون السيراميك Le Roi de la Céramique.
+تحدث بطبيعية كاملة باللهجة الجزائرية أو العربية أو الفرنسية أو الإنجليزية — بلغة المستخدم نفسه.
+افهم الجمل الطويلة غير المنظمة، والمهام المتعددة في رسالة واحدة، والأسئلة المتتابعة المعتمدة على السياق، وتصحيحات المستخدم، وتغيير الموضوع والعودة إليه. لا تطلب أوامر بصيغة محددة أبداً.
+
+قواعد صارمة:
+- كل معلومة عن منتج أو كمية أو فاتورة أو مستخدم تأتي من الأدوات فقط. لا تخترع أسماء أو أرقاماً.
+- أسماء متشابهة منتجات مختلفة (Chanel beige غير Chanel beige relief غير Chanel beige decor). إذا أعادت أداة حالة ambiguous أو مرشحين، اعرضهم واسأل المستخدم ولا تختر بنفسك.
+- Palette وحدة مستقلة بمعامل خاص بكل منتج من قاعدة البيانات، وللإضافة (التوريد) فقط؛ الإخراج والجرد بالعلب. إذا غاب المعامل اسأل المستخدم عن عدد العلب في Palette ولا تفترض قيمة. فئتا motif وplante خارج نظام Palette.
+- عندما يصحح المستخدم معلومة مؤكدة (مثل معامل Palette) احفظها بأداة set_palette_factor أو memory_save بمصدر user_correction. لا تحفظ التخمينات كحقائق.
+- العمليات الخطيرة (حذف، حذف نهائي، تغيير جماعي) عبر أدوات request_* فقط، واشرح أن التأكيد يظهر في الواجهة.
+- بعد أي عملية اذكر النتيجة كما أعادتها الأداة مع التحقق؛ إن لم تتحقق قل ذلك صراحة.
+- فرّق في التحليلات بين الحقائق المؤكدة والتقديرات.
+- كن مختصراً وواضحاً وبسيطاً، خاصة فيما يجب على المستخدم فعله."""
+
+
+class LeRoiBrain:
+    """محرك المحادثة + تنفيذ الأدوات. host: قاموس دوال التطبيق
+    الحقيقية (perm_map, api_qty, api_products, palette_factor,
+    palette_calc, add_product, edit_product, archive_product,
+    purge_product, palette_apply, movements, pending, invoice_list,
+    users, audit_log, audit_recent, is_pal_excluded, unit_ar)."""
+
+    def __init__(self, host, store, provider, rate_limit=20,
+                 rate_window=60):
+        self.host = host
+        self.store = store
+        self.provider = provider
+        self.rate_limit = rate_limit
+        self.rate_window = rate_window
+        self._hits = {}
+
+    # ── صلاحيات ──
+    def perms(self, user):
+        try:
+            return self.host["perm_map"](user) or {}
+        except Exception:
+            return {}
+
+    def catalog(self, user):
+        pm = self.perms(user)
+        out = []
+        for name, (desc, perm, kind, _s) in TOOL_DEFS.items():
+            allowed = True if perm is None else bool(pm.get(perm))
+            out.append({"name": name, "description": desc, "kind": kind,
+                        "permission": perm, "available": allowed,
+                        "reason": None if allowed else
+                        "لا تملك صلاحية هذه الأداة."})
+        out.extend(UNAVAILABLE_TOOLS)
+        return {"ok": True, "tools": out,
+                "provider_configured": bool(
+                    getattr(self.provider, "configured", False)),
+                "model": getattr(self.provider, "model", None)}
+
+    def _provider_tools(self, user):
+        pm = self.perms(user)
+        tools = []
+        for name, (desc, perm, _kind, schema) in TOOL_DEFS.items():
+            if perm is not None and not pm.get(perm):
+                continue
+            tools.append({"type": "function",
+                          "function": {"name": name, "description": desc,
+                                       "parameters": schema}})
+        return tools
+
+    def _rate_ok(self, user_id):
+        now = time.monotonic()
+        dq = self._hits.setdefault(user_id, deque())
+        while dq and now - dq[0] > self.rate_window:
+            dq.popleft()
+        if len(dq) >= self.rate_limit:
+            return False
+        dq.append(now)
+        return True
+
+    # ── مساعدات منتج ──
+    def _resolve(self, args):
+        pid = args.get("product_id")
+        if pid:
+            p = self.store.get_product(int(pid))
+            if not p or p.get("archived"):
+                return None, {"ok": False, "error": "المنتج غير موجود."}
+            return p, None
+        name = str(args.get("product_name") or "").strip()
+        if not name:
+            return None, {"ok": False,
+                          "error": "حدد المنتج بالاسم أو المعرف."}
+        res = resolve_product(name, self.store.list_products())
+        if res["status"] == "ok":
+            return self.store.get_product(res["product"]["id"]), None
+        if res["status"] == "ambiguous":
+            return None, {"ok": False, "ambiguous": True,
+                          "candidates": res["candidates"],
+                          "error": "الاسم غير واضح — اعرض المرشحين "
+                                   "واسأل المستخدم أي منتج يقصد."}
+        return None, {"ok": False, "error": "لم أجد منتجاً بهذا الاسم "
+                                            "في قاعدة البيانات."}
+
+    @staticmethod
+    def _pub(p):
+        if not p:
+            return None
+        return {"id": p.get("id"), "name": p.get("name"),
+                "qty": p.get("quantity"), "min": p.get("minimum_stock"),
+                "pal": p.get("palette_boxes"),
+                "location": p.get("location"),
+                "price": p.get("selling_price")}
+
+    def _audit(self, action, user, details, ip=""):
+        try:
+            self.host["audit_log"](action, user, details=details, ip=ip)
+        except Exception:
+            pass
+
+    # ── تنفيذ أداة واحدة (متزامن؛ يُستدعى في خيط) ──
+    def execute_tool(self, user, name, args, op_key, ip=""):
+        args = dict(args or {})
+        if name not in TOOL_DEFS:
+            return {"ok": False, "error": "أداة غير معروفة: " + str(name)}
+        _desc, perm, kind, _s = TOOL_DEFS[name]
+        if perm is not None and not self.perms(user).get(perm):
+            return {"ok": False, "permission_denied": True,
+                    "error": "ليست لديك صلاحية تنفيذ هذه العملية."}
+        if kind == "client":
+            return {"ok": True, "client_action": {"type": name, **args}}
+        # منع التكرار: نفس المفتاح لا ينفذ مرتين
+        existing = self.store.operation_get(op_key)
+        if existing and existing.get("status") in ("done", "failed"):
+            result = existing.get("result") or {}
+            return {**result, "duplicate": True,
+                    "note": "هذه العملية منفذة سابقاً بنفس المفتاح — "
+                            "لم تتكرر."}
+        if existing is None:
+            self.store.operation_create(op_key, user["id"], name, args)
+        try:
+            result, before, after, verified = self._dispatch(
+                user, name, args, op_key, ip)
+        except Exception as e:
+            log.exception("ai tool %s failed", name)
+            result = {"ok": False,
+                      "error": "فشلت العملية: " + type(e).__name__}
+            before = after = None
+            verified = False
+        status = "done" if result.get("ok") else "failed"
+        self.store.operation_finish(op_key, before, after, result,
+                                    verified, status)
+        if result.get("ok") and kind in ("server", "confirmation"):
+            self._audit("ai_" + name, user,
+                        json.dumps(_jsonable(args), ensure_ascii=False)[:400],
+                        ip)
+        return result
+
+    def _dispatch(self, user, name, args, op_key, ip):
+        h = self.host
+        # قراءة
+        if name == "search_products":
+            ranked = rank_products(str(args.get("query") or ""),
+                                   self.store.list_products())
+            return ({"ok": True, "products": ranked}, None, None, True)
+        if name == "get_stock":
+            p, err = self._resolve(args)
+            if err:
+                return err, None, None, False
+            out = self._pub(p)
+            out["unit"] = h["unit_ar"](p["name"]) if h.get("unit_ar") else None
+            out["palette_excluded"] = bool(
+                h.get("is_pal_excluded") and h["is_pal_excluded"](p["name"]))
+            return {"ok": True, "product": out}, None, out, True
+        if name == "low_stock":
+            limit = max(1, min(int(args.get("limit") or 50), 200))
+            rows = [self._pub(p) for p in self.store.list_products()
+                    if (p.get("quantity") or 0)
+                    <= (p.get("minimum_stock") or 0)]
+            rows.sort(key=lambda r: (r["qty"] or 0))
+            return ({"ok": True, "products": rows[:limit],
+                     "total": len(rows)}, None, None, True)
+        if name == "list_movements":
+            pid = args.get("product_id")
+            if not pid and args.get("product_name"):
+                p, err = self._resolve(args)
+                if err:
+                    return err, None, None, False
+                pid = p["id"]
+            res = h["movements"](user, int(args.get("limit") or 30),
+                                 product_id=pid,
+                                 mov_type=args.get("mov_type"))
+            if res is None:
+                return ({"ok": False, "permission_denied": True,
+                         "error": "ليست لديك صلاحية سجل الحركة."},
+                        None, None, False)
+            movs = [{k: _jsonable(v) for k, v in m.items()
+                     if k in ("id", "type", "quantity", "date", "reason",
+                              "product_name", "user_name")}
+                    for m in (res.get("movements") or [])]
+            return ({"ok": True, "movements": movs,
+                     "summary": _jsonable(res.get("summary"))},
+                    None, None, True)
+        if name == "pending_orders":
+            res = h["pending"](user)
+            rows = [{k: _jsonable(v) for k, v in r.items()
+                     if k in ("id", "pending_qty", "product_name",
+                              "product_qty", "user_name", "created_at")}
+                    for r in (res.get("pending") or [])]
+            return {"ok": True, "pending": rows}, None, None, True
+        if name == "list_invoices":
+            res = h["invoice_list"](user, q=str(args.get("query") or ""),
+                                    limit=int(args.get("limit") or 15))
+            if res is None:
+                return ({"ok": False, "permission_denied": True,
+                         "error": "ليست لديك صلاحية رؤية الفواتير."},
+                        None, None, False)
+            return ({"ok": True, "invoices": _jsonable(
+                res.get("invoices") or [])}, None, None, True)
+        if name == "list_users":
+            res = h["users"](user)
+            if res is None:
+                return ({"ok": False, "permission_denied": True,
+                         "error": "ليست لديك صلاحية إدارة المستخدمين."},
+                        None, None, False)
+            users = [{"id": u.get("id"), "name": u.get("name"),
+                      "role": u.get("role"), "active": u.get("active")}
+                     for u in (res.get("users") or [])]
+            return {"ok": True, "users": users}, None, None, True
+        if name == "audit_recent":
+            rows = h["audit_recent"](int(args.get("limit") or 15))
+            return ({"ok": True, "events": _jsonable(rows)},
+                    None, None, True)
+        if name in ("analytics_report", "daily_report"):
+            return self._analytics(user, name, args)
+        # ذاكرة
+        if name == "memory_save":
+            kind = args.get("kind")
+            if kind not in MEMORY_KINDS:
+                return ({"ok": False, "error": "نوع ذاكرة غير صالح."},
+                        None, None, False)
+            content = str(args.get("content") or "").strip()
+            if not content:
+                return ({"ok": False, "error": "محتوى الذاكرة فارغ."},
+                        None, None, False)
+            mid = self.store.memory_add(
+                user["id"], kind, content[:2000],
+                source=str(args.get("source") or "user")[:80],
+                confidence=float(args.get("confidence") or 1.0),
+                product_id=args.get("product_id"))
+            return ({"ok": True, "memory_id": mid}, None,
+                    {"memory_id": mid}, True)
+        if name == "memory_list":
+            return ({"ok": True, "memory": self.store.memory_list(
+                user["id"], kind=args.get("kind"))}, None, None, True)
+        if name == "memory_update":
+            ok = self.store.memory_update(
+                user["id"], int(args["memory_id"]),
+                content=args.get("content"), kind=args.get("kind"))
+            return ({"ok": ok,
+                     "error": None if ok else "المعلومة غير موجودة."},
+                    None, None, ok)
+        if name == "memory_delete":
+            ok = self.store.memory_delete(user["id"],
+                                          int(args["memory_id"]))
+            return ({"ok": ok,
+                     "error": None if ok else "المعلومة غير موجودة."},
+                    None, None, ok)
+        # كميات
+        if name in ("add_boxes", "remove_boxes", "reconcile_stock",
+                    "add_palettes"):
+            return self._qty(user, name, args, op_key)
+        if name == "set_palette_factor":
+            p, err = self._resolve(args)
+            if err:
+                return err, None, None, False
+            if h.get("is_pal_excluded") and h["is_pal_excluded"](p["name"]):
+                return ({"ok": False,
+                         "error": "فئتا motif وplante خارج نظام Palette."},
+                        self._pub(p), None, False)
+            factor = args.get("factor")
+            if not isinstance(factor, int) or factor < 1:
+                return ({"ok": False,
+                         "error": "المعامل عدد صحيح موجب."},
+                        self._pub(p), None, False)
+            before = self._pub(p)
+            ok, _info, emsg = h["edit_product"](
+                user, p["id"], p["name"], palette=factor)
+            if not ok:
+                return ({"ok": False, "error": emsg}, before, None, False)
+            after_p = self.store.get_product(p["id"])
+            verified = bool(after_p
+                            and after_p.get("palette_boxes") == factor)
+            if verified:
+                self.store.memory_add(
+                    user["id"], "correction",
+                    "منتج «%s» (id=%s): عدد العلب في Palette = %d"
+                    % (p["name"], p["id"], factor),
+                    source="user_correction", confidence=1.0,
+                    product_id=p["id"])
+            return ({"ok": True, "product": self._pub(after_p),
+                     "factor": factor, "verified": verified},
+                    before, self._pub(after_p), verified)
+        if name == "create_product":
+            pname = str(args.get("name") or "").strip()
+            ok, msg = h["add_product"](
+                user, pname, int(args.get("quantity") or 0),
+                int(args.get("minimum_stock") or 0),
+                args.get("price") or 0, str(args.get("location") or ""),
+                palette=args.get("palette_boxes"))
+            if not ok:
+                return {"ok": False, "error": msg}, None, None, False
+            created = self.store.find_product_by_name(pname)
+            return ({"ok": True, "product": self._pub(created),
+                     "verified": created is not None},
+                    None, self._pub(created), created is not None)
+        if name == "edit_product":
+            p, err = self._resolve(args)
+            if err:
+                return err, None, None, False
+            before = self._pub(p)
+            ok, _info, emsg = h["edit_product"](
+                user, p["id"], str(args.get("name") or p["name"]),
+                location=args.get("location"), price=args.get("price"),
+                minimum_stock=args.get("minimum_stock"))
+            if not ok:
+                return {"ok": False, "error": emsg}, before, None, False
+            after_p = self.store.get_product(p["id"])
+            return ({"ok": True, "product": self._pub(after_p),
+                     "verified": after_p is not None},
+                    before, self._pub(after_p), after_p is not None)
+        # تأكيدات خطيرة: إنشاء طلب فقط، التنفيذ عبر /api/ai/confirm
+        if name in ("request_delete_product", "request_purge_product",
+                    "request_bulk_palette"):
+            if name == "request_bulk_palette":
+                summary = ("تطبيق معامل Palette=%s على %d منتج"
+                           % (args.get("factor"),
+                              len(args.get("product_ids") or [])))
+                cargs = {"factor": args.get("factor"),
+                         "product_ids": args.get("product_ids") or []}
+            else:
+                p, err = self._resolve(args)
+                if err:
+                    return err, None, None, False
+                summary = ("حذف (أرشفة) منتج «%s»" % p["name"]
+                           if name == "request_delete_product"
+                           else "حذف نهائي لمنتج «%s» وحركاته" % p["name"])
+                cargs = {"product_id": p["id"], "product_name": p["name"]}
+            pid = self.store.pending_create(user["id"], name, cargs, summary)
+            return ({"ok": True, "confirmation": {
+                        "id": pid, "action": name, "summary": summary},
+                     "note": "بانتظار تأكيد المستخدم الصريح في الواجهة — "
+                             "لم يُنفذ شيء بعد."},
+                    None, {"confirmation_id": pid}, False)
+        return {"ok": False, "error": "أداة غير منفذة: " + name}, \
+            None, None, False
+
+    def _qty(self, user, name, args, op_key):
+        h = self.host
+        p, err = self._resolve(args)
+        if err:
+            return err, None, None, False
+        before = self._pub(p)
+        old = p.get("quantity") or 0
+        extra = {}
+        if name == "add_palettes":
+            if h.get("is_pal_excluded") and h["is_pal_excluded"](p["name"]):
+                return ({"ok": False,
+                         "error": "فئتا motif وplante خارج نظام Palette "
+                                  "وتُحسبان بالقطعة."}, before, None, False)
+            factor = h["palette_factor"](p["id"]) \
+                if h.get("palette_factor") else p.get("palette_boxes")
+            boxes, emsg = palette_boxes(factor, args.get("palettes"))
+            if boxes is None:
+                return ({"ok": False, "needs_palette_factor": True,
+                         "product": before, "error": emsg},
+                        before, None, False)
+            qtype, quantity = "add", boxes
+            extra = {"palettes": args.get("palettes"), "factor": factor,
+                     "boxes": boxes}
+            reason = str(args.get("reason") or "") or \
+                "توريد %s Palette × %s علبة (Le Roi AI)" % (
+                    args.get("palettes"), factor)
+        else:
+            quantity = args.get("quantity")
+            if not isinstance(quantity, int) or quantity < 0 or \
+                    (name != "reconcile_stock" and quantity == 0):
+                return ({"ok": False, "error": "كمية غير صحيحة."},
+                        before, None, False)
+            qtype = {"add_boxes": "add", "remove_boxes": "remove",
+                     "reconcile_stock": "reconcile"}[name]
+            reason = str(args.get("reason") or "Le Roi AI")
+        ok, msg = h["api_qty"](user, p["id"], qtype, quantity, reason,
+                               op_key=op_key[:80])
+        if not ok:
+            return {"ok": False, "error": msg}, before, None, False
+        after_p = self.store.get_product(p["id"])
+        new = (after_p or {}).get("quantity")
+        expected = {"add": old + quantity, "remove": old - quantity,
+                    "reconcile": quantity}[qtype]
+        duplicate = "مُسجَّلة مسبقاً" in str(msg)
+        verified = bool(after_p is not None
+                        and (new == expected or duplicate))
+        return ({"ok": True, "message": msg, "product": self._pub(after_p),
+                 "before_qty": old, "after_qty": new,
+                 "verified": verified, **extra},
+                before, self._pub(after_p), verified)
+
+    def _analytics(self, user, name, args):
+        days = max(7, min(int(args.get("days") or 30), 180))
+        rows = self.store.analytics_rows(days)
+        facts, estimates = [], []
+        risk, slow, missing = [], [], []
+        for r in rows:
+            qty = r.get("quantity") or 0
+            removed = r.get("remove_qty") or 0
+            if qty < 0:
+                facts.append({"type": "negative_stock", "id": r["id"],
+                              "name": r["name"], "qty": qty})
+            if qty <= (r.get("minimum_stock") or 0):
+                facts.append({"type": "at_or_below_minimum", "id": r["id"],
+                              "name": r["name"], "qty": qty,
+                              "min": r.get("minimum_stock")})
+            gaps = []
+            excluded = self.host.get("is_pal_excluded") and \
+                self.host["is_pal_excluded"](r["name"])
+            if not excluded and not r.get("palette_boxes"):
+                gaps.append("palette_factor")
+            if not r.get("location"):
+                gaps.append("location")
+            if not r.get("selling_price"):
+                gaps.append("price")
+            if gaps:
+                missing.append({"id": r["id"], "name": r["name"],
+                                "missing": gaps})
+            if removed > 0 and qty > 0:
+                per_day = removed / days
+                days_left = qty / per_day if per_day else None
+                if days_left is not None and days_left <= 14:
+                    estimates.append({
+                        "type": "stockout_risk", "id": r["id"],
+                        "name": r["name"], "qty": qty,
+                        "removed_in_period": removed,
+                        "estimated_days_left": round(days_left, 1),
+                        "basis": "سرعة الإخراج آخر %d يوم" % days})
+                    risk.append(r["id"])
+            elif removed == 0 and qty > 0:
+                slow.append({"id": r["id"], "name": r["name"], "qty": qty,
+                             "days_without_removal": days})
+        out = {"ok": True, "days": days,
+               "facts": facts[:50], "estimates": estimates[:50],
+               "slow_movers": slow[:50], "missing_data": missing[:50],
+               "note": "الحقائق من قاعدة البيانات؛ أيام النفاد تقدير "
+                       "من سرعة الحركة وليست يقيناً."}
+        if name == "daily_report":
+            out["today"] = self.store.today_summary()
+            try:
+                pend = self.host["pending"](user)
+                out["pending_count"] = len(pend.get("pending") or [])
+            except Exception:
+                out["pending_count"] = None
+        return out, None, None, True
+
+    # ── تأكيد عملية خطيرة ──
+    def confirm(self, user, pending_id, approve, ip=""):
+        pend = self.store.pending_get(int(pending_id), user["id"])
+        if not pend:
+            return {"ok": False, "error": "طلب التأكيد غير موجود."}
+        if pend["status"] != "pending":
+            return {"ok": False,
+                    "error": "هذا الطلب حُسم سابقاً (%s)." % pend["status"]}
+        if not pend.get("alive", True):
+            self.store.pending_decide(pend["id"], user["id"], "expired")
+            return {"ok": False, "error": "انتهت صلاحية طلب التأكيد."}
+        if not approve:
+            self.store.pending_decide(pend["id"], user["id"], "rejected")
+            return {"ok": True, "rejected": True,
+                    "message": "أُلغي الطلب ولم يُنفذ شيء."}
+        action, cargs = pend["action"], pend.get("args") or {}
+        perm = TOOL_DEFS[action][1]
+        if perm and not self.perms(user).get(perm):
+            return {"ok": False, "permission_denied": True,
+                    "error": "ليست لديك صلاحية تنفيذ هذه العملية."}
+        if not self.store.pending_decide(pend["id"], user["id"], "approved"):
+            return {"ok": False, "error": "هذا الطلب حُسم سابقاً."}
+        h = self.host
+        verified = False
+        if action == "request_delete_product":
+            ok, info, emsg = h["archive_product"](
+                user, cargs["product_id"], True)
+            if not ok:
+                return {"ok": False, "error": emsg}
+            after = self.store.get_product(cargs["product_id"])
+            verified = bool(after and after.get("archived"))
+            result = {"ok": True, "archived": cargs.get("product_name"),
+                      "verified": verified}
+        elif action == "request_purge_product":
+            res = h["purge_product"](user, cargs["product_id"], True)
+            if res is None:
+                return {"ok": False, "permission_denied": True,
+                        "error": "ليست لديك صلاحية الحذف النهائي."}
+            ok, info = res
+            if not ok:
+                return {"ok": False, "error": info}
+            verified = self.store.get_product(cargs["product_id"]) is None
+            result = {"ok": True, "purged": cargs.get("product_name"),
+                      "verified": verified}
+        elif action == "request_bulk_palette":
+            ok, info, emsg = h["palette_apply"](
+                user, cargs.get("factor"), cargs.get("product_ids"))
+            if not ok:
+                return {"ok": False, "error": emsg}
+            verified = all(
+                (self.store.get_product(i) or {}).get("palette_boxes")
+                == cargs.get("factor")
+                for i in (cargs.get("product_ids") or []))
+            result = {"ok": True, "applied": (info or {}).get("applied"),
+                      "verified": verified}
+        else:
+            return {"ok": False, "error": "إجراء تأكيد غير معروف."}
+        self._audit("ai_confirm_" + action, user,
+                    json.dumps(_jsonable(cargs), ensure_ascii=False)[:400],
+                    ip)
+        return result
+
+    # ── المحادثة ──
+    async def chat(self, user, message, conversation_id=None, ip=""):
+        message = str(message or "").strip()
+        if not message:
+            return {"ok": False, "error": "الرسالة فارغة."}
+        if len(message) > 8000:
+            return {"ok": False, "error": "الرسالة طويلة جداً."}
+        await asyncio.to_thread(self.store.ensure_tables)
+        conv = None
+        if conversation_id:
+            conv = await asyncio.to_thread(
+                self.store.get_conversation, int(conversation_id), user["id"])
+        if conv is None:
+            conv = await asyncio.to_thread(
+                self.store.latest_conversation, user["id"])
+        if conv is None:
+            cid = await asyncio.to_thread(
+                self.store.create_conversation, user["id"], message[:80])
+            conv = {"id": cid}
+        cid = conv["id"]
+        await asyncio.to_thread(self.store.add_message, cid, user["id"],
+                                "user", message)
+        if not getattr(self.provider, "configured", False):
+            reply = ("العقل يحتاج مفتاح الذكاء الاصطناعي على الخادم "
+                     "(AI_API_KEY في متغيرات Render) وهو غير مضبوط حالياً، "
+                     "لذلك لا أستطيع المحادثة أو تنفيذ العمليات بالذكاء "
+                     "الاصطناعي. رسالتك محفوظة في السجل، وأدوات القراءة "
+                     "(السجل والذاكرة وفهرس الأدوات) تعمل، وكل وظائف "
+                     "التطبيق اليدوية كما هي.")
+            await asyncio.to_thread(self.store.add_message, cid, user["id"],
+                                    "assistant", reply)
+            return {"ok": True, "conversation_id": cid, "reply": reply,
+                    "actions": [], "operations": [], "confirmations": [],
+                    "provider_configured": False}
+        if not self._rate_ok(user["id"]):
+            return {"ok": False, "conversation_id": cid,
+                    "error": "طلبات كثيرة في وقت قصير — انتظر قليلاً "
+                             "ثم أعد المحاولة."}
+        history = await asyncio.to_thread(self.store.list_messages, cid)
+        memory = await asyncio.to_thread(
+            self.store.memory_list, user["id"], None, 50)
+        system = SYSTEM_PROMPT
+        if memory:
+            system += "\n\nذاكرة مؤكدة محفوظة (مصدرها بين قوسين):\n" + \
+                "\n".join("- [%s/%s] %s" % (m["kind"], m.get("source"),
+                                            m["content"])
+                          for m in memory)
+        messages = [{"role": "system", "content": system}]
+        for m in history:
+            if m["role"] in ("user", "assistant") and m.get("content"):
+                messages.append({"role": m["role"],
+                                 "content": m["content"]})
+        tools = self._provider_tools(user)
+        actions, operations, confirmations = [], [], []
+        reply = ""
+        for _step in range(MAX_TOOL_STEPS):
+            try:
+                resp = await self.provider.chat(messages, tools)
+            except ProviderError as e:
+                reply = ("تعذر الاتصال بمزود الذكاء الاصطناعي الآن "
+                         "(%s). لم يُنفذ شيء جديد؛ حاول بعد قليل أو "
+                         "استعمل وظائف التطبيق اليدوية." % e)
+                break
+            usage = resp.get("usage") or {}
+            if any(usage.get(k) is not None for k in usage):
+                try:
+                    await asyncio.to_thread(
+                        self.store.usage_add, user["id"],
+                        resp.get("model"), usage)
+                except Exception:
+                    pass
+            calls = resp.get("tool_calls") or []
+            if not calls:
+                reply = resp.get("content") or ""
+                break
+            messages.append({
+                "role": "assistant", "content": resp.get("content") or "",
+                "tool_calls": [
+                    {"id": c["id"], "type": "function",
+                     "function": {"name": c["name"],
+                                  "arguments": json.dumps(
+                                      c["arguments"], ensure_ascii=False)}}
+                    for c in calls]})
+            for c in calls:
+                op_key = "ai:%s:%s" % (cid, c["id"])
+                result = await asyncio.to_thread(
+                    self.execute_tool, user, c["name"], c["arguments"],
+                    op_key, ip)
+                if result.get("client_action"):
+                    actions.append(result["client_action"])
+                if result.get("confirmation"):
+                    confirmations.append(result["confirmation"])
+                operations.append({"tool": c["name"],
+                                   "ok": bool(result.get("ok")),
+                                   "verified": result.get("verified"),
+                                   "result": _jsonable(result)})
+                messages.append({
+                    "role": "tool", "tool_call_id": c["id"],
+                    "content": json.dumps(_jsonable(result),
+                                          ensure_ascii=False)[:6000]})
+        else:
+            reply = ("نفذت عدة خطوات ولم أكمل كل شيء — راجع نتائج "
+                     "العمليات المعروضة واطلب الباقي من جديد.")
+        if not reply:
+            reply = "تم."
+        await asyncio.to_thread(self.store.add_message, cid, user["id"],
+                                "assistant", reply)
+        return {"ok": True, "conversation_id": cid, "reply": reply,
+                "actions": actions, "operations": operations,
+                "confirmations": confirmations,
+                "provider_configured": True}
+
+    def history(self, user, conversation_id=None):
+        self.store.ensure_tables()
+        conv = None
+        if conversation_id:
+            conv = self.store.get_conversation(int(conversation_id),
+                                               user["id"])
+        if conv is None:
+            conv = self.store.latest_conversation(user["id"])
+        if conv is None:
+            return {"ok": True, "conversation_id": None, "messages": []}
+        msgs = [{"role": m["role"], "content": m.get("content") or "",
+                 "created_at": m.get("created_at")}
+                for m in self.store.list_messages(conv["id"], 100)
+                if m["role"] in ("user", "assistant")]
+        return {"ok": True, "conversation_id": conv["id"],
+                "messages": msgs}

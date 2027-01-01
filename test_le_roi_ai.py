@@ -1,0 +1,500 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""اختبارات Le Roi AI (ختم 142) — مزود وهمي مبرمج + host وهمي
+ببيانات معزولة. لا قاعدة إنتاج ولا شبكة ولا مفاتيح."""
+import asyncio
+import copy
+
+import pytest
+
+import le_roi_ai as ai
+
+
+def make_products():
+    rows = [
+        (1, "Chanel beige", 100, 10, 12),
+        (2, "Chanel beige relief", 50, 10, 12),
+        (3, "Chanel beige decor", 30, 5, 10),
+        (4, "Marbre blanc 60/120", 20, 5, None),
+        (5, "Motif floral", 40, 5, None),
+        (6, "Plante verte", 15, 5, None),
+        (7, "Parquet chene", 8, 20, 8),
+    ]
+    return {i: {"id": i, "name": n, "quantity": q, "minimum_stock": m,
+                "location": "A1", "selling_price": 1000,
+                "palette_boxes": pal, "archived": False}
+            for i, n, q, m, pal in rows}
+
+
+class FakeHost:
+    """يحاكي دوال التطبيق الحقيقية بنفس التواقيع والدلالات المهمة:
+    صلاحيات، op_key يمنع التكرار، Palette للإضافة فقط بمعامل القاعدة."""
+
+    def __init__(self, products, transactions, perms=None):
+        self.products = products
+        self.transactions = transactions
+        self.perms = perms or {
+            "admin": True, "search": True, "add_qty": True,
+            "remove": True, "add_product": True, "edit_product": True,
+            "movements": True, "low_stock": True, "users": True,
+            "invoice_view": True, "pending": True, "stocktake": True}
+        self.audit = []
+        self._op_keys = set()
+
+    def host(self):
+        return {
+            "perm_map": lambda user: dict(self.perms),
+            "api_qty": self.api_qty,
+            "api_products": lambda user, q, archived=False, low=False,
+            sort=None: {"ok": True, "products": []},
+            "palette_factor": lambda pid: (self.products.get(pid) or {})
+            .get("palette_boxes"),
+            "palette_calc": ai.palette_boxes,
+            "palette_apply": self.palette_apply,
+            "add_product": self.add_product,
+            "edit_product": self.edit_product,
+            "archive_product": self.archive_product,
+            "purge_product": self.purge_product,
+            "movements": self.movements,
+            "pending": lambda user: {"ok": True, "pending": []},
+            "invoice_list": lambda user, q="", limit=15:
+                {"ok": True, "invoices": []},
+            "users": lambda user: {"ok": True, "users": [
+                {"id": 1, "name": "Youssef", "role": "admin",
+                 "active": True}]},
+            "audit_log": lambda action, user=None, details="", ip="":
+                self.audit.append((action, details)),
+            "audit_recent": lambda limit=15: [],
+            "is_pal_excluded": lambda n: str(n or "").lower()
+                .startswith(("motif", "plante")),
+            "unit_ar": lambda n: "كرتون",
+        }
+
+    def api_qty(self, user, pid, qtype, quantity, reason, op_key=None):
+        if op_key and op_key in self._op_keys:
+            return True, ai.__dict__.get("_QTY_DUP_MSG",
+                                         "⏱️ هذه العملية مُسجَّلة مسبقاً "
+                                         "بنفس المفتاح — لم تتكرر الكمية.")
+        p = self.products.get(pid)
+        if not p or p["archived"]:
+            return False, "السلعة غير موجودة."
+        if op_key:
+            self._op_keys.add(op_key)
+        old = p["quantity"]
+        p["quantity"] = {"add": old + quantity,
+                         "remove": old - quantity,
+                         "reconcile": quantity}[qtype]
+        delta = abs(p["quantity"] - old) if qtype == "reconcile" else quantity
+        if delta:
+            self.transactions.append(
+                {"product_id": pid, "type": qtype, "quantity": delta,
+                 "user_id": user["id"], "reason": reason})
+        return True, "تمت العملية بنجاح."
+
+    def add_product(self, user, name, qty, min_stock, price, location,
+                    palette=None):
+        if any(p["name"].lower() == name.lower()
+               for p in self.products.values()):
+            return False, "توجد سلعة بنفس الاسم بالفعل."
+        pid = max(self.products, default=0) + 1
+        self.products[pid] = {
+            "id": pid, "name": name, "quantity": qty,
+            "minimum_stock": min_stock, "location": location,
+            "selling_price": price, "palette_boxes": palette,
+            "archived": False}
+        return True, "تمت إضافة السلعة ✅"
+
+    def edit_product(self, user, pid, name, location=None, price=None,
+                     minimum_stock=None, palette=None):
+        p = self.products.get(pid)
+        if not p:
+            return False, None, "السلعة غير موجودة."
+        old = p["name"]
+        p["name"] = name
+        if location is not None:
+            p["location"] = location
+        if price is not None:
+            p["selling_price"] = price
+        if minimum_stock is not None:
+            p["minimum_stock"] = minimum_stock
+        if palette is not None:
+            p["palette_boxes"] = int(palette)
+        return True, {"old_name": old, "new_name": name}, None
+
+    def archive_product(self, user, pid, archived=True):
+        p = self.products.get(pid)
+        if not p:
+            return False, None, "السلعة غير موجودة."
+        p["archived"] = bool(archived)
+        return True, {"name": p["name"], "quantity": p["quantity"]}, None
+
+    def purge_product(self, user, pid, confirm):
+        p = self.products.get(pid)
+        if not p or not p["archived"]:
+            return False, "السلعة غير موجودة أو ليست في قائمة المحذوفة."
+        del self.products[pid]
+        return True, {"probe": False, "id": pid}
+
+    def palette_apply(self, user, factor, ids):
+        for i in ids:
+            if i not in self.products:
+                return False, None, "منتج غير موجود."
+            self.products[i]["palette_boxes"] = int(factor)
+        return True, {"applied": len(ids), "factor": int(factor)}, None
+
+    def movements(self, user, limit, product_id=None, mov_type=None):
+        rows = [t for t in self.transactions
+                if (product_id is None or t["product_id"] == product_id)
+                and (mov_type is None or t["type"] == mov_type)]
+        return {"ok": True, "movements": [
+            {"id": i + 1, "type": t["type"], "quantity": t["quantity"],
+             "date": "2027-01-01", "reason": t.get("reason"),
+             "product_name": self.products.get(
+                 t["product_id"], {}).get("name", "?"),
+             "user_name": "Youssef"} for i, t in enumerate(rows)],
+            "summary": {"count": len(rows)}}
+
+
+class FakeProvider:
+    configured = True
+    model = "fake-glm"
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.seen = []
+
+    async def chat(self, messages, tools):
+        self.seen.append(copy.deepcopy(messages))
+        if not self.script:
+            return {"content": "تم.", "tool_calls": [], "usage": {},
+                    "model": self.model}
+        step = self.script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+
+def calls(*specs):
+    return {"content": "", "usage": {"prompt_tokens": 10,
+                                     "completion_tokens": 5,
+                                     "total_tokens": 15},
+            "model": "fake-glm",
+            "tool_calls": [{"id": "c%d" % i, "name": n, "arguments": a}
+                           for i, (n, a) in enumerate(specs)]}
+
+
+def text(s):
+    return {"content": s, "tool_calls": [], "usage": {},
+            "model": "fake-glm"}
+
+
+USER = {"id": 1, "name": "Youssef", "role": "admin", "active": True}
+
+
+def make_brain(script, perms=None, provider=None):
+    products, tx = make_products(), []
+    fake = FakeHost(products, tx, perms=perms)
+    store = ai.MemoryStore(products, tx)
+    brain = ai.LeRoiBrain(fake.host(), store,
+                          provider or FakeProvider(script))
+    return brain, fake, store, products, tx
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+# ── وحدات: تطبيع/تسجيل/Palette ──
+
+def test_normalize_sizes_and_accents():
+    assert ai.normalize_name("Marbre 120/60") == \
+        ai.normalize_name("marbre 60x120")
+    assert ai.normalize_name("Céramique Béige") == "ceramique beige"
+    assert ai.normalize_name("البيج") == ai.normalize_name("البيج")
+
+
+def test_resolve_exact_variant_wins():
+    products = list(make_products().values())
+    res = ai.resolve_product("Chanel beige relief", products)
+    assert res["status"] == "ok" and res["product"]["id"] == 2
+    res = ai.resolve_product("chanel beige", products)
+    assert res["status"] == "ok" and res["product"]["id"] == 1
+
+
+def test_resolve_ambiguous_asks():
+    res = ai.resolve_product("chanel", list(make_products().values()))
+    assert res["status"] == "ambiguous"
+    assert {c["id"] for c in res["candidates"]} >= {1, 2, 3}
+
+
+def test_palette_math_never_guesses():
+    assert ai.palette_boxes(12, 3) == (36, None)
+    boxes, err = ai.palette_boxes(None, 3)
+    assert boxes is None and err
+    assert ai.palette_boxes(12, 0)[0] is None
+    assert ai.palette_boxes(12, 1.5)[0] is None
+
+
+# ── سيناريوهات يوسف الـ15 ──
+
+def test_01_beige_vs_relief_add_boxes():
+    brain, *_rest, products, _tx = make_brain([
+        calls(("add_boxes", {"product_name": "Chanel beige relief",
+                             "quantity": 20})),
+        text("زدت 20 علبة Chanel beige relief.")])
+    out = run(brain.chat(USER, "زيد 20 علبة Chanel beige relief"))
+    assert products[2]["quantity"] == 70
+    assert products[1]["quantity"] == 100
+    assert out["operations"][0]["verified"] is True
+
+
+def test_02_add_boxes():
+    brain, _f, _s, products, _tx = make_brain([
+        calls(("add_boxes", {"product_name": "Chanel beige",
+                             "quantity": 5})), text("تم")])
+    run(brain.chat(USER, "أضف 5 علب Chanel beige"))
+    assert products[1]["quantity"] == 105
+
+
+def test_03_add_palettes_converts():
+    brain, _f, _s, products, _tx = make_brain([
+        calls(("add_palettes", {"product_name": "Chanel beige",
+                                "palettes": 3})), text("تم")])
+    out = run(brain.chat(USER, "زيد 3 palettes chanel beige"))
+    assert products[1]["quantity"] == 100 + 36
+    res = out["operations"][0]["result"]
+    assert res["palettes"] == 3 and res["boxes"] == 36
+    assert res["factor"] == 12 and res["verified"] is True
+
+
+def test_04_missing_palette_factor_asks():
+    brain, _f, _s, products, _tx = make_brain([
+        calls(("add_palettes", {"product_name": "Marbre blanc 60/120",
+                                "palettes": 2})),
+        text("كم علبة في Palette لهذا المنتج؟")])
+    out = run(brain.chat(USER, "زيد 2 palette marbre"))
+    assert products[4]["quantity"] == 20
+    assert out["operations"][0]["result"]["needs_palette_factor"]
+
+
+def test_05_ambiguous_name_asks_with_candidates():
+    brain, _f, _s, products, _tx = make_brain([
+        calls(("add_boxes", {"product_name": "chanel", "quantity": 10})),
+        text("أي واحد تقصد؟")])
+    out = run(brain.chat(USER, "زيد 10 chanel"))
+    assert products[1]["quantity"] == 100
+    res = out["operations"][0]["result"]
+    assert res["ambiguous"] and len(res["candidates"]) >= 3
+
+
+def test_06_two_tasks_one_sentence():
+    brain, _f, _s, products, _tx = make_brain([
+        calls(("add_boxes", {"product_name": "Chanel beige",
+                             "quantity": 10}),
+              ("remove_boxes", {"product_name": "Chanel beige decor",
+                                "quantity": 5})),
+        text("تمت المهمتان.")])
+    out = run(brain.chat(USER, "زيد 10 beige ونقص 5 decor"))
+    assert products[1]["quantity"] == 110
+    assert products[3]["quantity"] == 25
+    assert len(out["operations"]) == 2
+
+
+def test_07_followup_context_kept():
+    provider = FakeProvider([
+        calls(("get_stock", {"product_name": "Chanel beige relief"})),
+        text("عندك 50 علبة."),
+        text("نعم، relief عندها 50.")])
+    brain, *_ = make_brain([], provider=provider)
+    out1 = run(brain.chat(USER, "شحال عندي chanel beige relief؟"))
+    run(brain.chat(USER, "واش هي نفسها اللي قلت عليها؟",
+                   conversation_id=out1["conversation_id"]))
+    second = provider.seen[-1]
+    contents = [m["content"] for m in second if m["role"] == "user"]
+    assert any("relief" in c for c in contents)
+    assert len(contents) == 2
+
+
+def test_08_palette_correction_saved_to_memory():
+    brain, _f, store, products, _tx = make_brain([
+        calls(("set_palette_factor",
+               {"product_name": "Marbre blanc 60/120", "factor": 12})),
+        text("حفظتها: 12 علبة في Palette.")])
+    run(brain.chat(USER, "الـmarbre فيه 12 علبة في palette"))
+    assert products[4]["palette_boxes"] == 12
+    mem = store.memory_list(USER["id"])
+    assert mem and mem[0]["kind"] == "correction"
+    assert mem[0]["source"] == "user_correction"
+    assert mem[0]["product_id"] == 4
+
+
+def test_09_open_screen_client_action():
+    brain, *_ = make_brain([
+        calls(("ui_navigate", {"view": "v-mov"})), text("فتحت الحركة.")])
+    out = run(brain.chat(USER, "افتح شاشة الحركة"))
+    assert out["actions"] == [{"type": "ui_navigate", "view": "v-mov"}]
+
+
+def test_10_filter_and_sort_client_actions():
+    brain, *_ = make_brain([
+        calls(("ui_filter", {"tab": "low"}),
+              ("ui_sort", {"sort": "activity"})),
+        text("تم.")])
+    out = run(brain.chat(USER, "وريني المنخفضة مرتبة بالأكثر حركة"))
+    assert {a["type"] for a in out["actions"]} == {"ui_filter", "ui_sort"}
+
+
+def test_11_execute_then_verify_db():
+    brain, _f, _s, products, tx = make_brain([
+        calls(("remove_boxes", {"product_name": "Chanel beige decor",
+                                "quantity": 30})), text("تم")])
+    out = run(brain.chat(USER, "خرج 30 decor"))
+    assert products[3]["quantity"] == 0
+    assert tx and tx[-1]["type"] == "remove"
+    assert out["operations"][0]["result"]["after_qty"] == 0
+    assert out["operations"][0]["verified"] is True
+
+
+def test_12_idempotent_retry_no_double():
+    brain, _f, _s, products, _tx = make_brain([])
+    args = {"product_name": "Chanel beige", "quantity": 10}
+    r1 = brain.execute_tool(USER, "add_boxes", args, "ai:1:c0")
+    r2 = brain.execute_tool(USER, "add_boxes", args, "ai:1:c0")
+    assert r1["ok"] and r2.get("duplicate")
+    assert products[1]["quantity"] == 110
+
+
+def test_13_permission_denied():
+    perms = {"admin": False, "search": True, "add_qty": False,
+             "remove": False, "edit_product": False,
+             "add_product": False, "movements": False,
+             "low_stock": False, "users": False, "invoice_view": False,
+             "pending": False, "stocktake": False}
+    brain, _f, _s, products, _tx = make_brain([], perms=perms)
+    res = brain.execute_tool(USER, "add_boxes",
+                             {"product_name": "Chanel beige",
+                              "quantity": 10}, "ai:1:x")
+    assert res["permission_denied"]
+    assert products[1]["quantity"] == 100
+    catalog = brain.catalog(USER)
+    tool = [t for t in catalog["tools"] if t["name"] == "add_boxes"][0]
+    assert tool["available"] is False
+
+
+def test_14_provider_outage_handled():
+    provider = FakeProvider([ai.ProviderError("HTTP 503", status=503,
+                                              transient=True)])
+    brain, _f, _s, products, _tx = make_brain([], provider=provider)
+    out = run(brain.chat(USER, "زيد 10 beige"))
+    assert out["ok"] and "تعذر الاتصال" in out["reply"]
+    assert products[1]["quantity"] == 100
+
+
+def test_15_history_restored_after_navigation():
+    brain, *_ = make_brain([text("أهلاً يوسف.")])
+    out = run(brain.chat(USER, "سلام"))
+    hist = brain.history(USER, out["conversation_id"])
+    roles = [m["role"] for m in hist["messages"]]
+    assert roles == ["user", "assistant"]
+    # بلا معرف محادثة: آخر محادثة للمستخدم تُستعاد (تنقل بين الشاشات)
+    assert brain.history(USER)["conversation_id"] == \
+        out["conversation_id"]
+
+
+# ── إضافي: تأكيدات، ذاكرة، تحليل، بلا مفتاح ──
+
+def test_dangerous_delete_needs_confirmation():
+    brain, _f, _s, products, _tx = make_brain([
+        calls(("request_delete_product",
+               {"product_name": "Chanel beige decor"})),
+        text("أكد الحذف في الواجهة.")])
+    out = run(brain.chat(USER, "احذف decor"))
+    assert products[3]["archived"] is False
+    conf = out["confirmations"][0]
+    rejected = brain.confirm(USER, conf["id"], approve=False)
+    assert rejected["rejected"] and products[3]["archived"] is False
+    # طلب جديد ثم تأكيد صريح
+    brain2_out = brain.execute_tool(
+        USER, "request_delete_product", {"product_id": 3}, "ai:9:c1")
+    cid = brain2_out["confirmation"]["id"]
+    done = brain.confirm(USER, cid, approve=True)
+    assert done["ok"] and done["verified"]
+    assert products[3]["archived"] is True
+    again = brain.confirm(USER, cid, approve=True)
+    assert not again["ok"]
+
+
+def test_memory_crud():
+    brain, _f, store, _p, _tx = make_brain([])
+    r = brain.execute_tool(USER, "memory_save",
+                           {"kind": "business_rule",
+                            "content": "الجمعة عطلة المحل",
+                            "source": "user"}, "ai:m:1")
+    mid = r["memory_id"]
+    assert store.memory_list(USER["id"])[0]["content"] == \
+        "الجمعة عطلة المحل"
+    brain.execute_tool(USER, "memory_update",
+                       {"memory_id": mid, "content": "الجمعة والسبت عطلة"},
+                       "ai:m:2")
+    assert "السبت" in store.memory_list(USER["id"])[0]["content"]
+    brain.execute_tool(USER, "memory_delete", {"memory_id": mid}, "ai:m:3")
+    assert store.memory_list(USER["id"]) == []
+
+
+def test_analytics_facts_vs_estimates():
+    brain, _f, _s, _p, tx = make_brain([])
+    tx.append({"product_id": 7, "type": "remove", "quantity": 60,
+               "user_id": 1, "reason": "بيع"})
+    res = brain.execute_tool(USER, "analytics_report", {"days": 30},
+                             "ai:a:1")
+    assert any(f["type"] == "at_or_below_minimum" and f["id"] == 7
+               for f in res["facts"])
+    assert any(e["type"] == "stockout_risk" and e["id"] == 7
+               for e in res["estimates"])
+    assert any(m["id"] == 4 and "palette_factor" in m["missing"]
+               for m in res["missing_data"])
+    assert any(s["id"] == 1 for s in res["slow_movers"])
+
+
+def test_no_api_key_plain_arabic_no_fake_brain():
+    provider = ai.OpenAICompatibleProvider(api_key="")
+    brain, _f, _s, products, _tx = make_brain([], provider=provider)
+    out = run(brain.chat(USER, "زيد 10 beige"))
+    assert out["provider_configured"] is False
+    assert "AI_API_KEY" in out["reply"]
+    assert products[1]["quantity"] == 100
+    assert brain.catalog(USER)["provider_configured"] is False
+
+
+def test_motif_palette_excluded():
+    brain, _f, _s, products, _tx = make_brain([])
+    res = brain.execute_tool(USER, "add_palettes",
+                             {"product_name": "Motif floral",
+                              "palettes": 2}, "ai:x:1")
+    assert not res["ok"] and "motif" in res["error"]
+    assert products[5]["quantity"] == 40
+
+
+def test_create_and_edit_product_verified():
+    brain, _f, _s, products, _tx = make_brain([])
+    r = brain.execute_tool(USER, "create_product",
+                           {"name": "Zellige vert", "quantity": 25,
+                            "palette_boxes": 14}, "ai:p:1")
+    assert r["ok"] and r["verified"] and r["product"]["pal"] == 14
+    r2 = brain.execute_tool(USER, "edit_product",
+                            {"product_name": "Zellige vert",
+                             "location": "B3"}, "ai:p:2")
+    assert r2["ok"] and r2["product"]["location"] == "B3"
+
+
+def test_rate_limit():
+    brain, *_ = make_brain([text("ok")] * 30)
+    brain.rate_limit = 2
+    run(brain.chat(USER, "سلام"))
+    run(brain.chat(USER, "سلام"))
+    out = run(brain.chat(USER, "سلام"))
+    assert not out["ok"] and "انتظر" in out["error"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
