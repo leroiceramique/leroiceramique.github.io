@@ -839,6 +839,7 @@ img{-webkit-user-drag:none;user-select:none}</style>
   </div>
 </div>
 <style>@keyframes bspin{to{transform:rotate(360deg)}}</style>
+<script>/* دخول موحّد: داخل تطبيق أندرويد السبلاش الأصلي هو الشاشة الوحيدة */window.__leRoiAndroid=/LeRoiAndroid/.test(navigator.userAgent||"");if(window.__leRoiAndroid){var _bs=document.getElementById("bootSplash");if(_bs)_bs.style.display="none";}</script>
 
 <!-- شاشة الدخول -->
 <div id="login">
@@ -5304,7 +5305,9 @@ function bootSplashHide() {
 }
 function bootSplashOffline() {
   const b = $("#bootSplash");
-  if (!b || b.style.display === "none") return;
+  if (!b) return;
+  if (b.style.display === "none" && !window.__leRoiAndroid) return;
+  if (window.__leRoiAndroid) b.style.display = "flex";
   const sp = $("#bsSpin"), ms = $("#bsMsg"), rt = $("#bsRetry");
   if (sp) sp.style.display = "none";
   if (ms) ms.innerHTML = "📡 انقطع الاتصال بالإنترنت<br><span style=\"font-size:12px;font-weight:600;opacity:.75\">تحقق من الشبكة ثم أعد المحاولة</span>";
