@@ -1,7 +1,1 @@
-{
-  "apk": "https://produit-wi5o.onrender.com/app/latest.apk",
-  "notes": "إصدار 2.3: تطبيق جديد بميكروفون يعمل، مساعد Le Roi AI صوتي خارج التطبيق (زر عائم + بلاطة إعدادات سريعة + اختصار)، وتحديث داخلي. مهم: احذف النسخة القديمة أولاً ثم ثبّت هذه النسخة مرة واحدة.",
-  "ok": true,
-  "versionCode": 103,
-  "versionName": "2.3"
-}
+{"apk":"https://produit-wi5o.onrender.com/app/latest.apk","notes":"إصدار 2.4: إصلاح تكرار إشعار التحديث عند كل فتح للتطبيق.","ok":true,"versionCode":104,"versionName":"2.4"}
