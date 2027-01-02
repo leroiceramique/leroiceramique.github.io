@@ -1219,3 +1219,76 @@ def test_quota_warning_once_and_catalog_remaining(monkeypatch):
     assert "تنبيه حصة" in out1["reply"]
     out2 = run(brain.chat(USER, "سلام"))
     assert "تنبيه حصة" not in out2["reply"]  # مرة واحدة/يوم
+
+
+# ── ختم 162: مطابقة دقيقة وحدها، بلا اقتراحات غير مرغوبة ──
+
+_CHANEL_ROWS = [
+    {"id": 1, "name": "Chanel beige 30/90 ceram decor", "quantity": 117},
+    {"id": 2, "name": "Chanel beige relief 30/90 ceram decor",
+     "quantity": 0},
+    {"id": 3, "name": "motif Chanel beige 30/90 ceram decor",
+     "quantity": 60},
+    {"id": 4, "name": "Axel beige 30/30 bati ceram", "quantity": 196},
+    {"id": 5, "name": "Carla beige 30/90 ceram decor", "quantity": 55},
+    {"id": 6, "name": "Carla beige 60/60 elva ceram", "quantity": 0},
+    {"id": 7, "name": "pierre Ardisia beige 30/45 ceral", "quantity": 0},
+    {"id": 8, "name": "plante Sucree beige 08/45 chlef", "quantity": 0},
+]
+
+
+def test_rank_exact_only_no_other_brands():
+    ranked = ai.rank_products("Chanel beige", _CHANEL_ROWS)
+    assert [r["id"] for r in ranked] == [1, 2, 3] or \
+        sorted(r["id"] for r in ranked) == [1, 2, 3]
+    assert all(r["exact"] for r in ranked)
+    names = " ".join(r["name"] for r in ranked)
+    for unwanted in ("Axel", "Carla", "Ardisia", "Sucree"):
+        assert unwanted not in names
+
+
+def test_rank_fuzzy_only_when_no_exact_max5():
+    rows = _CHANEL_ROWS + [
+        {"id": 9 + i, "name": "Brand%d beige ceram" % i, "quantity": i}
+        for i in range(6)]
+    ranked = ai.rank_products("Chanel beig", rows)  # خطأ إملائي
+    assert ranked and len(ranked) <= 5
+    assert not any(r["exact"] for r in ranked)
+
+
+def test_fast_path_chanel_beige_variants_only():
+    brain, fake, store, products, tx = make_brain([])
+    products.clear()
+    for r in _CHANEL_ROWS:
+        products[r["id"]] = {**r, "minimum_stock": 5, "location": "A1",
+                             "selling_price": 1000, "palette_boxes": 10,
+                             "archived": False}
+    brain._catalog_cache = (0.0, None)
+    out = run(brain.chat(USER, "Chanel beige"))
+    assert out["fast_path"] is True and brain.provider.seen == []
+    for wanted in ("Chanel beige 30/90 ceram decor: 117",
+                   "Chanel beige relief", "motif Chanel beige"):
+        assert wanted in out["reply"]
+    for unwanted in ("Axel", "Carla", "Ardisia", "Sucree",
+                     "search_products", "أقرب النتائج"):
+        assert unwanted not in out["reply"]
+
+
+def test_search_tool_exact_flag_and_prompt_rule():
+    brain, *_ = make_brain([])
+    res = brain.execute_tool(USER, "search_products",
+                             {"query": "Chanel beige"}, "op-exact162")
+    assert res["ok"] and res["exact_match"] is True
+    assert all(p["exact"] for p in res["products"])
+    assert "أقرب النتائج" in ai.SYSTEM_PROMPT
+    assert "أسماء الأدوات الداخلية" in ai.SYSTEM_PROMPT
+
+
+def test_frontend_ops_hide_internal_tool_names():
+    from pathlib import Path
+    root = Path(__file__).parent
+    for name in ("index.html", "pwa.html"):
+        html = (root / name).read_text(encoding="utf-8")
+        seg = html.split("function aiBrainAddOps")[1][:1200]
+        assert "READ_ONLY" in seg and "search_products:1" in seg
+        assert 'mark + ": " + o.tool' not in seg
