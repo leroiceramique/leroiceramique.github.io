@@ -7186,15 +7186,26 @@ function aiBrainFabInit() { var btn = aiBrainEl("lraiFabBtn"); if (!btn) return;
     aiBrainToggle(); }); }
 async function aiBrainDownloadLog() {
   try { aiBrainStatus("⬇️ أجهّز سجل المساعد…");
-    var blob = await fetchBlob("/api/ai/log/export?days=7&format=csv");
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "le-roi-ai-log.csv";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
-    aiBrainStatus(""); aiBrainAdd("bot", "⬇️ نزّل سجل المساعد (آخر 7 أيام) — افتحه لتصفح الأخطاء.");
+    if (window.__leRoiAndroid || /; wv\)/.test(navigator.userAgent || "")) {
+      /* ختم 158: WebView/DownloadManager لا يفهمان blob: (كان يظهر
+         «تعذر بدء التنزيل») — رابط https لمرة واحدة من الخادم. */
+      var link = await api("/api/ai/log/export-link", { method: "POST" });
+      if (!link || !link.url) throw new Error("تعذر تجهيز رابط التنزيل — حاول مجدداً.");
+      var a2 = document.createElement("a");
+      a2.href = (window.CERAM_API_ROOT || "") + link.url;
+      a2.download = "le-roi-ai-log.csv";
+      document.body.appendChild(a2); a2.click(); a2.remove();
+    } else {
+      var blob = await fetchBlob("/api/ai/log/export?days=7&format=csv");
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "le-roi-ai-log.csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
+    }
+    aiBrainStatus(""); aiBrainAdd("bot", "⬇️ بدأ تنزيل سجل المساعد (آخر 7 أيام) — شوف إشعارات الهاتف ثم افتحه لتصفح الأخطاء.");
   } catch (e) { aiBrainStatus("");
-    aiBrainAdd("bot", "⛔ " + ((e && e.message) || "تعذر تنزيل السجل — للإدارة فقط.")); } }
+    aiBrainAdd("bot", "⛔ تعذر تنزيل السجل: " + ((e && e.message) || "خطأ غير معروف — للإدارة فقط.")); } }
 function aiBrainInit() { var fab = aiBrainEl("lraiFab"); if (!fab) return;
   aiBrainFabInit();
   aiBrainEl("lraiCloseBtn").onclick = function () { aiBrainToggle(false); };
