@@ -957,3 +957,25 @@ def test_export_log_admin_only_csv_json():
 def test_quota_caps():
     assert ai.MAX_TOOL_STEPS <= 5
     assert ai.HISTORY_LIMIT <= 16
+
+
+def test_log_download_one_time_link_for_android_webview():
+    """ختم 158: blob: يفشل في DownloadManager — رابط https لمرة واحدة."""
+    import hashlib, pathlib, re, secrets as _sec
+    root = pathlib.Path(__file__).parent
+    bot = (root / "bot.py").read_text(encoding="utf-8")
+    # extract and exec the token helpers in isolation
+    m = re.search(r"_AI_LOG_DL_TOKENS = \{\}.*?return rec\n", bot, re.S)
+    assert m, "token helpers missing"
+    ns = {"hashlib": hashlib, "_pwa_secrets": _sec}
+    exec(m.group(0), ns)
+    tok = ns["_ai_log_dl_issue"]({"id": 1, "role": "admin"}, 7, "csv")
+    rec = ns["_ai_log_dl_consume"](tok)
+    assert rec and rec[0]["id"] == 1 and rec[2] == 7
+    assert ns["_ai_log_dl_consume"](tok) is None  # single use
+    assert ns["_ai_log_dl_consume"]("bogus") is None
+    assert 'add_post("/api/ai/log/export-link"' in bot
+    for name in ("index.html", "pwa.html"):
+        html = (root / name).read_text(encoding="utf-8")
+        assert "/api/ai/log/export-link" in html
+        assert "__leRoiAndroid" in html.split("aiBrainDownloadLog")[1][:600]
