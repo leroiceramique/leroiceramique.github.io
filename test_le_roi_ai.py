@@ -970,10 +970,20 @@ def test_log_download_one_time_link_for_android_webview():
     ns = {"hashlib": hashlib, "_pwa_secrets": _sec}
     exec(m.group(0), ns)
     tok = ns["_ai_log_dl_issue"]({"id": 1, "role": "admin"}, 7, "csv")
+    # ختم 159: HEAD لا يستهلك، وحتى 3 جلبات GET (WebView يكتشف المرفق
+    # أولاً ثم DownloadManager يعيد الجلب — الاستعمال الواحد كان يفشل)
+    for _ in range(3):
+        assert ns["_ai_log_dl_consume"](tok, consume=False)
     rec = ns["_ai_log_dl_consume"](tok)
     assert rec and rec[0]["id"] == 1 and rec[2] == 7
-    assert ns["_ai_log_dl_consume"](tok) is None  # single use
+    assert ns["_ai_log_dl_consume"](tok)  # إعادة جلب DownloadManager
+    assert ns["_ai_log_dl_consume"](tok)  # ثالث جلب مسموح
+    assert ns["_ai_log_dl_consume"](tok) is None  # تجاوز الحد
     assert ns["_ai_log_dl_consume"]("bogus") is None
+    # ترويسات صريحة لمدير تنزيلات أندرويد
+    assert "filename*=UTF-8" in bot
+    assert '"Content-Length"' in bot and '"Cache-Control": "no-store"' in bot
+    assert 'request.method != "HEAD"' in bot
     assert 'add_post("/api/ai/log/export-link"' in bot
     for name in ("index.html", "pwa.html"):
         html = (root / name).read_text(encoding="utf-8")
