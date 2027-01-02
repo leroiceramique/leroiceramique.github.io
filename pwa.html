@@ -6911,6 +6911,11 @@ function aiBrainAdd(role, text) { var box = aiBrainEl("lraiMsgs"); if (!box) ret
   d.textContent = text; box.appendChild(d); box.scrollTop = box.scrollHeight; }
 function aiBrainAddOps(ops) { if (!ops || !ops.length) return;
   var box = aiBrainEl("lraiMsgs"); if (!box) return;
+  var READ_ONLY = {search_products:1, get_stock:1, analytics_report:1,
+    daily_report:1, low_stock:1, list_movements:1, pending_orders:1,
+    list_invoices:1, list_users:1, audit_recent:1, memory_list:1};
+  ops = ops.filter(function (o) { return !READ_ONLY[o.tool]; });
+  if (!ops.length) return;
   var lines = ops.map(function (o) { var r = o.result || {};
     var mark = o.ok ? (o.verified ? "✅ تم وتم التحقق" : "✅ تم") : "⛔ لم يتم";
     var extra = "";
@@ -6919,7 +6924,7 @@ function aiBrainAddOps(ops) { if (!ops || !ops.length) return;
     if (r.palettes != null) extra += " [" + r.palettes + " Palette × " +
       r.factor + " = " + r.boxes + " علبة]";
     if (r.error) extra = " — " + r.error;
-    return mark + ": " + o.tool + extra; });
+    return mark + extra; });
   var d = document.createElement("div"); d.className = "lrai-ops";
   d.textContent = lines.join("\n"); box.appendChild(d);
   box.scrollTop = box.scrollHeight; }
