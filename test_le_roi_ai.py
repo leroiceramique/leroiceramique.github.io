@@ -227,6 +227,53 @@ def test_resolve_ambiguous_asks():
     assert {c["id"] for c in res["candidates"]} >= {1, 2, 3}
 
 
+def test_resolve_product_name_last_after_reason_customer():
+    # ختم 151: السبب/العميل أولاً واسم السلعة أخيراً — لا «لا توجد»
+    products = list(make_products().values())
+    res = ai.resolve_product("بيع لحسان 10 علب Chanel beige relief",
+                             products)
+    assert res["status"] == "ok" and res["product"]["id"] == 2
+    # المتغير الأطول يفوز: relief لا تُبتلع في beige
+    res = ai.resolve_product("سبب البيع للعميل حسان Chanel beige",
+                             products)
+    assert res["status"] == "ok" and res["product"]["id"] == 1
+    res = ai.resolve_product("خرج 5 علب لزبون Chanel beige decor",
+                             products)
+    assert res["status"] == "ok" and res["product"]["id"] == 3
+
+
+def test_search_tool_product_last_all_categories():
+    brain, *_ = make_brain([])
+    res = brain.execute_tool(
+        USER, "search_products",
+        {"query": "بيع لحسان شحال عندي Chanel beige relief"}, "ai:s:1")
+    assert res["ok"] and res["scope"] == "all_categories"
+    assert res["products"] and res["products"][0]["id"] == 2
+
+
+def test_product_count_distinct_from_quantity_sum():
+    brain, _f, _s, products, _tx = make_brain([])
+    res = brain.execute_tool(USER, "analytics_report", {"days": 30},
+                             "ai:c:1")
+    assert res["total_products"] == len(products) == 7
+    assert res["total_quantity_boxes"] == \
+        sum(p["quantity"] for p in products.values())
+    assert res["total_products"] != res["total_quantity_boxes"]
+    # نفس تعريف عدّاد الرئيسية: غير المؤرشفة فقط
+    products[99] = {"id": 99, "name": "Archived old", "quantity": 500,
+                    "minimum_stock": 0, "location": "", "selling_price": 0,
+                    "palette_boxes": None, "archived": True}
+    res = brain.execute_tool(USER, "daily_report", {}, "ai:c:2")
+    assert res["total_products"] == 7
+    assert res["archived_products"] == 1
+
+
+def test_system_prompt_golden_rule():
+    assert "القاعدة الذهبية لاسم السلعة" in ai.SYSTEM_PROMPT
+    assert "لا تقل «لا توجد» أبداً" in ai.SYSTEM_PROMPT
+    assert "total_products" in ai.SYSTEM_PROMPT
+
+
 def test_palette_math_never_guesses():
     assert ai.palette_boxes(12, 3) == (36, None)
     boxes, err = ai.palette_boxes(None, 3)
