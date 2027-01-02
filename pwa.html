@@ -6773,7 +6773,8 @@ try {
    السبب: التركيز التلقائي على حقل الكتابة عند الفتح كان يفتح لوحة المفاتيح
    فيتقلص visualViewport ويُدفع المحتوى/الفوتر خارج البطاقة، ووضع المحادثة
    يخفي أقسام الترحيب. الآن: لا تركيز تلقائي، أقسام ظاهرة، فوتر مثبت. */
-#lraiPanel{position:fixed!important;top:calc(env(safe-area-inset-top,0px) + 52px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 14px)!important;left:12px!important;right:12px!important;width:auto!important;max-width:560px;height:auto!important;max-height:92dvh!important;margin:0 auto!important;z-index:2147482000!important;border-radius:34px;overflow:hidden!important;flex-direction:column;color:#faf7ff!important;
+/* ختم 157: بطاقة أصغر — عرض 430 كحد أقصى وارتفاع 84dvh، والمخزون ظاهر حولها */
+#lraiPanel{position:fixed!important;top:calc(env(safe-area-inset-top,0px) + 58px)!important;bottom:auto!important;left:0!important;right:0!important;width:min(92vw,430px)!important;max-width:430px;height:auto!important;max-height:84dvh!important;margin:0 auto!important;z-index:2147482000!important;border-radius:34px;overflow:hidden!important;flex-direction:column;color:#faf7ff!important;
  box-shadow:0 0 0 100vmax rgba(8,2,24,.58),0 30px 80px rgba(46,16,101,.75),0 0 46px rgba(168,85,247,.55),inset 0 1px 0 rgba(255,255,255,.22)!important;
  background:radial-gradient(ellipse at 100% 0%,#61229b 0%,transparent 34%),radial-gradient(ellipse at 0% 100%,#48217c 0%,transparent 37%),radial-gradient(ellipse at 50% 50%,#19103b 0%,transparent 70%),#0d0922!important}
 #lraiPanel .roi-header{position:relative!important;top:auto!important;order:0;flex:0 0 auto;background:transparent!important;border:none!important;box-shadow:none!important;color:#faf7ff!important}
@@ -6792,7 +6793,28 @@ try {
 #lraiPanel .roi-mascot{margin-top:0!important;width:clamp(104px,27vw,150px)}
 #lraiPanel .roi-mascot img{width:100%!important;height:auto!important;border:none!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;object-fit:contain!important}
 #lraiPanel img{border:none}
-@media(min-width:900px){#lraiPanel{top:24px!important;bottom:24px!important;max-height:calc(100dvh - 48px)!important;border-radius:38px}}
+#lraiPanel .roi-header{min-height:96px;padding:12px 16px 0}
+#lraiPanel .roi-mascot{width:clamp(80px,22vw,104px)}
+#lraiPanel .roi-main{padding:8px 16px;gap:13px}
+#lraiPanel .roi-welcome{min-height:66px;padding:11px 16px}
+#lraiPanel .roi-actions{gap:14px 10px}
+#lraiPanel .roi-actions button{min-height:62px;padding:8px 6px;gap:6px}
+#lraiPanel .roi-actions .action-icon img{width:28px;height:28px}
+#lraiPanel .roi-stock{min-height:80px;padding:9px}
+#lraiPanel .roi-boxes{width:72px}
+#lraiPanel .roi-microphone{width:76px;height:76px}
+#lraiPanel .roi-microphone svg{width:36px;height:36px}
+#lraiPanel .roi-footer{padding:9px 14px calc(11px + env(safe-area-inset-bottom,0px))}
+#lraiPanel .roi-input-wrap{min-height:50px}
+#lraiPanel .roi-send{width:50px;height:50px}
+#lraiPanel .roi-controls{gap:6px}
+#lraiPanel .roi-controls button{width:32px;height:32px}
+#lraiPanel .roi-header{min-height:108px}
+#lraiPanel .roi-welcome{min-height:58px}
+#lraiPanel .roi-actions button{min-height:56px}
+#lraiPanel .roi-stock{min-height:70px}
+#lraiPanel .roi-microphone{width:68px;height:68px}
+@media(min-width:900px){#lraiPanel{top:40px!important;max-height:84dvh!important;border-radius:38px}}
 @media(max-width:400px){#lraiPanel .roi-main{padding:12px}}
 /* ختم 155: إصلاح نهائي لفراغ اللوحة — السبب: تحميل سجل المحادثة كان يضيف
    lrai-chatting فيُخفي أقسام البداية (ترحيب/أزرار/مخزون/ميكروفون) كلها.
@@ -6820,6 +6842,27 @@ try {
 
 
 
+/* ختم 157: تصغير نهائي بعد قواعد 156 */
+#lraiPanel .roi-header{min-height:108px;padding:10px 16px 0}
+#lraiPanel .roi-controls{gap:6px}
+#lraiPanel .roi-controls button{width:32px;height:32px}
+#lraiPanel .roi-mascot{width:clamp(80px,22vw,104px)}
+#lraiPanel .roi-main{padding:8px 16px;gap:12px}
+#lraiPanel .roi-welcome{min-height:58px;padding:10px 16px}
+#lraiPanel .roi-actions{gap:12px 10px}
+#lraiPanel .roi-actions button{min-height:56px;padding:7px 6px;gap:5px}
+#lraiPanel .roi-actions .action-icon img{width:27px;height:27px}
+#lraiPanel .roi-stock{min-height:70px;padding:8px}
+#lraiPanel .roi-boxes{width:68px}
+#lraiPanel .roi-microphone{width:68px;height:68px}
+#lraiPanel .roi-footer{padding:8px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+#lraiPanel .roi-input-wrap{min-height:48px}
+#lraiPanel .roi-send{width:48px;height:48px}
+/* ختم 157: حقل أمر يتمدد — إزالة الكبسولة الداخلية المزدوجة */
+#lraiPanel .roi-input-wrap{flex:1 1 auto;min-width:0;border-radius:26px;padding:4px 6px 4px 10px;align-items:center}
+#lraiPanel .roi-input-wrap textarea{flex:1 1 auto;width:100%;min-width:0;background:transparent!important;border:none!important;border-radius:0!important;box-shadow:none!important;padding:9px 4px!important;font-size:16px;line-height:1.45;max-height:104px;overflow-y:auto}
+#lraiPanel .roi-kbd{flex:0 0 30px;width:30px;height:30px;padding:2px}
+#lraiPanel .roi-kbd svg{width:20px;height:20px}
 </style>
 <div class="lrai-fab" id="lraiFab">
   <button type="button" id="lraiFabBtn" class="lrai-fab-btn" title="Le Roi AI — اضغط للمحادثة، اضغط مطولاً للتحدث" aria-label="Le Roi AI — اضغط للمحادثة، اضغط مطولاً للتحدث بالصوت"><svg class="lrai-spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2.5l1.7 5.6 5.6 1.7-5.6 1.7L11 17.1l-1.7-5.6L3.7 9.8l5.6-1.7z"/><path d="M18.6 13.4l.9 2.9 2.9.9-2.9.9-.9 2.9-.9-2.9-2.9-.9 2.9-.9z"/></svg><span class="lrai-mic-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></span></button>
@@ -6946,7 +6989,7 @@ function aiBrainWireHome() {
     b.onclick = function () { aiBrainSend(b.getAttribute("data-lrai-send")); }; });
   document.querySelectorAll("[data-lrai-fill]").forEach(function (b) {
     b.onclick = function () { var inp = aiBrainEl("lraiInput");
-      inp.value = b.getAttribute("data-lrai-fill"); inp.focus(); }; });
+      inp.value = b.getAttribute("data-lrai-fill"); aiBrainGrowInput(inp); inp.focus(); }; });
 }
 function aiBrainToggle(open, voice) { var st = window.__aiBrain;
   if (!window.S || !window.S.user) {
@@ -6963,13 +7006,19 @@ function aiBrainToggle(open, voice) { var st = window.__aiBrain;
   else { var _pp = aiBrainEl("lraiPanel"); _pp.style.maxHeight = ""; _pp.style.bottom = ""; _pp.style.height = ""; _pp.style.top = ""; }
   if (st.open) { var _m0 = aiBrainEl("lraiMsgs"); aiBrainEl("lraiPanel").classList.remove("lrai-chatting"); var _h0 = aiBrainEl("lraiHome"); if (_h0) _h0.scrollTop = 0; aiBrainLoadHistory(); aiBrainLoadStats(); aiBrainWireHome();
     if (voice) aiBrainMic(); /* ختم 154: لا تركيز تلقائي — لوحة المفاتيح كانت تدفع محتوى البطاقة خارجها */ } }
+function aiBrainGrowInput(inp) { if (!inp) return;
+  inp.style.height = "auto";
+  inp.style.height = Math.min(inp.scrollHeight, 104) + "px"; }
 async function aiBrainSend(textOverride, source) { var st = window.__aiBrain;
   var input = aiBrainEl("lraiInput");
   var text = String(textOverride != null ? textOverride : input.value).trim();
   if (!text || st.busy) return;
   st.busy = true; st.ignore = false;
   aiBrainAdd("user", text);
-  if (textOverride == null) input.value = "";
+  /* ختم 157: يُمسح الحقل فوراً في كل المسارات (كتابة/Enter/اختصار/صوت)
+     حتى يكتب المالك الأمر الثاني مباشرة دون حذف يدوي */
+  input.value = ""; input.style.height = "";
+  try { input.focus(); } catch (e) {}
   aiBrainStatus("🧠 يفهم وينفذ…");
   aiBrainEl("lraiStopBtn").style.display = "";
   try { var d = await api("/api/ai/chat", { method: "POST", timeout: 120000,
@@ -6985,8 +7034,7 @@ async function aiBrainSend(textOverride, source) { var st = window.__aiBrain;
     aiBrainSpeak(d.reply);
   } catch (e) { if (!st.ignore) {
       aiBrainAdd("bot", "📴 " + (e.message || "لا يوجد اتصال بالخادم.") +
-        " — نصك لم يضع، أعد الإرسال عند عودة الاتصال.");
-      if (!input.value) input.value = text; } }
+        " — أمرك ظاهر في المحادثة أعلاه، أعد كتابته عند عودة الاتصال."); } }
   st.busy = false; aiBrainStatus("");
   aiBrainEl("lraiStopBtn").style.display = "none"; }
 function aiBrainViewport() { var p = aiBrainEl("lraiPanel"); if (!p || !window.__aiBrain.open) return;
@@ -7067,7 +7115,7 @@ async function aiBrainRecordDone(chunks, mime) { var st = window.__aiBrain;
     aiBrainStatus("");
     var t = String((d && d.transcript) || "").trim();
     if (!t) { aiBrainAdd("bot", "🎙️ لم أفهم الصوت — أعد المحاولة أو اكتب نصاً."); return; }
-    aiBrainEl("lraiInput").value = t;
+    aiBrainEl("lraiInput").value = t; aiBrainGrowInput(aiBrainEl("lraiInput"));
     aiBrainSend(t, "voice");
   } catch (e) { aiBrainStatus("");
     aiBrainAdd("bot", "🎙️ " + ((e && e.message) || "تعذر تفريغ الصوت — اكتب رسالتك نصاً.")); } }
@@ -7159,6 +7207,7 @@ function aiBrainInit() { var fab = aiBrainEl("lraiFab"); if (!fab) return;
     if (!st.speak && window.speechSynthesis) speechSynthesis.cancel(); };
   aiBrainEl("lraiInput").addEventListener("keydown", function (e) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); aiBrainSend(); } });
+  aiBrainEl("lraiInput").addEventListener("input", function () { aiBrainGrowInput(this); });
   setInterval(function () { var on = !!(window.S && window.S.user &&
       window.S.perms && window.S.perms.ai_assistant);
     fab.style.display = on ? "block" : "none";
