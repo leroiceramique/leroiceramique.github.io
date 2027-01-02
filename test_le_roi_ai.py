@@ -859,3 +859,101 @@ def test_provider_from_env_builds_chain_with_groq_defaults(monkeypatch):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+# ── ختم 152: حركة/بحث ضبابي/سبب صوتي/سجل/حصة ──
+
+def _host_with_movements(brain_fake):
+    brain, fake, store, products, tx = brain_fake
+    def movement_edit(user, mid, quantity=None, reason=None):
+        t = tx[mid - 1]
+        sign = 1 if t["type"] == "add" else -1
+        old = t["quantity"]
+        new = old if quantity is None else quantity
+        products[t["product_id"]]["quantity"] += sign * (new - old)
+        t["quantity"] = new
+        if reason is not None:
+            t["reason"] = reason
+        return True, "عُدّلت الحركة ✓"
+    def movement_delete(user, mid):
+        t = tx.pop(mid - 1)
+        sign = 1 if t["type"] == "add" else -1
+        products[t["product_id"]]["quantity"] -= sign * t["quantity"]
+        return True, "أُلغيت الحركة ✓"
+    brain.host["movement_edit"] = movement_edit
+    brain.host["movement_delete"] = movement_delete
+    return brain, fake, store, products, tx
+
+
+def test_movement_edit_and_delete_with_confirmation():
+    brain, fake, store, products, tx = _host_with_movements(
+        make_brain([]))
+    tx.append({"product_id": 1, "type": "remove", "quantity": 10,
+               "user_id": 1, "reason": "بيع"})
+    products[1]["quantity"] = 90
+    r = brain.execute_tool(USER, "request_edit_movement",
+                           {"movement_id": 1, "quantity": 6,
+                            "reason": "بيع"}, "op-mv1")
+    assert r["ok"] and r["confirmation"]
+    assert products[1]["quantity"] == 90  # لا تنفيذ قبل التأكيد
+    out = brain.confirm(USER, r["confirmation"]["id"], True)
+    assert out["ok"] and out["verified"]
+    assert tx[0]["quantity"] == 6 and products[1]["quantity"] == 94
+    r2 = brain.execute_tool(USER, "request_delete_movement",
+                            {"movement_id": 1}, "op-mv2")
+    out2 = brain.confirm(USER, r2["confirmation"]["id"], True)
+    assert out2["ok"] and out2["verified"] and not tx
+    assert products[1]["quantity"] == 100
+
+
+def test_fuzzy_partial_and_synonym_search():
+    products = list(make_products().values())
+    assert ai.resolve_product("chanel relief", products)["status"] in (
+        "ok", "ambiguous")
+    r = ai.rank_products("شانيل بيج ريليف", products)
+    assert r and r[0]["name"] == "Chanel beige relief"
+    r2 = ai.rank_products("parquet chen", products)  # ناقص حرف
+    assert r2 and r2[0]["name"] == "Parquet chene"
+    r3 = ai.rank_products("رخام ابيض", products)
+    assert r3 and "Marbre" in r3[0]["name"]
+
+
+def test_clean_reason_drops_misheard_words():
+    assert ai.clean_reason("بيع لحسان", "بيع لحسان 5 علب") == "بيع لحسان"
+    assert ai.clean_reason("كلمات مخترعة غريبة",
+                           "نقص 5 علب chanel") == ""
+    assert ai.clean_reason("", "نقص 5") == ""
+
+
+def test_voice_write_needs_confirmation_and_clean_reason():
+    brain, fake, store, products, tx = make_brain([
+        calls(("remove_boxes", {"product_name": "Chanel beige",
+                                "quantity": 5,
+                                "reason": "كلمات مسموعة خطأ"})),
+        text("أكد من فضلك")])
+    out = run(brain.chat(USER, "نقص 5 علب chanel beige",
+                         source="voice"))
+    assert out["confirmations"], out
+    assert products[1]["quantity"] == 100 and not tx
+    conf = out["confirmations"][0]
+    assert "السبب: —" in conf["summary"]
+    done = brain.confirm(USER, conf["id"], True)
+    assert done["ok"] and products[1]["quantity"] == 95
+    assert tx and not tx[0]["reason"]
+
+
+def test_export_log_admin_only_csv_json():
+    brain, fake, store, products, tx = make_brain([text("سلام")])
+    run(brain.chat(USER, "سلام"))
+    store.log_event(1, "search_not_found", {"query": "xyz"})
+    body, ctype, fname = brain.export_log(USER, 7, "csv")
+    assert "search_not_found" in body and fname.endswith(".csv")
+    body_j, _, _ = brain.export_log(USER, 7, "json")
+    assert "messages" in body_j
+    brain2, *_ = make_brain([], perms={"search": True})
+    assert brain2.export_log(USER, 7, "csv") is None
+
+
+def test_quota_caps():
+    assert ai.MAX_TOOL_STEPS <= 5
+    assert ai.HISTORY_LIMIT <= 16
