@@ -1,1 +1,7 @@
-{"apk": "https://produit-wi5o.onrender.com/app/latest.apk", "notes": "إصدار 2.12: إصلاح تنزيل التحديث — التنزيل يبدأ فعلاً ويظهر في الإشعارات، ثم التثبيت.", "ok": true, "versionCode": 112, "versionName": "2.12"}
+{
+  "apk": "https://produit-wi5o.onrender.com/app/latest.apk",
+  "notes": "إصدار 2.13: الودجت الخارجي صار بالتصميم البنفسجي الملكي الجديد مثل لوحة المساعد داخل التطبيق. اضغط «تنزيل وتثبيت» وبياناتك تبقى محفوظة.",
+  "ok": true,
+  "versionCode": 113,
+  "versionName": "2.13"
+}
