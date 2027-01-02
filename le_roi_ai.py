@@ -150,18 +150,34 @@ def score_product(query, name):
                                      - 3 * extra))))
 
 
+def _exact_token_match(query, name):
+    """كل رموز الاستعلام موجودة حرفياً (بعد المرادفات) في الاسم."""
+    qt = set(_canon_tokens(query))
+    return bool(qt) and qt <= set(_canon_tokens(name))
+
+
 def rank_products(query, products, limit=8):
-    scored = []
+    # ختم 162: عند وجود مطابقة دقيقة بكل الرموز نعرضها وحدها —
+    # «Chanel beige» يعرض متغيراته فقط، لا Axel/Carla beige لمجرد
+    # اشتراك كلمة beige. الاقتراحات الضبابية فقط عند غياب الدقيق،
+    # وبحد أقصى 5.
+    scored, exact = [], []
     for p in products:
         sc = score_product(query, p.get("name"))
         if sc >= 30:
             scored.append((sc, p))
-    scored.sort(key=lambda x: (-x[0], str(x[1].get("name") or "").lower()))
+            if _exact_token_match(query, p.get("name")):
+                exact.append((sc, p))
+    chosen = exact if exact else scored
+    cap = limit if exact else min(limit, 5)
+    chosen.sort(key=lambda x: (-x[0],
+                               str(x[1].get("name") or "").lower()))
     return [{"id": p.get("id"), "name": p.get("name"),
              "qty": p.get("quantity"), "min": p.get("minimum_stock"),
              "pal": p.get("palette_boxes"), "location": p.get("location"),
-             "price": p.get("selling_price"), "score": sc}
-            for sc, p in scored[:limit]]
+             "price": p.get("selling_price"), "score": sc,
+             "exact": bool(exact)}
+            for sc, p in chosen[:cap]]
 
 
 # كلمات حشو/سياق (بيع/عميل/سبب/كمية/وحدة) لا تكون اسم سلعة.
@@ -1731,6 +1747,7 @@ SYSTEM_PROMPT = """أنت Le Roi AI، العقل التشغيلي داخل تط�
 - تأكيد واحد فقط: إن ظهر تأكيد في الواجهة لا تطلب «نعم» ثانية في المحادثة، وإن قال المستخدم نعم لا تطلب تأكيداً آخر.
 - لا تقل «سجلتها/حفظتها في الذاكرة» إلا إن نفذت memory_save فعلاً في هذا الدور ونجحت.
 - الرد الافتراضي مختصر: عند سؤال سلعة اذكر اسمها وكميتها فقط، بلا معرفات/أرقام ترتيب/تفاصيل إلا إن طُلبت.
+- نتائج البحث: إن وُجدت مطابقة دقيقة (exact) اعرضها وحدها ولا تضف ماركات تشترك في كلمة واحدة (beige مثلاً). الاقتراحات الضبابية فقط عند غياب الدقيق، بعنوان «أقرب النتائج» وبحد 5، بصيغة «الاسم: الكمية». لا تذكر أسماء الأدوات الداخلية للمستخدم أبداً.
 - كن مختصراً وواضحاً وبسيطاً، خاصة فيما يجب على المستخدم فعله."""
 
 
@@ -2076,9 +2093,13 @@ class LeRoiBrain:
             res = resolve_product(cmd["query"], self._products())
             if res["status"] != "ok":
                 if kind == "search" and res.get("candidates"):
+                    cands = res["candidates"][:8]
                     lines = ["%s: %s" % (c["name"], c["qty"])
-                             for c in res["candidates"][:8]]
+                             for c in cands]
                     run_tool("search_products", {"query": cmd["query"]})
+                    # ختم 162: ضبابي فقط يُعنوَن «أقرب النتائج»
+                    if not any(c.get("exact") for c in cands):
+                        lines = ["أقرب النتائج:"] + lines[:5]
                     reply = "\n".join(lines)
                 else:
                     return None  # غموض/غير موجود = LLM يفهم السياق
@@ -2275,12 +2296,17 @@ class LeRoiBrain:
                                          {"query": query[:300]})
                 except Exception:
                     pass
+            exact = bool(ranked and ranked[0].get("exact"))
             return ({"ok": True, "products": ranked,
                      "scope": "all_categories",
-                     "matched_query": matched,
-                     "note": "البحث في كل الفئات؛ إن كانت القائمة "
-                             "فارغة فقد جُرّبت عبارات الجملة كاملة "
-                             "قبل الحكم بعدم الوجود."},
+                     "matched_query": matched, "exact_match": exact,
+                     "note": ("مطابقة دقيقة: اعرض هذه النتائج وحدها "
+                              "بصيغة «الاسم: الكمية»، ولا تضف "
+                              "اقتراحات من ماركات أخرى."
+                              if exact else
+                              "لا مطابقة دقيقة: هذه أقرب النتائج "
+                              "(5 كحد أقصى)، اعرضها بعنوان "
+                              "«أقرب النتائج».")},
                     None, None, True)
         if name == "get_stock":
             p, err = self._resolve(args)
