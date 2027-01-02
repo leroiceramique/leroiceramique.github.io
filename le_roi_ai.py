@@ -16,6 +16,11 @@ AI_FALLBACK_API_KEY / AI_FALLBACK_API_BASE / AI_FALLBACK_MODEL —
 عند نفاد حصة الأساسي (429) أو موت مفتاحه (401/403) أو عطله
 (5xx/شبكة) يخدم الاحتياطي نفس الطلب دون أن يشعر المستخدم، مع
 تهدئة 30 دقيقة للأساسي بعد 429. بلا مفتاح احتياطي السلوك كما كان.
+
+ختم 161 (حل الحصة): مسار محلي حتمي للأوامر البسيطة بلا أي نداء
+LLM، ومزود احتياطي ثالث مجاني عبر AI_FALLBACK2_API_KEY /
+AI_FALLBACK2_API_BASE / AI_FALLBACK2_MODEL (افتراضياً OpenRouter)
+في سلسلة أساسي←Groq←ثالث، وتنبيه عند 80% من AI_DAILY_BUDGET.
 """
 import asyncio
 import base64
@@ -38,7 +43,7 @@ MEMORY_KINDS = ("product_rule", "business_rule", "preference",
                 "correction", "context", "task")
 VIEWS = ("v-home", "v-inv", "v-ord", "v-mov", "v-oil", "v-users", "v-set")
 MAX_TOOL_STEPS = 5
-HISTORY_LIMIT = 10
+HISTORY_LIMIT = 8
 CATALOG_TTL = 60
 
 
@@ -75,6 +80,7 @@ _SYNONYMS = {
     "نبته": "plante", "نبات": "plante", "حجر": "pierre",
     "بيير": "pierre", "بوسكا": "bosquet", "هيتر": "hetre",
     "زان": "hetre", "باتي": "bati", "سيراميك": "ceram",
+    "رين": "rain", "مارفيل": "marfil", "دالاس": "dallas",
 }
 
 
@@ -361,6 +367,8 @@ class OpenAICompatibleProvider:
             return "gemini"
         if "groq.com" in base:
             return "groq"
+        if "openrouter.ai" in base:
+            return "openrouter"
         if "z.ai" in base or "bigmodel" in base:
             return "zai"
         return "primary"
@@ -701,6 +709,18 @@ class FallbackProvider:
         return getattr(self.fallback, "model", None)
 
     @property
+    def fallback2_configured(self):
+        # السلسلة المتداخلة: الأساسي قد يكون FallbackProvider نفسه
+        return bool(getattr(self.primary, "fallback_configured", False)
+                    or getattr(self.fallback, "fallback_configured",
+                               False))
+
+    @property
+    def fallback2_model(self):
+        return (getattr(self.primary, "fallback_model", None)
+                or getattr(self.fallback, "fallback_model", None))
+
+    @property
     def is_gemini(self):
         return bool(getattr(self.primary, "is_gemini", False))
 
@@ -727,7 +747,7 @@ class FallbackProvider:
             or getattr(first, "status", None),
             transient=True, detail=detail)
 
-    async def chat(self, messages, tools):
+    async def chat(self, messages, tools, attempts=None):
         fb = self._fb
         if fb is None:
             out = await self.primary.chat(messages, tools)
@@ -826,26 +846,44 @@ def provider_from_env(primary_key=None, primary_base=None,
                       primary_model=None, transport=None,
                       fallback_transport=None, clock=None,
                       fallback_key=None, fallback_base=None,
-                      fallback_model=None):
+                      fallback_model=None, fallback2_key=None,
+                      fallback2_base=None, fallback2_model=None,
+                      fallback2_transport=None):
     """يبني سلسلة المزودين من البيئة: أساسي AI_* + احتياطي
-    AI_FALLBACK_* (افتراضياً Groq المجاني). بلا مفتاح احتياطي
-    يرجع الأساسي وحده بسلوكه القائم حرفياً."""
+    AI_FALLBACK_* (افتراضياً Groq المجاني) + ثالث AI_FALLBACK2_*
+    (افتراضياً OpenRouter المجاني، ختم 161). بلا أي مفتاح احتياطي
+    يرجع الأساسي وحده بسلوكه القائم حرفياً؛ وبلا مفتاح ثالث تبقى
+    السلسلة ثنائية كما كانت."""
     primary = OpenAICompatibleProvider(
         api_key=primary_key, base=primary_base, model=primary_model,
         transport=transport)
     fb_key = (fallback_key if fallback_key is not None
               else os.getenv("AI_FALLBACK_API_KEY", "")).strip()
-    if not fb_key:
-        return primary
-    fallback = OpenAICompatibleProvider(
-        api_key=fb_key,
-        base=fallback_base or os.getenv(
-            "AI_FALLBACK_API_BASE", "https://api.groq.com/openai/v1"),
-        model=fallback_model or os.getenv(
-            "AI_FALLBACK_MODEL", "openai/gpt-oss-120b"),
-        transport=fallback_transport if fallback_transport is not None
-        else transport)
-    return FallbackProvider(primary, fallback, clock=clock)
+    fb2_key = (fallback2_key if fallback2_key is not None
+               else os.getenv("AI_FALLBACK2_API_KEY", "")).strip()
+    chain = primary
+    if fb_key:
+        fallback = OpenAICompatibleProvider(
+            api_key=fb_key,
+            base=fallback_base or os.getenv(
+                "AI_FALLBACK_API_BASE", "https://api.groq.com/openai/v1"),
+            model=fallback_model or os.getenv(
+                "AI_FALLBACK_MODEL", "openai/gpt-oss-120b"),
+            transport=fallback_transport if fallback_transport is not None
+            else transport)
+        chain = FallbackProvider(chain, fallback, clock=clock)
+    if fb2_key:
+        third = OpenAICompatibleProvider(
+            api_key=fb2_key,
+            base=fallback2_base or os.getenv(
+                "AI_FALLBACK2_API_BASE", "https://openrouter.ai/api/v1"),
+            model=fallback2_model or os.getenv(
+                "AI_FALLBACK2_MODEL",
+                "meta-llama/llama-3.3-70b-instruct:free"),
+            transport=fallback2_transport
+            if fallback2_transport is not None else transport)
+        chain = FallbackProvider(chain, third, clock=clock)
+    return chain
 
 
 def normalize_audio_mime(mime):
@@ -1696,6 +1734,184 @@ SYSTEM_PROMPT = """أنت Le Roi AI، العقل التشغيلي داخل تط�
 - كن مختصراً وواضحاً وبسيطاً، خاصة فيما يجب على المستخدم فعله."""
 
 
+# ── مسار محلي حتمي بلا LLM (ختم 161: حل الحصة) ──
+# الأوامر البسيطة الواضحة تُنفذ بالأدوات نفسها (صلاحيات/تأكيد
+# صوتي/تحقق) دون أي نداء مزود. أي غموض = رجوع للـLLM كما كان.
+
+_NUM_WORDS = {
+    "واحد": 1, "واحده": 1, "وحده": 1, "زوج": 2, "اثنين": 2,
+    "اثنان": 2, "ثلاثه": 3, "اربعه": 4, "خمسه": 5, "سته": 6, "سبعه": 7,
+    "ثمانيه": 8, "تسعه": 9, "عشره": 10,
+    "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4,
+    "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10,
+}
+_ADD_VERBS = {"زيد", "زد", "اضف", "اضافه", "دخل", "ادخل", "ajoute", "ajouter", "entre"}
+_REMOVE_VERBS = {"نقص", "خرج", "اخرج", "اخراج", "بيع", "بعت", "retire", "retirer",
+                 "vends", "vendu", "sort"}
+_PALETTE_UNITS = {"باليت", "باط", "palette", "palettes", "باليطه",
+                  "پاليت"}
+_BOX_UNITS = {"علبة", "علبه", "علب", "كرتون", "كراتين", "carton",
+              "cartons", "boite", "boites", "قطعة", "قطعه", "قطع"}
+_CAT_WORDS = {"pierre": "pierre", "بيير": "pierre", "حجر": "pierre",
+              "parquet": "parquet", "باركي": "parquet",
+              "باركيه": "parquet", "motif": "motif", "موتيف": "motif",
+              "plante": "plante", "نبتة": "plante", "نبته": "plante",
+              "120x60": "120/60", "other": "other"}
+
+
+def _fast_tokens(message):
+    s = str(message or "")
+    s = s.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    return normalize_name(s).split(), s
+
+
+def parse_fast_command(message):
+    """تحليل أمر بسيط واحد. يعيد dict أو None (رجوع للـLLM).
+    لا ينفذ شيئاً — الحسم/الصلاحيات/التأكيد في LeRoiBrain."""
+    toks, _orig = _fast_tokens(message)
+    if not toks or len(toks) > 14:
+        return None
+    joined = " ".join(toks)
+    # سبب صريح أولاً (أوله أو آخره) حتى لا يُحسب فعلُه مهمة ثانية:
+    # «سبب بيع لحسان نقص 5…» و«نقص 5… سبب بيع لحسان» أمر واحد.
+    reason = ""
+    work = list(toks)
+    if "سبب" in work:
+        i = work.index("سبب")
+        if i == 0:
+            # فعل الأمر هو الذي يليه عدد قريباً؛ «بيع لحسان» في
+            # السبب لا يليه عدد فلا يبدأ الأمر
+            j = next((k for k in range(1, len(work))
+                      if (work[k] in _ADD_VERBS
+                          or work[k] in _REMOVE_VERBS)
+                      and any(t.isdigit() or t in _NUM_WORDS
+                              for t in work[k + 1:k + 3])), len(work))
+            reason = " ".join(work[1:j])
+            work = work[j:]
+        else:
+            reason = " ".join(work[i + 1:])
+            work = work[:i]
+    # مهام متعددة/جمل مركبة = LLM
+    verbs = [t for t in work if t in _ADD_VERBS or t in _REMOVE_VERBS]
+    if len(verbs) > 1:
+        return None
+    if any(w in joined for w in ("واشرح", "اشرح", "علاش", "لماذا",
+                                  "pourquoi", "احذف", "عدل", "غيّر",
+                                  "غير سعر", "فاتورة", "تقرير",
+                                  "ملخص", "احفظ", "سجل في الذاكرة", "مرتبة", "مرتبه",
+                                  "رتب", "وريني")):
+        return None
+    # عدد فئة / عدد كلي
+    if any(t in toks for t in ("عدد", "شحال", "كم", "combien")) \
+            and not any(t.isdigit() for t in toks):
+        cats = [_CAT_WORDS[t] for t in toks if t in _CAT_WORDS]
+        if cats and any(t in toks for t in
+                        ("عدد", "شحال", "كم", "فئة", "فيه", "فيها")):
+            return {"kind": "category_count", "category": cats[0]}
+        if any(w in joined for w in
+               ("عدد السلع", "عدد المنتجات", "شحال عندي من سلعه",
+                "شحال من سلعه", "كم سلعه", "كم منتج",
+                "عدد سلعه", "سلعه مسجله", "produits en stock",
+                "كم نوع", "فئه الكل", "فئة الكل")):
+            return {"kind": "total_count"}
+    # سلع ناقصة
+    if any(w in joined for w in ("الناقصه", "المنخفضه",
+                                  "قريبة تخلص", "قريبه تخلص",
+                                  "تحت الحد", "low stock",
+                                  "produits en rupture")):
+        return {"kind": "low_stock"}
+    # عبارة «بيع ل<اسم>» في أي موضع = سبب + إخراج ضمني:
+    # «Delice beige، علبة واحدة، بيع لرابح» و«بيع لحسان علبة واحدة X»
+    implied_remove = False
+    for i in range(len(work) - 1):
+        if work[i] in ("بيع", "بعت") and work[i + 1].startswith("ل") \
+                and len(work[i + 1]) > 1:
+            reason = reason or " ".join(work[i:i + 2])
+            work = work[:i] + work[i + 2:]
+            implied_remove = True
+            verbs = [t for t in work
+                     if t in _ADD_VERBS or t in _REMOVE_VERBS]
+            break
+    # كمية: رقم أو كلمة عدد (رموز القياس 60x120 ليست كمية)
+    nums = [(i, int(t)) for i, t in enumerate(work) if t.isdigit()]
+    word_nums = [(i, _NUM_WORDS[t]) for i, t in enumerate(work)
+                 if t in _NUM_WORDS]
+    if len(nums) + len(word_nums) > 1:
+        return None
+    qty = None
+    qty_idx = None
+    if nums:
+        qty_idx, qty = nums[0]
+    elif word_nums:
+        qty_idx, qty = word_nums[0]
+    unit = None
+    if any(t in _PALETTE_UNITS for t in work):
+        unit = "palette"
+    elif any(t in _BOX_UNITS for t in work):
+        unit = "box"
+    verb = verbs[0] if verbs else None
+    if verb is None and implied_remove:
+        verb = "بيع"
+    if verb is None and qty is not None and "اصبح" in work:
+        verb = "اصبح"  # جرد: «موتيف amazon اصبح 0» (بتأكيد الأداة)
+    if verb is None and qty is not None and unit == "palette":
+        verb = "زيد"  # توريد ضمني: «AVE 2 palette X» / «X 3 palettes»
+    if verb and qty is not None:
+        if qty < 0 or qty > 100000 or (qty == 0 and verb != "اصبح"):
+            return None
+        drop = {verb, "اصبح", "للسلعه", "لسلعه", "اسمها"} \
+            | _PALETTE_UNITS | _BOX_UNITS | _FILLER_TOKENS
+        prefix = work[:qty_idx]
+        if unit == "palette" and 0 < len(prefix) <= 2 \
+                and verb == "زيد" and not reason:
+            reason = " ".join(prefix)
+            drop = drop | set(prefix)
+        query = " ".join(t for i, t in enumerate(work)
+                         if i != qty_idx and t not in drop
+                         and not t.isdigit())
+        if not query:
+            return None
+        action = ("reconcile" if verb == "اصبح" else
+                  "add" if verb in _ADD_VERBS else "remove")
+        return {"kind": "qty", "action": action, "quantity": qty,
+                "unit": unit or "box", "query": query,
+                "reason": reason}
+    # سؤال كمية / بحث
+    is_stock_q = any(w in joined for w in
+                     ("شحال كاين", "شحال عندي", "شحال فيه",
+                      "شحال فيها", "كميه", "combien", "stock de",
+                      "عندي من"))
+    is_search = any(t in toks for t in
+                    ("ابحث", "حوس", "شوف", "شوفلي", "chercher",
+                     "cherche", "ابحثلي"))
+    if is_stock_q or is_search or toks[-1] in ("شحال", "كم"):
+        drop = _FILLER_TOKENS | {"شوف", "شوفلي", "لي", "ابحث", "حوس", "chercher", "cherche", "ابحثلي",
+                                  "كاين", "عندي", "فيه", "فيها", "من", "كميه",
+                                  "de", "du", "des"}
+        query = " ".join(t for t in work
+                         if t not in drop and not t.isdigit())
+        if not query:
+            return None
+        return {"kind": "stock" if is_stock_q else "search",
+                "query": query}
+    # اسم سلعة وحده («Acra grey») = سؤال كمية ضمني؛ الحسم في الدماغ:
+    # واضح يجيب محلياً، غامض يعرض مرشحين، غير موجود يرجع للـLLM.
+    _GREET = {"نعم", "لا", "oui", "سلام", "الو", "مرحبا", "merci",
+              "ايه", "إيه", "how", "are", "you", "fine", "اوله",
+              "أوله", "خاصني", "تعال"}
+    if len(toks) <= 6 and not any(t in _GREET for t in toks) \
+            and not any(t.isdigit() for t in toks):
+        return {"kind": "search", "query": " ".join(toks)}
+    return None
+
+
+def daily_budget():
+    try:
+        return max(1, int(os.getenv("AI_DAILY_BUDGET", "450")))
+    except ValueError:
+        return 450
+
+
 class LeRoiBrain:
     """محرك المحادثة + تنفيذ الأدوات. host: قاموس دوال التطبيق
     الحقيقية (perm_map, api_qty, api_products, palette_factor,
@@ -1713,6 +1929,7 @@ class LeRoiBrain:
         self._hits = {}
         self._catalog_cache = (0.0, None)
         self._ctx = {}
+        self._quota_warned = {}  # (يوم, user_id) -> True
 
     # ── صلاحيات ──
     def perms(self, user):
@@ -1747,8 +1964,14 @@ class LeRoiBrain:
                                           "fallback_model", None),
                 "primary_in_cooldown": bool(
                     getattr(self.provider, "in_cooldown", False)),
+                "fallback2_configured": bool(getattr(
+                    self.provider, "fallback2_configured", False)),
+                "fallback2_model": getattr(
+                    self.provider, "fallback2_model", None),
                 # ختم 146: استهلاك اليوم لكل مزود/موديل لمتابعة الحصة
-                "usage_today": usage_today}
+                "usage_today": usage_today,
+                # ختم 161: ميزانية يومية ومتبقي لتنبيه الحصة
+                "quota": self._quota_status(usage_today)}
 
     def _provider_tools(self, user):
         # ختم 160 (حصة): مخططات مضغوطة — بلا enum طويلة تُرسل كل طلب
@@ -1770,6 +1993,160 @@ class LeRoiBrain:
                                            "required": schema.get(
                                                "required") or []}}})
         return tools
+
+    def _quota_status(self, usage_today=None):
+        if usage_today is None:
+            try:
+                usage_today = self.store.usage_today()
+            except Exception:
+                usage_today = []
+        used = sum(int(r.get("requests") or 0) for r in usage_today)
+        budget = daily_budget()
+        return {"daily_budget": budget, "used_today": used,
+                "remaining": max(0, budget - used),
+                "warn_at": int(budget * 0.8)}
+
+    def _maybe_quota_warning(self, user, reply):
+        """تنبيه قصير مرة واحدة/يوم/مستخدم عند 80% من الميزانية."""
+        try:
+            q = self._quota_status()
+        except Exception:
+            return reply
+        if q["used_today"] < q["warn_at"]:
+            return reply
+        import datetime as _dt
+        day = _dt.date.today().isoformat()
+        key = (day, user["id"])
+        if self._quota_warned.get(key):
+            return reply
+        self._quota_warned = {k: v for k, v in
+                              self._quota_warned.items()
+                              if k[0] == day}
+        self._quota_warned[key] = True
+        return reply + ("\n⚠️ تنبيه حصة: استعملت %d من %d طلب اليوم "
+                        "(بقي %d). الأوامر البسيطة تعمل محلياً بلا "
+                        "حصة." % (q["used_today"], q["daily_budget"],
+                                   q["remaining"]))
+
+    def _fast_path(self, user, message, cid, ip=""):
+        """تنفيذ محلي بلا LLM. يعيد dict رد أو None للرجوع للـLLM.
+        نفس الأدوات: صلاحيات/تأكيد صوتي/تحقق/تدقيق كما هي."""
+        cmd = parse_fast_command(message)
+        if not cmd:
+            return None
+        kind = cmd["kind"]
+        operations, confirmations = [], []
+
+        def run_tool(name, args):
+            op_key = "ai-fast:%s:%s" % (cid, uuid.uuid4().hex[:10])
+            result = self.execute_tool(user, name, args, op_key, ip)
+            operations.append({"tool": name,
+                               "ok": bool(result.get("ok")),
+                               "verified": result.get("verified"),
+                               "result": _jsonable(result)})
+            if result.get("confirmation"):
+                confirmations.append(result["confirmation"])
+            return result
+
+        reply = None
+        if kind in ("total_count", "category_count"):
+            res = run_tool("analytics_report", {})
+            if not res.get("ok"):
+                return None
+            if kind == "total_count":
+                reply = "عندك %d سلعة مسجلة." % res["total_products"]
+            else:
+                reply = "فئة %s فيها %d سلعة." % (
+                    cmd["category"],
+                    (res.get("category_counts") or {}).get(
+                        cmd["category"], 0))
+        elif kind == "low_stock":
+            res = run_tool("low_stock", {"limit": 10})
+            if not res.get("ok"):
+                reply = res.get("error") or "تعذر جلب السلع الناقصة."
+            elif not res.get("products"):
+                reply = "ما كاين حتى سلعة ناقصة ✅"
+            else:
+                lines = ["%s: %s" % (r["name"], r["qty"])
+                         for r in res["products"]]
+                reply = ("عندك %d سلعة ناقصة أو قريبة تخلص:\n%s"
+                         % (res.get("total", len(lines)),
+                            "\n".join(lines)))
+        elif kind in ("stock", "search", "qty"):
+            res = resolve_product(cmd["query"], self._products())
+            if res["status"] != "ok":
+                if kind == "search" and res.get("candidates"):
+                    lines = ["%s: %s" % (c["name"], c["qty"])
+                             for c in res["candidates"][:8]]
+                    run_tool("search_products", {"query": cmd["query"]})
+                    reply = "\n".join(lines)
+                else:
+                    return None  # غموض/غير موجود = LLM يفهم السياق
+            else:
+                prod = res["product"]
+                if kind == "stock":
+                    out = run_tool("get_stock",
+                                   {"product_id": prod["id"]})
+                    if not out.get("ok"):
+                        return None
+                    p = out["product"]
+                    reply = "%s: %s علبة." % (p["name"], p["qty"])
+                elif kind == "search":
+                    run_tool("search_products", {"query": cmd["query"]})
+                    reply = "%s: %s علبة." % (prod["name"], prod["qty"])
+                else:
+                    qty, unit = cmd["quantity"], cmd["unit"]
+                    reason = clean_reason(cmd.get("reason"), message)
+                    if cmd["action"] == "add" and unit == "palette":
+                        out = run_tool("add_palettes", {
+                            "product_id": prod["id"], "palettes": qty,
+                            "reason": reason})
+                    elif cmd["action"] == "remove" and unit == "palette":
+                        factor = prod.get("pal")
+                        if not factor:
+                            return None
+                        out = run_tool("remove_boxes", {
+                            "product_id": prod["id"],
+                            "quantity": int(factor) * qty,
+                            "reason": reason or
+                            "إخراج %d Palette" % qty})
+                    elif cmd["action"] == "reconcile":
+                        out = run_tool("reconcile_stock", {
+                            "product_id": prod["id"], "quantity": qty,
+                            "reason": reason})
+                    else:
+                        out = run_tool(
+                            "add_boxes" if cmd["action"] == "add"
+                            else "remove_boxes",
+                            {"product_id": prod["id"], "quantity": qty,
+                             "reason": reason})
+                    if confirmations:
+                        reply = confirmations[0]["summary"]
+                    elif out.get("ok"):
+                        verb = {"add": "زدت", "remove": "نقصت",
+                                "reconcile": "ضبطت"}[cmd["action"]]
+                        reply = "%s %d %s %s. الكمية الآن %s علبة." % (
+                            verb, qty,
+                            "Palette" if unit == "palette" else "علبة",
+                            prod["name"], out.get("after_qty"))
+                    elif out.get("needs_palette_factor"):
+                        reply = ("معامل Palette لسلعة «%s» غير مسجل — "
+                                 "شحال من علبة في Palette وحدة؟"
+                                 % prod["name"])
+                    elif out.get("permission_denied"):
+                        reply = out.get("error")
+                    else:
+                        return None
+        if reply is None:
+            return None
+        try:
+            self.store.log_event(user["id"], "fast_path",
+                                 {"kind": kind,
+                                  "message": message[:200]})
+        except Exception:
+            pass
+        return {"reply": reply, "operations": operations,
+                "confirmations": confirmations}
 
     def _rate_ok(self, user_id):
         now = time.monotonic()
@@ -2588,6 +2965,24 @@ class LeRoiBrain:
         cid = conv["id"]
         await asyncio.to_thread(self.store.add_message, cid, user["id"],
                                 "user", message)
+        # ختم 161: أمر بسيط واضح = تنفيذ محلي بصفر حصة، حتى بلا مفتاح
+        fast = None
+        try:
+            fast = await asyncio.to_thread(
+                self._fast_path, user, message, cid, ip)
+        except Exception:
+            log.exception("fast path failed; falling through to LLM")
+            fast = None
+        if fast is not None:
+            reply = self._maybe_quota_warning(user, fast["reply"])
+            await asyncio.to_thread(self.store.add_message, cid,
+                                    user["id"], "assistant", reply)
+            return {"ok": True, "conversation_id": cid, "reply": reply,
+                    "actions": [], "operations": fast["operations"],
+                    "confirmations": fast["confirmations"],
+                    "provider_configured": bool(getattr(
+                        self.provider, "configured", False)),
+                    "fast_path": True}
         if not getattr(self.provider, "configured", False):
             reply = ("العقل يحتاج مفتاح الذكاء الاصطناعي على الخادم "
                      "(AI_API_KEY في متغيرات Render) وهو غير مضبوط حالياً، "
@@ -2606,7 +3001,7 @@ class LeRoiBrain:
                              "ثم أعد المحاولة."}
         history = await asyncio.to_thread(self.store.list_messages, cid)
         memory = await asyncio.to_thread(
-            self.store.memory_list, user["id"], None, 12)
+            self.store.memory_list, user["id"], None, 8)
         system = SYSTEM_PROMPT
         if memory:
             system += "\n\nذاكرة مؤكدة محفوظة (مصدرها بين قوسين):\n" + \
@@ -2722,7 +3117,7 @@ class LeRoiBrain:
                                    "verified": result.get("verified"),
                                    "result": _jsonable(result)})
                 result_json = json.dumps(_jsonable(result),
-                                         ensure_ascii=False)[:2200]
+                                         ensure_ascii=False)[:1800]
                 tool_results.append("%s: %s" % (c["name"], result_json))
                 messages.append({
                     "role": "tool", "tool_call_id": c["id"],
@@ -2743,6 +3138,7 @@ class LeRoiBrain:
                       "سجلت هذه المعلومة في الذاكرة",
                       "تم تسجيلها في الذاكرة"):
                 reply = reply.replace(w, "لم أحفظها في الذاكرة بعد")
+        reply = self._maybe_quota_warning(user, reply)
         await asyncio.to_thread(self.store.add_message, cid, user["id"],
                                 "assistant", reply)
         return {"ok": True, "conversation_id": cid, "reply": reply,

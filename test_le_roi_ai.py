@@ -622,7 +622,7 @@ def test_400_after_tool_falls_back_without_reexecuting():
                          detail="thought signature"),
         text("زدت 5 علب، الكمية الآن 105.")])
     brain, _f, _s, products, tx = make_brain([], provider=provider)
-    out = run(brain.chat(USER, "زيد 5 علب chanel beige"))
+    out = run(brain.chat(USER, "نفذ العملية اللي قلت لك عليها"))
     assert out["ok"] and "105" in out["reply"]
     assert products[1]["quantity"] == 105  # نُفذت مرة واحدة فقط
     assert len(tx) == 1
@@ -1103,3 +1103,119 @@ def test_prompt_rules_160():
                    "request_bulk_reconcile", "باط/باليت",
                    "تأكيد واحد فقط", "بلا معرفات"):
         assert needle in ai.SYSTEM_PROMPT
+
+
+# ── ختم 161: حل الحصة ──
+
+def test_fast_path_stock_query_zero_llm():
+    brain, fake, store, products, tx = make_brain([])
+    products[8] = {"id": 8, "name": "Dallas beige", "quantity": 42,
+                   "minimum_stock": 5, "location": "A2",
+                   "selling_price": 1000, "palette_boxes": 10,
+                   "archived": False}
+    products[9] = {"id": 9, "name": "Damas beige", "quantity": 7,
+                   "minimum_stock": 5, "location": "A2",
+                   "selling_price": 1000, "palette_boxes": 10,
+                   "archived": False}
+    brain._catalog_cache = (0.0, None)
+    out = run(brain.chat(USER, "شحال كاين Dallas beige؟"))
+    assert out["fast_path"] is True
+    assert "Dallas beige: 42" in out["reply"]
+    assert brain.provider.seen == []  # صفر نداء LLM
+    assert any(e["kind"] == "fast_path" for e in store.events)
+
+
+def test_fast_path_remove_reason_first_and_last():
+    brain, fake, store, products, tx = make_brain([])
+    out = run(brain.chat(USER, "بيع لحسان 10 علب Chanel beige relief"))
+    assert out["fast_path"] and products[2]["quantity"] == 40
+    assert tx[-1]["reason"] == "بيع لحسان"
+    out = run(brain.chat(
+        USER, "نقص 5 علب chanel beige سبب بيع لرابح"))
+    assert out["fast_path"] and products[1]["quantity"] == 95
+    assert "رابح" in tx[-1]["reason"]
+    out = run(brain.chat(
+        USER, "سبب بيع لحسان نقص 5 علب chanel beige decor"))
+    assert out["fast_path"] and products[3]["quantity"] == 25
+    assert brain.provider.seen == []
+
+
+def test_fast_path_counts_and_low_stock():
+    brain, *_ = make_brain([])
+    out = run(brain.chat(USER, "شحال عندي من سلعة"))
+    assert out["fast_path"] and "7 سلعة" in out["reply"]
+    out = run(brain.chat(USER, "عدد parquet"))
+    assert out["fast_path"] and "parquet فيها 1" in out["reply"]
+    out = run(brain.chat(USER, "السلع الناقصة"))
+    assert out["fast_path"] and "Parquet chene" in out["reply"]
+    assert brain.provider.seen == []
+
+
+def test_fast_path_ambiguous_falls_through_to_llm():
+    brain, fake, store, products, tx = make_brain([text("أي beige؟")])
+    out = run(brain.chat(USER, "شوف شحال كاين beige"))
+    assert not out.get("fast_path")
+    assert brain.provider.seen  # الغموض للـLLM كما كان
+
+
+def test_fast_path_voice_write_still_confirms():
+    brain, fake, store, products, tx = make_brain([])
+    out = run(brain.chat(USER, "نقص 5 علب chanel beige",
+                         source="voice"))
+    assert out["fast_path"] and out["confirmations"]
+    assert products[1]["quantity"] == 100 and not tx
+    done = brain.confirm(USER, out["confirmations"][0]["id"], True)
+    assert done["ok"] and products[1]["quantity"] == 95
+
+
+def test_third_provider_chain_and_no_key_unchanged(monkeypatch):
+    monkeypatch.delenv("AI_FALLBACK_API_KEY", raising=False)
+    monkeypatch.delenv("AI_FALLBACK2_API_KEY", raising=False)
+    prov = ai.provider_from_env(primary_key="k")
+    assert not isinstance(prov, ai.FallbackProvider)
+    monkeypatch.setenv("AI_FALLBACK_API_KEY", "g")
+    monkeypatch.setenv("AI_FALLBACK2_API_KEY", "o")
+    prov = ai.provider_from_env(primary_key="k")
+    assert isinstance(prov, ai.FallbackProvider)
+    assert prov.fallback_configured and prov.fallback2_configured
+    assert "openrouter" in prov.fallback.base
+    assert prov.fallback.label == "openrouter"
+
+
+def test_third_provider_serves_after_primary_and_groq_fail():
+    def failing(label):
+        class P:
+            configured = True
+            model = label + "-m"
+            can_transcribe = False
+            last_served = None
+            async def chat(self, messages, tools, attempts=1):
+                raise ai.ProviderError("HTTP 429", status=429,
+                                       transient=True)
+        p = P(); p.label = label
+        return p
+    class Third(FakeProvider):
+        label = "openrouter"
+        async def chat(self, messages, tools, attempts=1):
+            return await super().chat(messages, tools)
+    third = Third([text("من الثالث")])
+    chain = ai.FallbackProvider(
+        ai.FallbackProvider(failing("gemini"), failing("groq")),
+        third)
+    out = run(chain.chat([], []))
+    assert out["content"] == "من الثالث"
+
+
+def test_quota_warning_once_and_catalog_remaining(monkeypatch):
+    monkeypatch.setenv("AI_DAILY_BUDGET", "10")
+    brain, fake, store, products, tx = make_brain([text("سلام"),
+                                                   text("سلام")])
+    for _ in range(8):
+        store.usage_add(1, "m", {"total_tokens": 1}, "gemini")
+    cat = brain.catalog(USER)
+    assert cat["quota"]["used_today"] == 8
+    assert cat["quota"]["remaining"] == 2
+    out1 = run(brain.chat(USER, "سلام"))
+    assert "تنبيه حصة" in out1["reply"]
+    out2 = run(brain.chat(USER, "سلام"))
+    assert "تنبيه حصة" not in out2["reply"]  # مرة واحدة/يوم
