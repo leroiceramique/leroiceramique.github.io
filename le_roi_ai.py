@@ -20,6 +20,8 @@ AI_FALLBACK_API_KEY / AI_FALLBACK_API_BASE / AI_FALLBACK_MODEL —
 import asyncio
 import base64
 import copy
+import csv
+import io
 import difflib
 import json
 import logging
@@ -35,8 +37,9 @@ log = logging.getLogger("le_roi_ai")
 MEMORY_KINDS = ("product_rule", "business_rule", "preference",
                 "correction", "context", "task")
 VIEWS = ("v-home", "v-inv", "v-ord", "v-mov", "v-oil", "v-users", "v-set")
-MAX_TOOL_STEPS = 8
-HISTORY_LIMIT = 30
+MAX_TOOL_STEPS = 5
+HISTORY_LIMIT = 16
+CATALOG_TTL = 60
 
 
 # ───────────────────────── تطبيع وفهم المنتجات ─────────────────────────
@@ -63,43 +66,81 @@ def normalize_name(text):
     return re.sub(r"\s+", " ", s).strip()
 
 
+_SYNONYMS = {
+    "بيج": "beige", "ريليف": "relief", "ديكور": "decor",
+    "رخام": "marbre", "ابيض": "blanc", "اسود": "noir",
+    "باركي": "parquet", "باركيه": "parquet", "بلوط": "chene",
+    "شين": "chene", "تيراكوتا": "terracotta", "طين": "terracotta",
+    "شانيل": "chanel", "متيف": "motif", "موتيف": "motif",
+    "نبته": "plante", "نبات": "plante", "حجر": "pierre",
+    "بيير": "pierre", "بوسكا": "bosquet", "هيتر": "hetre",
+    "زان": "hetre", "باتي": "bati", "سيراميك": "ceram",
+}
+
+
+def _canon_tokens(text):
+    return [_SYNONYMS.get(t, t) for t in normalize_name(text).split()]
+
+
 def _tokens(text):
     return normalize_name(text).split()
 
 
+def _edit_distance(a, b):
+    if abs(len(a) - len(b)) > 2:
+        return 3
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[-1] + 1,
+                           prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def _token_sim(t, u):
+    if t == u:
+        return 1.0
+    if len(t) >= 3 and (u.startswith(t) or t.startswith(u)):
+        return 0.88
+    if len(t) >= 4 and (t in u or u in t):
+        return 0.82
+    ratio = difflib.SequenceMatcher(None, t, u).ratio()
+    if len(t) >= 4 and _edit_distance(t, u) <= 1:
+        ratio = max(ratio, 0.86)
+    elif len(t) >= 6 and _edit_distance(t, u) <= 2:
+        ratio = max(ratio, 0.76)
+    return ratio
+
+
 def score_product(query, name):
-    """درجة مطابقة 0..100. التطابق التام أعلى من أي تقارب جزئي،
-    والرموز الزائدة المميِّزة (relief/decor) تُنقص الدرجة حتى لا
-    يُختار منتج قريب الاسم بصمت."""
-    qn, nn = normalize_name(query), normalize_name(name)
-    if not qn or not nn:
+    """درجة 0..100: تام > جزئي/مرادفات/أخطاء إملائية. الرموز
+    المميزة الزائدة (relief/decor) تنقص الدرجة فلا يختار القريب بصمت."""
+    qt, nt = _canon_tokens(query), _canon_tokens(name)
+    if not qt or not nt:
         return 0
-    if qn == nn:
+    if qt == nt:
         return 100
-    qt, nt = qn.split(), nn.split()
     qs, ns = set(qt), set(nt)
     if qs == ns:
         return 96
-    if qs < ns:   # الاستعلام جزء من الاسم: كل رمز زائد = تمييز محتمل
-        return max(40, 82 - 9 * len(ns - qs))
+    if qs < ns:
+        return max(45, 84 - 8 * len(ns - qs))
     if ns < qs:
-        return max(40, 78 - 7 * len(qs - ns))
-    # تقارب إملائي/صوتي على مستوى الرموز (أخطاء نطق طفيفة)
-    sims = []
-    for t in qt:
-        best = max((difflib.SequenceMatcher(None, t, u).ratio()
-                    for u in nt), default=0)
-        sims.append(best)
-    ratio = sum(sims) / len(sims) if sims else 0
-    cover = len(qs & ns) / max(len(qs), 1)
-    return int(round(55 * ratio + 35 * cover))
+        return max(45, 80 - 6 * len(qs - ns))
+    sims = [max((_token_sim(t, u) for u in nt), default=0) for t in qt]
+    ratio = sum(sims) / len(sims)
+    cover = sum(1 for x in sims if x >= 0.75) / len(sims)
+    extra = len(ns - qs)
+    return max(0, int(round(58 * ratio + 38 * cover - 3 * extra)))
 
 
 def rank_products(query, products, limit=8):
     scored = []
     for p in products:
         sc = score_product(query, p.get("name"))
-        if sc >= 35:
+        if sc >= 30:
             scored.append((sc, p))
     scored.sort(key=lambda x: (-x[0], str(x[1].get("name") or "").lower()))
     return [{"id": p.get("id"), "name": p.get("name"),
@@ -178,7 +219,7 @@ def resolve_product(query, products):
         if len(exact) > 1:
             return {"status": "ambiguous", "candidates": ranked}
         second = ranked[1]["score"] if len(ranked) > 1 else 0
-        if top["score"] >= 85 and top["score"] - second >= 15:
+        if top["score"] >= 72 and top["score"] - second >= 14:
             return {"status": "ok", "product": top,
                     "candidates": ranked}
     exact, matched = _fallback_exact(query, products)
@@ -191,6 +232,25 @@ def resolve_product(query, products):
     if not ranked:
         return {"status": "not_found", "candidates": []}
     return {"status": "ambiguous", "candidates": ranked}
+
+
+def clean_reason(reason, user_message=""):
+    """سبب الحركة من كلمات المستخدم الصريحة فقط. كلمات التفريغ
+    الخاطئة/المخترعة لا تدخل السجل: إن لم تكن كلمات السبب في رسالة
+    المستخدم (بعد التطبيع/المرادفات) يُحذف السبب بدل تلويث الحركة."""
+    r = str(reason or "").strip()
+    if not r or r in ("Le Roi AI", "—", "-"):
+        return ""
+    if len(r) > 160:
+        r = r[:160].strip()
+    msg = set(_canon_tokens(user_message))
+    toks = [t for t in _canon_tokens(r) if t not in _FILLER_TOKENS]
+    if user_message and toks and not any(t in msg for t in toks):
+        return ""
+    # حشو/ضجيج بلا معنى واضح
+    if toks and all(len(t) <= 2 for t in toks):
+        return ""
+    return r
 
 
 def palette_boxes(factor, palettes):
@@ -794,6 +854,11 @@ SCHEMA_STATEMENTS = [
     "ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS provider TEXT",
     "CREATE INDEX IF NOT EXISTS idx_ai_messages_conv "
     "ON ai_messages(conversation_id, id)",
+    """CREATE TABLE IF NOT EXISTS ai_events (
+        id BIGSERIAL PRIMARY KEY, user_id INTEGER, kind TEXT NOT NULL,
+        detail JSONB, created_at TIMESTAMPTZ DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_ai_events_created "
+    "ON ai_events(created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_ai_memory_user "
     "ON ai_memory(user_id, kind)",
 ]
@@ -1101,6 +1166,79 @@ class PostgresStore:
                 return rows[0] if rows else None
         return self._run(go)
 
+    def log_event(self, user_id, kind, detail=None):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_events (user_id, kind, detail) "
+                    "VALUES (%s,%s,%s::jsonb)",
+                    (user_id, str(kind)[:60],
+                     json.dumps(_jsonable(detail or {}))))
+                return True
+        return self._run(go)
+
+    def export_rows(self, days=7):
+        days = max(1, min(int(days or 7), 90))
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT m.created_at, m.user_id, "
+                    "COALESCE(u.display_name,u.first_name,u.username,'') "
+                    "AS user_name, m.conversation_id, m.role, m.content "
+                    "FROM ai_messages m LEFT JOIN users u ON u.id=m.user_id "
+                    "WHERE m.created_at >= NOW() - (%s || ' days')::interval "
+                    "ORDER BY m.id", (str(days),))
+                msgs = self._rows(cur)
+                cur.execute(
+                    "SELECT o.created_at, o.user_id, "
+                    "COALESCE(u.display_name,u.first_name,u.username,'') "
+                    "AS user_name, o.tool, o.args, o.result, o.verified, "
+                    "o.status FROM ai_operations o "
+                    "LEFT JOIN users u ON u.id=o.user_id "
+                    "WHERE o.created_at >= NOW() - (%s || ' days')::interval "
+                    "ORDER BY o.id", (str(days),))
+                ops = self._rows(cur)
+                try:
+                    cur.execute(
+                        "SELECT e.created_at, e.user_id, "
+                        "COALESCE(u.display_name,u.first_name,u.username,'') "
+                        "AS user_name, e.kind, e.detail FROM ai_events e "
+                        "LEFT JOIN users u ON u.id=e.user_id "
+                        "WHERE e.created_at >= NOW() - (%s || ' days')::interval "
+                        "ORDER BY e.id", (str(days),))
+                    events = self._rows(cur)
+                except Exception:
+                    conn.rollback(); events = []
+                cur.execute(
+                    "SELECT created_at, user_id, provider, model, "
+                    "prompt_tokens, completion_tokens, total_tokens "
+                    "FROM ai_usage WHERE created_at >= "
+                    "NOW() - (%s || ' days')::interval ORDER BY id",
+                    (str(days),))
+                usage = self._rows(cur)
+            for group in (msgs, ops, events, usage):
+                for r in group:
+                    if r.get("created_at") is not None:
+                        r["created_at"] = str(r["created_at"])
+            return {"messages": msgs, "operations": ops,
+                    "events": events, "usage": usage}
+        return self._run(go)
+
+    def get_transaction(self, mid):
+        def go(conn):
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT t.id,t.product_id,t.type,t.quantity,t.date,"
+                    "t.reason,t.user_id,p.name AS product_name,"
+                    "p.quantity AS product_quantity FROM transactions t "
+                    "JOIN products p ON p.id=t.product_id WHERE t.id=%s",
+                    (int(mid),))
+                rows = self._rows(cur)
+                if rows and rows[0].get("date") is not None:
+                    rows[0]["date"] = str(rows[0]["date"])
+                return rows[0] if rows else None
+        return self._run(go)
+
     def analytics_rows(self, days=30):
         def go(conn):
             with conn.cursor() as cur:
@@ -1148,6 +1286,7 @@ class MemoryStore:
         self.operations = {}
         self.pending = {}
         self.usage = []
+        self.events = []
         self._seq = 0
 
     def _id(self):
@@ -1295,6 +1434,25 @@ class MemoryStore:
                 return dict(p)
         return None
 
+    def log_event(self, user_id, kind, detail=None):
+        self.events.append({"user_id": user_id, "kind": kind,
+                            "detail": detail or {}, "created_at": "test"})
+        return True
+
+    def export_rows(self, days=7):
+        return {"messages": [dict(m) for m in self.messages],
+                "operations": [dict(o) for o in self.operations.values()],
+                "events": [dict(e) for e in self.events],
+                "usage": [dict(u) for u in self.usage]}
+
+    def get_transaction(self, mid):
+        for i, t in enumerate(self.transactions):
+            if i + 1 == int(mid):
+                p = self.products.get(t.get("product_id")) or {}
+                return {"id": mid, **t, "product_name": p.get("name"),
+                        "product_quantity": p.get("quantity")}
+        return None
+
     def analytics_rows(self, days=30):
         rows = []
         for p in self.list_products():
@@ -1406,6 +1564,17 @@ TOOL_DEFS = {
                                "kind": _STR}, ["memory_id"])),
     "memory_delete": ("حذف معلومة من الذاكرة", None, "server",
                       _schema({"memory_id": _INT}, ["memory_id"])),
+    "request_edit_movement": ("طلب تعديل حركة مخزون (كمية و/أو سبب) "
+                              "— تأكيد صريح، والكمية تُصحح في المخزون",
+                              "movements", "confirmation",
+                              _schema({"movement_id": _INT,
+                                       "quantity": _INT, "reason": _STR},
+                                      ["movement_id"])),
+    "request_delete_movement": ("طلب إلغاء حركة مخزون وردّ كميتها "
+                                "— تأكيد صريح", "movements",
+                                "confirmation",
+                                _schema({"movement_id": _INT},
+                                        ["movement_id"])),
     "request_delete_product": ("طلب حذف (أرشفة) منتج — يحتاج تأكيد "
                                "المستخدم في الواجهة", "edit_product",
                                "confirmation", _schema(_PROD)),
@@ -1466,6 +1635,9 @@ SYSTEM_PROMPT = """أنت Le Roi AI، العقل التشغيلي داخل تط�
 - العمليات الخطيرة (حذف، حذف نهائي، تغيير جماعي) عبر أدوات request_* فقط، واشرح أن التأكيد يظهر في الواجهة.
 - بعد أي عملية اذكر النتيجة كما أعادتها الأداة مع التحقق؛ إن لم تتحقق قل ذلك صراحة.
 - فرّق في التحليلات بين الحقائق المؤكدة والتقديرات.
+- سبب الحركة: لا تخترع سبباً أبداً ولا تضف كلمات غير مؤكدة من التفريغ الصوتي. السبب فقط مما قاله المستخدم صراحة (بيع لفلان/توريد/كسر...) وإلا اتركه فارغاً. في الصوت، العمليات الكتابية تمر بتأكيد يعرض السلعة والكمية والسبب كما فُهمت.
+- تعديل/إلغاء حركة: استعمل list_movements لمعرفة movement_id ثم request_edit_movement أو request_delete_movement (تأكيد في الواجهة).
+- اقتصد في الأدوات: بحث واحد ذكي يكفي غالباً؛ إن أعاد مرشحين اعرضهم واسأل بدل إعادة البحث بصيغ كثيرة.
 - كن مختصراً وواضحاً وبسيطاً، خاصة فيما يجب على المستخدم فعله."""
 
 
@@ -1484,6 +1656,8 @@ class LeRoiBrain:
         self.rate_limit = rate_limit
         self.rate_window = rate_window
         self._hits = {}
+        self._catalog_cache = (0.0, None)
+        self._ctx = {}
 
     # ── صلاحيات ──
     def perms(self, user):
@@ -1543,6 +1717,13 @@ class LeRoiBrain:
         return True
 
     # ── مساعدات منتج ──
+    def _products(self, force=False):
+        ts, rows = self._catalog_cache
+        if force or rows is None or time.monotonic() - ts > CATALOG_TTL:
+            rows = self.store.list_products()
+            self._catalog_cache = (time.monotonic(), rows)
+        return rows
+
     def _resolve(self, args):
         pid = args.get("product_id")
         if pid:
@@ -1554,7 +1735,7 @@ class LeRoiBrain:
         if not name:
             return None, {"ok": False,
                           "error": "حدد المنتج بالاسم أو المعرف."}
-        res = resolve_product(name, self.store.list_products())
+        res = resolve_product(name, self._products())
         if res["status"] == "ok":
             return self.store.get_product(res["product"]["id"]), None
         if res["status"] == "ambiguous":
@@ -1610,6 +1791,13 @@ class LeRoiBrain:
                       "error": "فشلت العملية: " + type(e).__name__}
             before = after = None
             verified = False
+        if not result.get("ok"):
+            try:
+                self.store.log_event(user["id"], "tool_error",
+                                     {"tool": name, "args": _jsonable(args),
+                                      "error": str(result.get("error"))[:300]})
+            except Exception:
+                pass
         status = "done" if result.get("ok") else "failed"
         self.store.operation_finish(op_key, before, after, result,
                                     verified, status)
@@ -1624,7 +1812,7 @@ class LeRoiBrain:
         # قراءة
         if name == "search_products":
             query = str(args.get("query") or "")
-            products = self.store.list_products()  # كل الفئات دائماً
+            products = self._products()  # كل الفئات، كاش قصير لحماية الحصة
             ranked = rank_products(query, products)
             matched = query
             # ختم 151: لا «لا توجد» قبل تجربة بقية عبارات الجملة —
@@ -1639,6 +1827,12 @@ class LeRoiBrain:
                         if ranked:
                             matched = cand
                             break
+            if not ranked:
+                try:
+                    self.store.log_event(user["id"], "search_not_found",
+                                         {"query": query[:300]})
+                except Exception:
+                    pass
             return ({"ok": True, "products": ranked,
                      "scope": "all_categories",
                      "matched_query": matched,
@@ -1813,6 +2007,46 @@ class LeRoiBrain:
                      "verified": after_p is not None},
                     before, self._pub(after_p), after_p is not None)
         # تأكيدات خطيرة: إنشاء طلب فقط، التنفيذ عبر /api/ai/confirm
+        if name in ("request_edit_movement", "request_delete_movement"):
+            mid = args.get("movement_id")
+            try:
+                tx = self.store.get_transaction(int(mid))
+            except Exception:
+                tx = None
+            if not tx:
+                return ({"ok": False, "error": "الحركة غير موجودة — "
+                         "اعرض الحركات أولاً لمعرفة رقمها."},
+                        None, None, False)
+            if name == "request_edit_movement":
+                nq = args.get("quantity")
+                if nq is not None and (not isinstance(nq, int) or nq < 1):
+                    return ({"ok": False, "error": "الكمية الجديدة عدد "
+                             "صحيح موجب."}, tx, None, False)
+                reason = clean_reason(args.get("reason"),
+                                      self._ctx.get("message", "")) \
+                    if args.get("reason") is not None else None
+                summary = ("تعديل حركة #%s (%s %s علبة «%s»): الكمية %s، "
+                           "السبب: %s" % (
+                               tx["id"], tx.get("type"),
+                               tx.get("quantity"),
+                               tx.get("product_name"),
+                               nq if nq is not None else "كما هي",
+                               reason if reason is not None
+                               else (tx.get("reason") or "—")))
+                cargs = {"movement_id": tx["id"], "quantity": nq,
+                         "reason": reason}
+            else:
+                summary = ("إلغاء حركة #%s (%s %s علبة «%s») وردّ "
+                           "الكمية للمخزون" % (
+                               tx["id"], tx.get("type"),
+                               tx.get("quantity"),
+                               tx.get("product_name")))
+                cargs = {"movement_id": tx["id"]}
+            pid = self.store.pending_create(user["id"], name, cargs, summary)
+            return ({"ok": True, "confirmation": {
+                        "id": pid, "action": name, "summary": summary},
+                     "note": "بانتظار تأكيد المستخدم — لم يُنفذ شيء بعد."},
+                    tx, {"confirmation_id": pid}, False)
         if name in ("request_delete_product", "request_purge_product",
                     "request_bulk_palette"):
             if name == "request_bulk_palette":
@@ -1841,6 +2075,30 @@ class LeRoiBrain:
     def _qty(self, user, name, args, op_key):
         h = self.host
         p, err = self._resolve(args)
+        # صوت: تأكيد قبل التنفيذ يعرض الفهم (سلعة/كمية/سبب) — التفريغ
+        # قد يخطئ كلمات، فلا حركة صامتة من صوت غير مؤكد.
+        if not err and self._ctx.get("source") == "voice" \
+                and not args.get("_confirmed"):
+            qty = args.get("palettes") if name == "add_palettes" \
+                else args.get("quantity")
+            unit = "Palette" if name == "add_palettes" else "علبة"
+            verb = {"add_boxes": "إضافة", "add_palettes": "إضافة",
+                    "remove_boxes": "إخراج",
+                    "reconcile_stock": "جرد/ضبط"}[name]
+            reason = clean_reason(args.get("reason"),
+                                  self._ctx.get("message", ""))
+            summary = ("%s %s %s من «%s» — السبب: %s. هل هذا صحيح؟"
+                       % (verb, qty, unit, p["name"], reason or "—"))
+            cargs = {"tool": name, "args": {**args, "reason": reason,
+                                            "_confirmed": True},
+                     "op_key": op_key}
+            pid = self.store.pending_create(
+                user["id"], "request_qty_write", cargs, summary)
+            return ({"ok": True, "confirmation": {
+                        "id": pid, "action": "request_qty_write",
+                        "summary": summary},
+                     "note": "تأكيد صوتي قبل التنفيذ — لم يُنفذ شيء بعد."},
+                    self._pub(p), {"confirmation_id": pid}, False)
         if err:
             return err, None, None, False
         before = self._pub(p)
@@ -1861,8 +2119,9 @@ class LeRoiBrain:
             qtype, quantity = "add", boxes
             extra = {"palettes": args.get("palettes"), "factor": factor,
                      "boxes": boxes}
-            reason = str(args.get("reason") or "") or \
-                "توريد %s Palette × %s علبة (Le Roi AI)" % (
+            reason = clean_reason(args.get("reason"),
+                                  self._ctx.get("message", "")) or \
+                "توريد %s Palette × %s علبة" % (
                     args.get("palettes"), factor)
         else:
             quantity = args.get("quantity")
@@ -1872,7 +2131,8 @@ class LeRoiBrain:
                         before, None, False)
             qtype = {"add_boxes": "add", "remove_boxes": "remove",
                      "reconcile_stock": "reconcile"}[name]
-            reason = str(args.get("reason") or "Le Roi AI")
+            reason = clean_reason(args.get("reason"),
+                                  self._ctx.get("message", ""))
         ok, msg = h["api_qty"](user, p["id"], qtype, quantity, reason,
                                op_key=op_key[:80])
         if not ok:
@@ -1980,7 +2240,7 @@ class LeRoiBrain:
             return {"ok": True, "rejected": True,
                     "message": "أُلغي الطلب ولم يُنفذ شيء."}
         action, cargs = pend["action"], pend.get("args") or {}
-        perm = TOOL_DEFS[action][1]
+        perm = (TOOL_DEFS.get(action) or (None, None))[1]
         if perm and not self.perms(user).get(perm):
             return {"ok": False, "permission_denied": True,
                     "error": "ليست لديك صلاحية تنفيذ هذه العملية."}
@@ -1988,6 +2248,45 @@ class LeRoiBrain:
             return {"ok": False, "error": "هذا الطلب حُسم سابقاً."}
         h = self.host
         verified = False
+        if action == "request_qty_write":
+            tool = cargs.get("tool")
+            tperm = (TOOL_DEFS.get(tool) or (None, None))[1]
+            if tperm and not self.perms(user).get(tperm):
+                return {"ok": False, "permission_denied": True,
+                        "error": "ليست لديك صلاحية تنفيذ هذه العملية."}
+            result, _b, _a, verified = self._qty(
+                user, tool, cargs.get("args") or {},
+                cargs.get("op_key") or ("ai-confirm:%s" % pend["id"]))
+            self._catalog_cache = (0.0, None)
+            self._audit("ai_confirm_qty_write", user,
+                        json.dumps(_jsonable(cargs), ensure_ascii=False)[:400],
+                        ip)
+            return result
+        if action in ("request_edit_movement", "request_delete_movement"):
+            before_tx = self.store.get_transaction(cargs["movement_id"])
+            if action == "request_edit_movement":
+                ok, msg = h["movement_edit"](
+                    user, cargs["movement_id"],
+                    quantity=cargs.get("quantity"),
+                    reason=cargs.get("reason"))
+            else:
+                ok, msg = h["movement_delete"](user, cargs["movement_id"])
+            if not ok:
+                return {"ok": False, "error": msg}
+            after_tx = self.store.get_transaction(cargs["movement_id"])
+            if action == "request_delete_movement":
+                verified = after_tx is None
+            else:
+                verified = bool(after_tx and (
+                    cargs.get("quantity") is None
+                    or after_tx.get("quantity") == cargs.get("quantity")))
+            self._catalog_cache = (0.0, None)
+            result = {"ok": True, "message": msg, "before": before_tx,
+                      "after": after_tx, "verified": verified}
+            self._audit("ai_confirm_" + action, user,
+                        json.dumps(_jsonable(cargs), ensure_ascii=False)[:400],
+                        ip)
+            return result
         if action == "request_delete_product":
             ok, info, emsg = h["archive_product"](
                 user, cargs["product_id"], True)
@@ -2084,11 +2383,22 @@ class LeRoiBrain:
                 served.get("provider"))
         except Exception:
             pass
+        try:
+            await asyncio.to_thread(
+                self.store.log_event, user["id"], "transcription",
+                {"transcript": text[:1000],
+                 "provider": served.get("provider"),
+                 "model": served.get("model")})
+        except Exception:
+            pass
         return {"ok": True, "transcript": text}
 
     # ── المحادثة ──
-    async def chat(self, user, message, conversation_id=None, ip=""):
+    async def chat(self, user, message, conversation_id=None, ip="",
+                   source="text"):
         message = str(message or "").strip()
+        self._ctx = {"source": source if source in ("voice", "text")
+                     else "text", "message": message}
         if not message:
             return {"ok": False, "error": "الرسالة فارغة."}
         if len(message) > 8000:
@@ -2126,7 +2436,7 @@ class LeRoiBrain:
                              "ثم أعد المحاولة."}
         history = await asyncio.to_thread(self.store.list_messages, cid)
         memory = await asyncio.to_thread(
-            self.store.memory_list, user["id"], None, 50)
+            self.store.memory_list, user["id"], None, 25)
         system = SYSTEM_PROMPT
         if memory:
             system += "\n\nذاكرة مؤكدة محفوظة (مصدرها بين قوسين):\n" + \
@@ -2140,6 +2450,7 @@ class LeRoiBrain:
                                  "content": m["content"]})
         tools = self._provider_tools(user)
         actions, operations, confirmations = [], [], []
+        _seen_calls = {}
         tool_results = []
         reply = ""
         for _step in range(MAX_TOOL_STEPS):
@@ -2207,9 +2518,18 @@ class LeRoiBrain:
                     for c in calls]})
             for c in calls:
                 op_key = "ai:%s:%s" % (cid, c["id"])
-                result = await asyncio.to_thread(
-                    self.execute_tool, user, c["name"], c["arguments"],
-                    op_key, ip)
+                _ck = c["name"] + json.dumps(
+                    _jsonable(c["arguments"]), ensure_ascii=False,
+                    sort_keys=True)
+                if _ck in _seen_calls:
+                    result = {**_seen_calls[_ck], "duplicate_call": True,
+                              "note": "نفس النداء تكرر — أعيدت النتيجة "
+                                      "دون تنفيذ/استهلاك جديد."}
+                else:
+                    result = await asyncio.to_thread(
+                        self.execute_tool, user, c["name"], c["arguments"],
+                        op_key, ip)
+                    _seen_calls[_ck] = result
                 if result.get("client_action"):
                     actions.append(result["client_action"])
                 if result.get("confirmation"):
@@ -2219,7 +2539,7 @@ class LeRoiBrain:
                                    "verified": result.get("verified"),
                                    "result": _jsonable(result)})
                 result_json = json.dumps(_jsonable(result),
-                                         ensure_ascii=False)[:6000]
+                                         ensure_ascii=False)[:3500]
                 tool_results.append("%s: %s" % (c["name"], result_json))
                 messages.append({
                     "role": "tool", "tool_call_id": c["id"],
@@ -2235,6 +2555,44 @@ class LeRoiBrain:
                 "actions": actions, "operations": operations,
                 "confirmations": confirmations,
                 "provider_configured": True}
+
+    def export_log(self, user, days=7, fmt="csv"):
+        """سجل قابل للتنزيل للإدارة: رسائل/أدوات/أخطاء/تفريغ/استهلاك.
+        بلا أي سر — المفاتيح لا تُخزن أصلاً في هذه الجداول."""
+        if not self.perms(user).get("admin"):
+            return None
+        self.store.ensure_tables()
+        data = self.store.export_rows(days)
+        if fmt == "json":
+            return (json.dumps({"days": days, **_jsonable(data)},
+                               ensure_ascii=False, indent=1),
+                    "application/json", "le-roi-ai-log.json")
+        buf = io.StringIO()
+        buf.write("\ufeff")  # Excel يقرأ العربية صح
+        w = csv.writer(buf)
+        w.writerow(["time", "type", "user_id", "user", "detail"])
+        for m in data.get("messages") or []:
+            w.writerow([m.get("created_at"), "message:" + str(m.get("role")),
+                        m.get("user_id"), m.get("user_name"),
+                        m.get("content")])
+        for o in data.get("operations") or []:
+            w.writerow([o.get("created_at"), "tool:" + str(o.get("tool")),
+                        o.get("user_id"), o.get("user_name"),
+                        json.dumps({"args": o.get("args"),
+                                    "result": o.get("result"),
+                                    "verified": o.get("verified"),
+                                    "status": o.get("status")},
+                                   ensure_ascii=False)])
+        for e in data.get("events") or []:
+            w.writerow([e.get("created_at"), "event:" + str(e.get("kind")),
+                        e.get("user_id"), e.get("user_name"),
+                        json.dumps(_jsonable(e.get("detail")),
+                                   ensure_ascii=False)])
+        for u in data.get("usage") or []:
+            w.writerow([u.get("created_at"), "usage", u.get("user_id"), "",
+                        json.dumps(_jsonable(u), ensure_ascii=False)])
+        return (buf.getvalue(), "text/csv; charset=utf-8",
+                "le-roi-ai-log.csv")
 
     def history(self, user, conversation_id=None):
         self.store.ensure_tables()
