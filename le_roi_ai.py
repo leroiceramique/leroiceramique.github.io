@@ -38,7 +38,7 @@ MEMORY_KINDS = ("product_rule", "business_rule", "preference",
                 "correction", "context", "task")
 VIEWS = ("v-home", "v-inv", "v-ord", "v-mov", "v-oil", "v-users", "v-set")
 MAX_TOOL_STEPS = 5
-HISTORY_LIMIT = 16
+HISTORY_LIMIT = 10
 CATALOG_TTL = 60
 
 
@@ -125,15 +125,23 @@ def score_product(query, name):
     qs, ns = set(qt), set(nt)
     if qs == ns:
         return 96
+    # ختم 160 (من السجل): كل رموز الاستعلام موجودة حرفياً في الاسم
+    # تتفوق دائماً على القريب ضبابياً — Dallas beige فوق Damas beige
+    # وRain marfil فوق Mara marfil وMineral beige فوق Ardisia beige.
     if qs < ns:
-        return max(45, 84 - 8 * len(ns - qs))
+        score = max(72, 92 - 2 * len(ns - qs))
+        if nt[:len(qt)] == qt:  # الاسم يبدأ بالاستعلام حرفياً
+            score = min(95, score + 4)
+        return score
     if ns < qs:
         return max(45, 80 - 6 * len(qs - ns))
     sims = [max((_token_sim(t, u) for u in nt), default=0) for t in qt]
     ratio = sum(sims) / len(sims)
     cover = sum(1 for x in sims if x >= 0.75) / len(sims)
     extra = len(ns - qs)
-    return max(0, int(round(58 * ratio + 38 * cover - 3 * extra)))
+    # سقف للضبابي: لا يتجاوز أبداً مطابقة حرفية كاملة الرموز
+    return min(78, max(0, int(round(58 * ratio + 38 * cover
+                                     - 3 * extra))))
 
 
 def rank_products(query, products, limit=8):
@@ -232,6 +240,31 @@ def resolve_product(query, products):
     if not ranked:
         return {"status": "not_found", "candidates": []}
     return {"status": "ambiguous", "candidates": ranked}
+
+
+CATEGORIES = ("motif", "120/60", "plante", "parquet", "pierre", "other")
+
+
+def product_category(name):
+    """فئة السلعة بقواعد التطبيق نفسها (typeOfName): بادئة الفئة
+    أسبق من رمز القياس، و120/60 تُعرف برمزها في أي موضع."""
+    n = str(name or "").strip().lower()
+    for cat in ("motif", "plante", "parquet", "pierre"):
+        if n.startswith(cat):
+            return cat
+    if re.search(r"(^|\s)(120/60|120x60|120×60)(?=\s|$)", n):
+        return "120/60"
+    return "other"
+
+
+def category_counts(products):
+    """عدد حقيقي لكل فئة من صفوف القاعدة (غير المؤرشفة) — ختم 160:
+    لا عدّ لنتائج بحث مقتطعة ولا حفظ أعداد في الذاكرة."""
+    counts = {c: 0 for c in CATEGORIES}
+    for p in products or []:
+        if not p.get("archived"):
+            counts[product_category(p.get("name"))] += 1
+    return counts
 
 
 def clean_reason(reason, user_message=""):
@@ -454,11 +487,11 @@ class OpenAICompatibleProvider:
     # إذن الميكروفون، لذا نسجّل بـ MediaRecorder ونفرّغ هنا بنفس
     # مفتاح/موديل Gemini المضبوطين (واجهته الأصلية generateContent
     # مع inline_data). الصوت لا يُحفظ على قرص ولا قاعدة.
-    async def transcribe(self, audio_bytes, mime):
+    async def transcribe(self, audio_bytes, mime, context=None):
         if not self.configured:
             raise ProviderError("AI_API_KEY غير مضبوط على الخادم.")
         if self.is_groq:
-            return await self._transcribe_whisper(audio_bytes, mime)
+            return await self._transcribe_whisper(audio_bytes, mime, context)
         if not self.is_gemini:
             raise ProviderError(
                 "التفريغ الصوتي الخادمي يحتاج إعداد Gemini "
@@ -470,7 +503,10 @@ class OpenAICompatibleProvider:
             {"text": "فرّغ هذا التسجيل الصوتي حرفياً كما قيل، بالدارجة "
                      "الجزائرية أو العربية أو الفرنسية، وحافظ على أسماء "
                      "المنتجات كما نُطقت تماماً. أعد النص المفرّغ فقط "
-                     "دون أي شرح أو علامات إضافية."},
+                     "دون أي شرح أو علامات إضافية."
+                     + (("\nأسماء سلع المخزون المحتملة (اكتب الاسم "
+                         "كما هو هنا إن سمعته): " + context)
+                        if context else "")},
             {"inline_data": {
                 "mime_type": mime,
                 "data": base64.b64encode(audio_bytes).decode("ascii")}},
@@ -518,10 +554,16 @@ class OpenAICompatibleProvider:
             raise ProviderError("رد تفريغ غير مفهوم من المزود.")
         if not text:
             raise ProviderError("لم يُسمع كلام واضح في التسجيل.")
-        self.last_served = {"provider": self.label, "model": self.model}
+        um = (data or {}).get("usageMetadata") or {}
+        self.last_served = {"provider": self.label, "model": self.model,
+                            "usage": {
+                                "prompt_tokens": um.get("promptTokenCount"),
+                                "completion_tokens":
+                                    um.get("candidatesTokenCount"),
+                                "total_tokens": um.get("totalTokenCount")}}
         return text
 
-    async def _transcribe_whisper(self, audio_bytes, mime):
+    async def _transcribe_whisper(self, audio_bytes, mime, context=None):
         """تفريغ Groq Whisper (ختم 146) — multipart على
         /audio/transcriptions بنفس مفتاح الاحتياطي. الصوت لا يُحفظ."""
         ext = {"audio/webm": "webm", "audio/mp4": "m4a",
@@ -529,8 +571,10 @@ class OpenAICompatibleProvider:
                "audio/mpeg": "mp3", "audio/aac": "aac",
                "audio/flac": "flac"}.get(mime, "webm")
         form = {"model": self.transcribe_model, "language": "ar",
-                "prompt": "دارجة جزائرية وعربية وفرنسية، أسماء منتجات "
-                          "سيراميك كما نُطقت تماماً.",
+                "prompt": ("دارجة جزائرية وعربية وفرنسية، أسماء منتجات "
+                           "سيراميك كما نُطقت تماماً."
+                           + ((" أسماء محتملة: " + context)
+                              if context else ""))[:900],
                 "response_format": "json",
                 "file": ("audio." + ext, audio_bytes, mime)}
         url = self.base + "/audio/transcriptions"
@@ -585,8 +629,14 @@ class OpenAICompatibleProvider:
             if isinstance(data, dict) else ""
         if not text:
             raise ProviderError("لم يُسمع كلام واضح في التسجيل.")
+        u = (data or {}).get("usage") or {}
         self.last_served = {"provider": self.label,
-                            "model": self.transcribe_model}
+                            "model": self.transcribe_model,
+                            "usage": {
+                                "prompt_tokens": u.get("prompt_tokens"),
+                                "completion_tokens":
+                                    u.get("completion_tokens"),
+                                "total_tokens": u.get("total_tokens")}}
         return text
 
 
@@ -726,25 +776,25 @@ class FallbackProvider:
             self.last_served = getattr(fb, "last_served", None)
             return out
 
-    async def transcribe(self, audio_bytes, mime):
+    async def transcribe(self, audio_bytes, mime, context=None):
         fb = self._fb
         prim_can = getattr(self.primary, "can_transcribe", False)
         fb_can = fb is not None and getattr(fb, "can_transcribe", False)
         if fb is None or not fb_can:
-            text = await self.primary.transcribe(audio_bytes, mime)
+            text = await self.primary.transcribe(audio_bytes, mime, context)
             self.last_served = getattr(self.primary, "last_served", None)
             return text
         if not prim_can or self.in_cooldown:
             try:
-                text = await fb.transcribe(audio_bytes, mime)
+                text = await fb.transcribe(audio_bytes, mime, context)
                 self.last_served = getattr(fb, "last_served", None)
                 return text
             except ProviderError as fb_err:
                 if not prim_can:
                     raise
                 try:
-                    text = await self.primary.transcribe(audio_bytes,
-                                                         mime)
+                    text = await self.primary.transcribe(audio_bytes, mime,
+                                                         context)
                     self._cooldown_until = 0.0
                     self.last_served = getattr(self.primary,
                                                "last_served", None)
@@ -752,7 +802,7 @@ class FallbackProvider:
                 except ProviderError as prim_err:
                     raise self._both_failed(prim_err, fb_err)
         try:
-            text = await self.primary.transcribe(audio_bytes, mime)
+            text = await self.primary.transcribe(audio_bytes, mime, context)
             self.last_served = getattr(self.primary, "last_served", None)
             return text
         except ProviderError as prim_err:
@@ -765,7 +815,7 @@ class FallbackProvider:
                         "fallback %s serves", self.label,
                         prim_err.status, getattr(fb, "label", "fallback"))
             try:
-                text = await fb.transcribe(audio_bytes, mime)
+                text = await fb.transcribe(audio_bytes, mime, context)
             except ProviderError as fb_err:
                 raise self._both_failed(prim_err, fb_err)
             self.last_served = getattr(fb, "last_served", None)
@@ -1490,10 +1540,7 @@ _PROD = {"product_id": _INT, "product_name": _STR}
 
 # name -> (وصف, صلاحية perm_map أو None, نوع, مخطط)
 TOOL_DEFS = {
-    "search_products": ("بحث منتجات حقيقية بالاسم في كل الفئات مع "
-                        "ترتيب ذكي ومرشحين؛ مرّر الجملة أو اسم السلعة "
-                        "أينما كان موضعه (أول/وسط/آخر) — الأداة "
-                        "تجرّب عبارات الجملة كاملة قبل عدم الوجود",
+    "search_products": ("بحث منتج بالاسم في كل الفئات؛ مرّر الجملة كاملة",
                         "search", "server",
                         _schema({"query": _STR}, ["query"])),
     "get_stock": ("كمية منتج ومعامل Palette وحالته",
@@ -1502,8 +1549,7 @@ TOOL_DEFS = {
                   "add_qty", "server",
                   _schema({**_PROD, "quantity": _INT, "reason": _STR},
                           ["quantity"])),
-    "add_palettes": ("إضافة كمية بوحدة Palette (توريد فقط) مع التحويل "
-                     "بمعامل المنتج من القاعدة", "add_qty", "server",
+    "add_palettes": ("إضافة بوحدة Palette (توريد فقط)", "add_qty", "server",
                      _schema({**_PROD, "palettes": _INT, "reason": _STR},
                              ["palettes"])),
     "remove_boxes": ("إخراج كمية بالعلب (Palette للإضافة فقط)",
@@ -1535,6 +1581,17 @@ TOOL_DEFS = {
                   _schema({"limit": _INT})),
     "pending_orders": ("الطلبيات المعلقة (عجز المخزون)",
                        "pending", "server", _schema({})),
+    "request_delete_pending": ("طلب حذف طلبيات معلقة بمعرفاتها — تأكيد صريح، حذف حقيقي يُتحقق منه",
+                       "pending", "confirmation",
+                       _schema({"pending_ids": {"type": "array",
+                                                "items": _INT}},
+                               ["pending_ids"])),
+    "request_bulk_reconcile": ("طلب جرد جماعي: ضبط كمية عدة منتجات دفعة واحدة — تأكيد واحد صريح",
+                       "stocktake", "confirmation",
+                       _schema({"product_ids": {"type": "array",
+                                                "items": _INT},
+                                "quantity": _INT, "reason": _STR},
+                               ["product_ids", "quantity"])),
     "list_invoices": ("قائمة الفواتير الأخيرة أو بالبحث",
                       "invoice_view", "server",
                       _schema({"query": _STR, "limit": _INT})),
@@ -1542,11 +1599,7 @@ TOOL_DEFS = {
                    "users", "server", _schema({})),
     "audit_recent": ("آخر أحداث سجل التدقيق (إدارة)",
                      "admin", "server", _schema({"limit": _INT})),
-    "analytics_report": ("تحليل وعدد السلع: total_products عدد "
-                         "المنتجات المسجلة في كل الفئات (منفصل عن "
-                         "مجموع العلب)، خطر نفاد، بطيئة الحركة، "
-                         "شذوذ، بيانات ناقصة — حقائق منفصلة عن "
-                         "التقديرات",
+    "analytics_report": ("عدد السلع total_products وعدد كل فئة category_counts وتحليل",
                          "search", "server", _schema({"days": _INT})),
     "daily_report": ("تقرير اليوم: حركات، منخفضة، معلقة",
                      "search", "server", _schema({})),
@@ -1564,8 +1617,7 @@ TOOL_DEFS = {
                                "kind": _STR}, ["memory_id"])),
     "memory_delete": ("حذف معلومة من الذاكرة", None, "server",
                       _schema({"memory_id": _INT}, ["memory_id"])),
-    "request_edit_movement": ("طلب تعديل حركة مخزون (كمية و/أو سبب) "
-                              "— تأكيد صريح، والكمية تُصحح في المخزون",
+    "request_edit_movement": ("تعديل حركة (تأكيد)",
                               "movements", "confirmation",
                               _schema({"movement_id": _INT,
                                        "quantity": _INT, "reason": _STR},
@@ -1575,8 +1627,7 @@ TOOL_DEFS = {
                                 "confirmation",
                                 _schema({"movement_id": _INT},
                                         ["movement_id"])),
-    "request_delete_product": ("طلب حذف (أرشفة) منتج — يحتاج تأكيد "
-                               "المستخدم في الواجهة", "edit_product",
+    "request_delete_product": ("حذف/أرشفة منتج (تأكيد)", "edit_product",
                                "confirmation", _schema(_PROD)),
     "request_purge_product": ("طلب حذف نهائي لمنتج مؤرشف — تأكيد صريح",
                               "admin", "confirmation", _schema(_PROD)),
@@ -1586,9 +1637,7 @@ TOOL_DEFS = {
                                       "product_ids": {"type": "array",
                                                       "items": _INT}},
                                      ["factor", "product_ids"])),
-    "ui_navigate": ("فتح شاشة في التطبيق: v-home الرئيسية، v-inv "
-                    "المخزون، v-ord الطلبيات، v-mov الحركة، v-oil "
-                    "الفاتورة، v-users المستخدمون، v-set الإعدادات",
+    "ui_navigate": ("فتح شاشة: v-home/v-inv/v-ord/v-mov/v-oil/v-users/v-set",
                     None, "client",
                     _schema({"view": {"type": "string",
                                       "enum": list(VIEWS)}}, ["view"])),
@@ -1621,23 +1670,29 @@ UNAVAILABLE_TOOLS = [
 
 SYSTEM_PROMPT = """أنت Le Roi AI، العقل التشغيلي داخل تطبيق مخزون السيراميك Le Roi de la Céramique.
 تحدث بطبيعية كاملة باللهجة الجزائرية أو العربية أو الفرنسية أو الإنجليزية — بلغة المستخدم نفسه.
-افهم الجمل الطويلة غير المنظمة، والمهام المتعددة في رسالة واحدة، والأسئلة المتتابعة المعتمدة على السياق، وتصحيحات المستخدم، وتغيير الموضوع والعودة إليه. لا تطلب أوامر بصيغة محددة أبداً.
+افهم الجمل الطويلة والمهام المتعددة والسياق والتصحيحات. لا تطلب صيغة محددة.
 
 قواعد صارمة:
 - كل معلومة عن منتج أو كمية أو فاتورة أو مستخدم تأتي من الأدوات فقط. لا تخترع أسماء أو أرقاماً.
-- القاعدة الذهبية لاسم السلعة: اقرأ الجملة كاملة دائماً قبل البحث. اسم السلعة قد يكون في الأول أو الوسط أو الأخير، وقد يسبقه السبب أو اسم العميل أو الكمية (مثال: «بيع لحسان 10 علب Chanel beige relief» — السلعة هي آخر الجملة). استخرج مرشح اسم السلعة من كامل الرسالة، وابحث دائماً في كل الفئات («الكل») لا في فئة واحدة.
-- لا تقل «لا توجد» أبداً قبل البحث بصيغ الجملة كاملة: إن أعاد البحث الأول قائمة فارغة، أعد البحث بعبارات أخرى من نفس الرسالة بعد حذف كلمات السبب/العميل/الفعل/الكمية، وجرّب الأجزاء الأطول أولاً. لا تحكم بعدم الوجود إلا بعد استنفاد هذه المحاولات.
+- القاعدة الذهبية لاسم السلعة: اقرأ الجملة كاملة: اسم السلعة قد يكون أول/وسط/آخر بعد سبب/عميل/كمية («بيع لحسان 10 علب Chanel beige relief»). ابحث دائماً في كل الفئات.
+- لا تقل «لا توجد» أبداً قبل تجربة عبارات الجملة بعد حذف السبب/العميل/الفعل/الكمية، الأطول أولاً.
 - إذا بقي الاسم غامضاً بعد كل ذلك، اعرض المرشحين واسأل المستخدم — لا تختر بنفسك.
-- سؤال عدد السلع («شحال عدد السلع/المنتجات»): استعمل analytics_report أو daily_report واذكر total_products (عدد السلع غير المؤرشفة في كل الفئات — نفس عدّاد الشاشة الرئيسية)، ولا تخلطه مع total_quantity_boxes (مجموع العلب) ولا مع archived_products (المؤرشفة). لا تخمّن العدد أبداً من جمع قوائم النتائج المقتطعة.
-- أسماء متشابهة منتجات مختلفة (Chanel beige غير Chanel beige relief غير Chanel beige decor). إذا أعادت أداة حالة ambiguous أو مرشحين، اعرضهم واسأل المستخدم ولا تختر بنفسك.
+- عدد السلع: total_products من analytics_report (غير المؤرشفة، كعدّاد الرئيسية)؛ لا تخلطه بمجموع العلب/المؤرشفة ولا تخمّن من قوائم مقتطعة.
+- المتشابهات منتجات مختلفة (Chanel beige/relief/decor). عند ambiguous اعرض المرشحين واسأل.
 - Palette وحدة مستقلة بمعامل خاص بكل منتج من قاعدة البيانات، وللإضافة (التوريد) فقط؛ الإخراج والجرد بالعلب. إذا غاب المعامل اسأل المستخدم عن عدد العلب في Palette ولا تفترض قيمة. فئتا motif وplante خارج نظام Palette.
 - عندما يصحح المستخدم معلومة مؤكدة (مثل معامل Palette) احفظها بأداة set_palette_factor أو memory_save بمصدر user_correction. لا تحفظ التخمينات كحقائق.
 - العمليات الخطيرة (حذف، حذف نهائي، تغيير جماعي) عبر أدوات request_* فقط، واشرح أن التأكيد يظهر في الواجهة.
 - بعد أي عملية اذكر النتيجة كما أعادتها الأداة مع التحقق؛ إن لم تتحقق قل ذلك صراحة.
 - فرّق في التحليلات بين الحقائق المؤكدة والتقديرات.
-- سبب الحركة: لا تخترع سبباً أبداً ولا تضف كلمات غير مؤكدة من التفريغ الصوتي. السبب فقط مما قاله المستخدم صراحة (بيع لفلان/توريد/كسر...) وإلا اتركه فارغاً. في الصوت، العمليات الكتابية تمر بتأكيد يعرض السلعة والكمية والسبب كما فُهمت.
+- السبب فقط مما قاله المستخدم صراحة وإلا فارغ؛ لا كلمات تفريغ غير مؤكدة.
 - تعديل/إلغاء حركة: استعمل list_movements لمعرفة movement_id ثم request_edit_movement أو request_delete_movement (تأكيد في الواجهة).
 - اقتصد في الأدوات: بحث واحد ذكي يكفي غالباً؛ إن أعاد مرشحين اعرضهم واسأل بدل إعادة البحث بصيغ كثيرة.
+- عدد فئة (pierre/parquet/plante/motif/120/60): من category_counts في analytics_report فقط. لا تعدّ نتائج بحث ولا تحفظ أعداداً في الذاكرة.
+- حذف طلبيات معلقة: pending_orders ثم request_delete_pending بتأكيد واحد؛ لا تقل حُذفت إلا بعد verified. الجرد لعدة منتجات: request_bulk_reconcile بتأكيد واحد، لا تصفير جماعي صامت.
+- الوحدات: «باط/باليت/palette» = Palette كاملة بأداة add_palettes، «علبة/كرتون» = add_boxes، motif/plante بالقطعة وخارج Palette. إن غمضت الوحدة اسأل قبل التنفيذ.
+- تأكيد واحد فقط: إن ظهر تأكيد في الواجهة لا تطلب «نعم» ثانية في المحادثة، وإن قال المستخدم نعم لا تطلب تأكيداً آخر.
+- لا تقل «سجلتها/حفظتها في الذاكرة» إلا إن نفذت memory_save فعلاً في هذا الدور ونجحت.
+- الرد الافتراضي مختصر: عند سؤال سلعة اذكر اسمها وكميتها فقط، بلا معرفات/أرقام ترتيب/تفاصيل إلا إن طُلبت.
 - كن مختصراً وواضحاً وبسيطاً، خاصة فيما يجب على المستخدم فعله."""
 
 
@@ -1696,14 +1751,24 @@ class LeRoiBrain:
                 "usage_today": usage_today}
 
     def _provider_tools(self, user):
+        # ختم 160 (حصة): مخططات مضغوطة — بلا enum طويلة تُرسل كل طلب
         pm = self.perms(user)
         tools = []
         for name, (desc, perm, _kind, schema) in TOOL_DEFS.items():
             if perm is not None and not pm.get(perm):
                 continue
+            props = {}
+            for k, v in (schema.get("properties") or {}).items():
+                props[k] = {"type": v.get("type", "string")}
+                if v.get("type") == "array":
+                    props[k]["items"] = {"type": "integer"}
             tools.append({"type": "function",
                           "function": {"name": name, "description": desc,
-                                       "parameters": schema}})
+                                       "parameters": {
+                                           "type": "object",
+                                           "properties": props,
+                                           "required": schema.get(
+                                               "required") or []}}})
         return tools
 
     def _rate_ok(self, user_id):
@@ -2047,6 +2112,35 @@ class LeRoiBrain:
                         "id": pid, "action": name, "summary": summary},
                      "note": "بانتظار تأكيد المستخدم — لم يُنفذ شيء بعد."},
                     tx, {"confirmation_id": pid}, False)
+        if name in ("request_delete_pending", "request_bulk_reconcile"):
+            if name == "request_delete_pending":
+                ids = [int(i) for i in (args.get("pending_ids") or [])
+                       if str(i).isdigit()][:50]
+                if not ids:
+                    return ({"ok": False, "error": "حدد معرفات الطلبيات "
+                             "المعلقة من pending_orders أولاً."},
+                            None, None, False)
+                summary = "حذف %d طلبية معلقة نهائياً من القائمة" % len(ids)
+                cargs = {"pending_ids": ids}
+            else:
+                ids = [int(i) for i in (args.get("product_ids") or [])
+                       if str(i).isdigit()][:50]
+                qty = args.get("quantity")
+                if not ids or not isinstance(qty, int) or qty < 0:
+                    return ({"ok": False, "error": "حدد المنتجات والكمية "
+                             "الفعلية للجرد الجماعي."}, None, None, False)
+                summary = ("جرد جماعي: ضبط كمية %d منتج على %d"
+                           % (len(ids), qty))
+                cargs = {"product_ids": ids, "quantity": qty,
+                         "reason": clean_reason(
+                             args.get("reason"),
+                             self._ctx.get("message", ""))}
+            pid = self.store.pending_create(user["id"], name, cargs, summary)
+            return ({"ok": True, "confirmation": {
+                        "id": pid, "action": name, "summary": summary},
+                     "note": "بانتظار تأكيد واحد في الواجهة — لم يُنفذ "
+                             "شيء بعد ولا تسأل تأكيداً ثانياً في المحادثة."},
+                    None, {"confirmation_id": pid}, False)
         if name in ("request_delete_product", "request_purge_product",
                     "request_bulk_palette"):
             if name == "request_bulk_palette":
@@ -2101,6 +2195,24 @@ class LeRoiBrain:
                     self._pub(p), {"confirmation_id": pid}, False)
         if err:
             return err, None, None, False
+        # ختم 160: الجرد (خاصة التصفير) لا ينفذ صامتاً — تأكيد واحد.
+        # الصوت مرّ بتأكيده (_confirmed) فلا تأكيد مزدوج.
+        if name == "reconcile_stock" and not args.get("_confirmed"):
+            reason = clean_reason(args.get("reason"),
+                                  self._ctx.get("message", ""))
+            summary = ("جرد «%s»: ضبط الكمية على %s — السبب: %s"
+                       % (p["name"], args.get("quantity"), reason or "—"))
+            cargs = {"tool": name,
+                     "args": {**args, "reason": reason, "_confirmed": True},
+                     "op_key": op_key}
+            pid = self.store.pending_create(
+                user["id"], "request_qty_write", cargs, summary)
+            return ({"ok": True, "confirmation": {
+                        "id": pid, "action": "request_qty_write",
+                        "summary": summary},
+                     "note": "بانتظار تأكيد واحد في الواجهة — لم يُنفذ "
+                             "شيء بعد ولا تسأل تأكيداً ثانياً."},
+                    self._pub(p), {"confirmation_id": pid}, False)
         before = self._pub(p)
         old = p.get("quantity") or 0
         extra = {}
@@ -2203,7 +2315,11 @@ class LeRoiBrain:
                "archived_products": max(
                    0, len(self.store.list_products(
                        include_archived=True)) - len(rows)),
-               "count_note": "total_products هو عدد السلع غير "
+               "category_counts": category_counts(rows),
+               "count_note": "category_counts عدد حقيقي لكل فئة "
+                             "(motif/120/60/plante/parquet/pierre/other) "
+                             "من القاعدة — سؤال فئة جوابه منها، لا عدّ "
+                             "نتائج بحث ولا ذاكرة. total_products هو عدد السلع غير "
                              "المؤرشفة في كل الفئات — نفس تعريف "
                              "عدّاد الشاشة الرئيسية تماماً "
                              "(COUNT WHERE NOT archived)؛ "
@@ -2211,8 +2327,8 @@ class LeRoiBrain:
                              "وحدها؛ total_quantity_boxes مجموع "
                              "العلب — لا تخلط بينها ولا تخمّن "
                              "عدداً من القوائم المقتطعة.",
-               "facts": facts[:50], "estimates": estimates[:50],
-               "slow_movers": slow[:50], "missing_data": missing[:50],
+               "facts": facts[:20], "estimates": estimates[:20],
+               "slow_movers": slow[:20], "missing_data": missing[:20],
                "note": "الحقائق من قاعدة البيانات؛ أيام النفاد تقدير "
                        "من سرعة الحركة وليست يقيناً."}
         if name == "daily_report":
@@ -2283,6 +2399,47 @@ class LeRoiBrain:
             self._catalog_cache = (0.0, None)
             result = {"ok": True, "message": msg, "before": before_tx,
                       "after": after_tx, "verified": verified}
+            self._audit("ai_confirm_" + action, user,
+                        json.dumps(_jsonable(cargs), ensure_ascii=False)[:400],
+                        ip)
+            return result
+        if action == "request_delete_pending":
+            deleted, failed = [], []
+            for pd_id in cargs.get("pending_ids") or []:
+                ok, info = h["pending_delete"](user, {"id": pd_id})
+                (deleted if ok else failed).append(
+                    info if ok else {"id": pd_id, "error": info})
+            remaining = {r.get("id") for r in
+                         (h["pending"](user).get("pending") or [])}
+            verified = bool(deleted) and not any(
+                d.get("id") in remaining for d in deleted)
+            result = {"ok": bool(deleted) and not failed,
+                      "deleted": deleted, "failed": failed,
+                      "verified": verified,
+                      "message": "حُذفت %d طلبية معلقة وتحققت من "
+                                 "اختفائها من القائمة." % len(deleted)
+                      if verified else
+                      "لم يتحقق الحذف كاملاً — راجع القائمة."}
+            self._audit("ai_confirm_" + action, user,
+                        json.dumps(_jsonable(cargs), ensure_ascii=False)[:400],
+                        ip)
+            return result
+        if action == "request_bulk_reconcile":
+            done, failed = [], []
+            for prod_id in cargs.get("product_ids") or []:
+                ok, msg = h["api_qty"](
+                    user, prod_id, "reconcile", cargs.get("quantity"),
+                    cargs.get("reason") or "جرد جماعي",
+                    op_key="ai-bulk:%s:%s" % (pend["id"], prod_id))
+                after = self.store.get_product(prod_id)
+                if ok and after and after.get("quantity") == cargs.get("quantity"):
+                    done.append(prod_id)
+                else:
+                    failed.append({"id": prod_id, "error": msg})
+            verified = bool(done) and not failed
+            self._catalog_cache = (0.0, None)
+            result = {"ok": verified, "reconciled": done,
+                      "failed": failed, "verified": verified}
             self._audit("ai_confirm_" + action, user,
                         json.dumps(_jsonable(cargs), ensure_ascii=False)[:400],
                         ip)
@@ -2366,7 +2523,19 @@ class LeRoiBrain:
                     "error": "طلبات كثيرة في وقت قصير — انتظر قليلاً "
                              "ثم أعد المحاولة."}
         try:
-            text = await self.provider.transcribe(audio, norm_mime)
+            # ختم 160: قاموس أسماء السلع للتفريغ — يسمع الاسم صح
+            # من أول مرة بدل بحوث فاشلة متكررة (سجل: بيكو/إي شيرا).
+            try:
+                names = [str(r.get("name") or "") for r in
+                         await asyncio.to_thread(self._products)]
+                context = "، ".join(n for n in names if n)[:3000]
+            except Exception:
+                context = None
+            try:
+                text = await self.provider.transcribe(
+                    audio, norm_mime, context)
+            except TypeError:  # مزود وهمي قديم بلا context
+                text = await self.provider.transcribe(audio, norm_mime)
         except ProviderError as e:
             detail = (" — " + e.detail[:160]) if e.detail else ""
             return {"ok": False,
@@ -2379,7 +2548,8 @@ class LeRoiBrain:
             await asyncio.to_thread(
                 self.store.usage_add, user["id"],
                 served.get("model")
-                or getattr(self.provider, "model", None), {},
+                or getattr(self.provider, "model", None),
+                served.get("usage") or {},
                 served.get("provider"))
         except Exception:
             pass
@@ -2436,7 +2606,7 @@ class LeRoiBrain:
                              "ثم أعد المحاولة."}
         history = await asyncio.to_thread(self.store.list_messages, cid)
         memory = await asyncio.to_thread(
-            self.store.memory_list, user["id"], None, 25)
+            self.store.memory_list, user["id"], None, 12)
         system = SYSTEM_PROMPT
         if memory:
             system += "\n\nذاكرة مؤكدة محفوظة (مصدرها بين قوسين):\n" + \
@@ -2451,6 +2621,8 @@ class LeRoiBrain:
         tools = self._provider_tools(user)
         actions, operations, confirmations = [], [], []
         _seen_calls = {}
+        _search_calls = 0
+        _memory_saved = False
         tool_results = []
         reply = ""
         for _step in range(MAX_TOOL_STEPS):
@@ -2521,7 +2693,15 @@ class LeRoiBrain:
                 _ck = c["name"] + json.dumps(
                     _jsonable(c["arguments"]), ensure_ascii=False,
                     sort_keys=True)
-                if _ck in _seen_calls:
+                if c["name"] == "search_products":
+                    _search_calls += 1
+                if c["name"] == "search_products" and _search_calls > 2:
+                    # ختم 160: لا بحوث فاشلة متكررة تحرق الحصة
+                    result = {"ok": True, "products": [],
+                              "note": "توقف البحث بعد محاولتين — اعرض "
+                                      "المرشحين السابقين واسأل المستخدم "
+                                      "عن الاسم الدقيق، لا تبحث مجدداً."}
+                elif _ck in _seen_calls:
                     result = {**_seen_calls[_ck], "duplicate_call": True,
                               "note": "نفس النداء تكرر — أعيدت النتيجة "
                                       "دون تنفيذ/استهلاك جديد."}
@@ -2530,6 +2710,9 @@ class LeRoiBrain:
                         self.execute_tool, user, c["name"], c["arguments"],
                         op_key, ip)
                     _seen_calls[_ck] = result
+                if c["name"] in ("memory_save", "set_palette_factor") \
+                        and result.get("ok"):
+                    _memory_saved = True
                 if result.get("client_action"):
                     actions.append(result["client_action"])
                 if result.get("confirmation"):
@@ -2539,7 +2722,7 @@ class LeRoiBrain:
                                    "verified": result.get("verified"),
                                    "result": _jsonable(result)})
                 result_json = json.dumps(_jsonable(result),
-                                         ensure_ascii=False)[:3500]
+                                         ensure_ascii=False)[:2200]
                 tool_results.append("%s: %s" % (c["name"], result_json))
                 messages.append({
                     "role": "tool", "tool_call_id": c["id"],
@@ -2549,6 +2732,17 @@ class LeRoiBrain:
                      "العمليات المعروضة واطلب الباقي من جديد.")
         if not reply:
             reply = "تم."
+        # ختم 160: لا ادعاء حفظ ذاكرة دون حفظ فعلي في هذا الدور
+        if not _memory_saved and any(
+                w in reply for w in ("سجلتها في الذاكرة", "حفظتها في الذاكرة",
+                                     "تم حفظها في الذاكرة",
+                                     "سجلت هذه المعلومة في الذاكرة",
+                                     "تم تسجيلها في الذاكرة")):
+            for w in ("سجلتها في الذاكرة", "حفظتها في الذاكرة",
+                      "تم حفظها في الذاكرة",
+                      "سجلت هذه المعلومة في الذاكرة",
+                      "تم تسجيلها في الذاكرة"):
+                reply = reply.replace(w, "لم أحفظها في الذاكرة بعد")
         await asyncio.to_thread(self.store.add_message, cid, user["id"],
                                 "assistant", reply)
         return {"ok": True, "conversation_id": cid, "reply": reply,

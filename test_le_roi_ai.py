@@ -39,6 +39,13 @@ class FakeHost:
             "movements": True, "low_stock": True, "users": True,
             "invoice_view": True, "pending": True, "stocktake": True}
         self.audit = []
+        self.pending_rows = [
+            {"id": 11, "pending_qty": 22, "product_name": "Plante verte",
+             "product_qty": 0, "user_name": "Hamid",
+             "created_at": "2026-08-30"},
+            {"id": 12, "pending_qty": 6, "product_name": "Parquet chene",
+             "product_qty": 0, "user_name": "Youssef",
+             "created_at": "2026-10-22"}]
         self._op_keys = set()
 
     def host(self):
@@ -56,7 +63,9 @@ class FakeHost:
             "archive_product": self.archive_product,
             "purge_product": self.purge_product,
             "movements": self.movements,
-            "pending": lambda user: {"ok": True, "pending": []},
+            "pending": lambda user: {"ok": True, "pending": [
+                dict(r) for r in self.pending_rows]},
+            "pending_delete": self.pending_delete,
             "invoice_list": lambda user, q="", limit=15:
                 {"ok": True, "invoices": []},
             "users": lambda user: {"ok": True, "users": [
@@ -69,6 +78,16 @@ class FakeHost:
                 .startswith(("motif", "plante")),
             "unit_ar": lambda n: "كرتون",
         }
+
+    def pending_delete(self, user, body):
+        row = next((r for r in self.pending_rows
+                    if r["id"] == body.get("id")), None)
+        if not row:
+            return False, "الطلب المعلق غير موجود."
+        self.pending_rows.remove(row)
+        return True, {"id": row["id"],
+                      "product_name": row["product_name"],
+                      "pending_qty": row["pending_qty"]}
 
     def api_qty(self, user, pid, qtype, quantity, reason, op_key=None):
         if op_key and op_key in self._op_keys:
@@ -989,3 +1008,98 @@ def test_log_download_one_time_link_for_android_webview():
         html = (root / name).read_text(encoding="utf-8")
         assert "/api/ai/log/export-link" in html
         assert "__leRoiAndroid" in html.split("aiBrainDownloadLog")[1][:600]
+
+
+# ── ختم 160: إصلاحات أخطاء السجل ──
+
+def test_rank_exact_tokens_beat_fuzzy_neighbours():
+    rows = [
+        {"id": 1, "name": "Damas beige 45/90 Gala ceram", "quantity": 5},
+        {"id": 2, "name": "Dallas beige 30x90 CERAM DECOR", "quantity": 5},
+        {"id": 3, "name": "Mara marfil satine 30/90 TECHNO CERAM",
+         "quantity": 5},
+        {"id": 4, "name": "Rain marfil 45/90 techno ceram", "quantity": 5},
+        {"id": 5, "name": "pierre Ardisia beige 30/45 ceral",
+         "quantity": 5},
+        {"id": 6, "name": "Mineral beige 45/45 TECHNO CERAM",
+         "quantity": 5},
+    ]
+    assert ai.rank_products("Dallas beige", rows)[0]["id"] == 2
+    assert ai.rank_products("Rain marfil", rows)[0]["id"] == 4
+    assert ai.rank_products("mineral beige", rows)[0]["id"] == 6
+
+
+def test_category_counts_real():
+    rows = [{"name": "pierre A"}, {"name": "pierre B"},
+            {"name": "parquet C"}, {"name": "motif D"},
+            {"name": "120/60 E"}, {"name": "plante F"},
+            {"name": "Chanel beige"},
+            {"name": "pierre G", "archived": True}]
+    counts = ai.category_counts(rows)
+    assert counts == {"motif": 1, "120/60": 1, "plante": 1,
+                      "parquet": 1, "pierre": 2, "other": 1}
+
+
+def test_analytics_category_counts():
+    brain, fake, store, products, tx = make_brain([])
+    res = brain.execute_tool(USER, "analytics_report", {}, "op-cat")
+    assert res["category_counts"]["motif"] == 1
+    assert res["category_counts"]["parquet"] == 1
+    assert sum(res["category_counts"].values()) == res["total_products"]
+
+
+def test_delete_pending_confirmation_and_verify():
+    brain, fake, store, products, tx = make_brain([])
+    res = brain.execute_tool(USER, "request_delete_pending",
+                             {"pending_ids": [11, 12]}, "op-pd")
+    assert res["confirmation"] and len(fake.pending_rows) == 2
+    out = brain.confirm(USER, res["confirmation"]["id"], True)
+    assert out["ok"] and out["verified"] and fake.pending_rows == []
+
+
+def test_bulk_reconcile_one_confirmation():
+    brain, fake, store, products, tx = make_brain([])
+    res = brain.execute_tool(USER, "request_bulk_reconcile",
+                             {"product_ids": [1, 2], "quantity": 0},
+                             "op-br")
+    assert products[1]["quantity"] == 100  # لا تنفيذ قبل التأكيد
+    out = brain.confirm(USER, res["confirmation"]["id"], True)
+    assert out["ok"] and out["verified"]
+    assert products[1]["quantity"] == 0 and products[2]["quantity"] == 0
+
+
+def test_single_reconcile_requires_confirmation():
+    brain, fake, store, products, tx = make_brain([])
+    res = brain.execute_tool(USER, "reconcile_stock",
+                             {"product_id": 1, "quantity": 0}, "op-rc")
+    assert res["confirmation"] and products[1]["quantity"] == 100
+    out = brain.confirm(USER, res["confirmation"]["id"], True)
+    assert out["ok"] and products[1]["quantity"] == 0
+
+
+def test_search_capped_at_two_per_message():
+    script = [calls(("search_products", {"query": "إي شيرا"})),
+              calls(("search_products", {"query": "Echira"})),
+              calls(("search_products", {"query": "Ichira"})),
+              text("ما لقيتهاش، اعطيني الاسم الدقيق.")]
+    brain, fake, store, products, tx = make_brain(script)
+    out = run(brain.chat(USER, "إي شيرا"))
+    ops = [o for o in out["operations"]
+           if o["tool"] == "search_products"]
+    assert len(ops) == 3
+    assert "توقف البحث" in ops[2]["result"]["note"]
+
+
+def test_memory_claim_corrected_when_not_saved():
+    brain, fake, store, products, tx = make_brain(
+        [text("تم، سجلتها في الذاكرة.")])
+    out = run(brain.chat(USER, "عدد pierre هو 48"))
+    assert "سجلتها في الذاكرة" not in out["reply"]
+    assert "لم أحفظها" in out["reply"]
+
+
+def test_prompt_rules_160():
+    for needle in ("category_counts", "request_delete_pending",
+                   "request_bulk_reconcile", "باط/باليت",
+                   "تأكيد واحد فقط", "بلا معرفات"):
+        assert needle in ai.SYSTEM_PROMPT
