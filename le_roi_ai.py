@@ -109,21 +109,87 @@ def rank_products(query, products, limit=8):
             for sc, p in scored[:limit]]
 
 
+# كلمات حشو/سياق (بيع/عميل/سبب/كمية/وحدة) لا تكون اسم سلعة.
+# تُحذف فقط في بحث الاحتياط، بعد تجربة الاستعلام الأصلي كما هو.
+_FILLER_TOKENS = {
+    "بيع", "بعت", "بيعة", "شراء", "شريت", "عميل", "زبون", "العميل",
+    "الزبون", "سبب", "لسبب", "لحسان", "حسان", "لصالح", "علبة", "علبه",
+    "علب", "كرتون", "كراتين", "قطعة", "قطعه", "قطع", "palette",
+    "palettes", "باليت", "زيد", "أضف", "اضف", "نقص", "خرج", "أخرج",
+    "اخرج", "دخل", "شحال", "كم", "عندي", "كاين", "يوجد", "توجد",
+    "في", "من", "إلى", "الى", "ل", "و", "ثم", "بعد", "قبل", "اليوم",
+    "غدا", "أمس", "امس", "vente", "vendu", "client", "raison",
+    "ajoute", "retire", "combien", "stock", "produit", "سلعة",
+    "السلعة", "منتج", "المنتج", "اسم", "الاسم",
+}
+
+
+def _fallback_queries(query):
+    """مرشحات بحث من كامل الجملة: اسم السلعة قد يكون في الأول أو
+    الوسط أو الأخير، بعد السبب/العميل/الكمية. نولّد أجزاء متصلة
+    من الأطول إلى الأقصر بعد حذف الحشو والأعداد المستقلة (مع إبقاء
+    رموز القياس مثل 60x120)، حتى لا نقول «لا توجد» قبل تجربة
+    بقية عبارات الجملة."""
+    toks = [t for t in _tokens(query)
+            if t not in _FILLER_TOKENS and not t.isdigit()]
+    out, seen = [], set()
+    for size in range(len(toks), 0, -1):
+        for i in range(0, len(toks) - size + 1):
+            cand = " ".join(toks[i:i + size])
+            if cand and cand not in seen:
+                seen.add(cand)
+                out.append(cand)
+    return out
+
+
+def _fallback_exact(query, products):
+    """أطول جزء من الجملة يطابق اسم منتج تطابقاً تاماً.
+    يعيد (مرشحات_تامة, الاستعلام_المطابق) أو ([], None).
+    الأطول أولاً يحفظ تمييز المتغيرات: «chanel beige relief»
+    يفوز على «chanel beige» ولا يُختار القريب بصمت."""
+    queries = _fallback_queries(query)
+    by_size = {}
+    for cand in queries:
+        by_size.setdefault(len(cand.split()), []).append(cand)
+    for size in sorted(by_size, reverse=True):
+        exact, matched = {}, None
+        for cand in by_size[size]:
+            for r in rank_products(cand, products):
+                if r["score"] >= 96:
+                    exact[r["id"]] = r
+                    matched = matched or cand
+        if exact:
+            return list(exact.values()), matched
+    return [], None
+
+
 def resolve_product(query, products):
     """حسم منتج بالاسم: ok فقط عند تطابق تام وحيد أو تفوق واضح؛
-    غير ذلك ambiguous مع مرشحين ليُسأل المستخدم — لا تخمين صامت."""
+    غير ذلك ambiguous مع مرشحين ليُسأل المستخدم — لا تخمين صامت.
+    ختم 151: إن لم يُحسم الاستعلام كما هو (اسم السلعة آخر الجملة
+    بعد سبب/عميل/كمية)، جرّب أجزاء الجملة كاملة قبل «غير موجود»."""
     ranked = rank_products(query, products)
+    if ranked:
+        top = ranked[0]
+        exact = [r for r in ranked if r["score"] >= 96]
+        if len(exact) == 1:
+            return {"status": "ok", "product": exact[0],
+                    "candidates": ranked}
+        if len(exact) > 1:
+            return {"status": "ambiguous", "candidates": ranked}
+        second = ranked[1]["score"] if len(ranked) > 1 else 0
+        if top["score"] >= 85 and top["score"] - second >= 15:
+            return {"status": "ok", "product": top,
+                    "candidates": ranked}
+    exact, matched = _fallback_exact(query, products)
+    if len(exact) == 1:
+        return {"status": "ok", "product": exact[0],
+                "candidates": exact, "matched_query": matched}
+    if len(exact) > 1:
+        return {"status": "ambiguous", "candidates": exact,
+                "matched_query": matched}
     if not ranked:
         return {"status": "not_found", "candidates": []}
-    top = ranked[0]
-    exact = [r for r in ranked if r["score"] >= 96]
-    if len(exact) == 1:
-        return {"status": "ok", "product": exact[0], "candidates": ranked}
-    if len(exact) > 1:
-        return {"status": "ambiguous", "candidates": ranked}
-    second = ranked[1]["score"] if len(ranked) > 1 else 0
-    if top["score"] >= 85 and top["score"] - second >= 15:
-        return {"status": "ok", "product": top, "candidates": ranked}
     return {"status": "ambiguous", "candidates": ranked}
 
 
@@ -1266,7 +1332,10 @@ _PROD = {"product_id": _INT, "product_name": _STR}
 
 # name -> (وصف, صلاحية perm_map أو None, نوع, مخطط)
 TOOL_DEFS = {
-    "search_products": ("بحث منتجات حقيقية بالاسم مع ترتيب ذكي ومرشحين",
+    "search_products": ("بحث منتجات حقيقية بالاسم في كل الفئات مع "
+                        "ترتيب ذكي ومرشحين؛ مرّر الجملة أو اسم السلعة "
+                        "أينما كان موضعه (أول/وسط/آخر) — الأداة "
+                        "تجرّب عبارات الجملة كاملة قبل عدم الوجود",
                         "search", "server",
                         _schema({"query": _STR}, ["query"])),
     "get_stock": ("كمية منتج ومعامل Palette وحالته",
@@ -1315,8 +1384,11 @@ TOOL_DEFS = {
                    "users", "server", _schema({})),
     "audit_recent": ("آخر أحداث سجل التدقيق (إدارة)",
                      "admin", "server", _schema({"limit": _INT})),
-    "analytics_report": ("تحليل: خطر نفاد، بطيئة الحركة، شذوذ، بيانات "
-                         "ناقصة — حقائق منفصلة عن التقديرات",
+    "analytics_report": ("تحليل وعدد السلع: total_products عدد "
+                         "المنتجات المسجلة في كل الفئات (منفصل عن "
+                         "مجموع العلب)، خطر نفاد، بطيئة الحركة، "
+                         "شذوذ، بيانات ناقصة — حقائق منفصلة عن "
+                         "التقديرات",
                          "search", "server", _schema({"days": _INT})),
     "daily_report": ("تقرير اليوم: حركات، منخفضة، معلقة",
                      "search", "server", _schema({})),
@@ -1384,6 +1456,10 @@ SYSTEM_PROMPT = """أنت Le Roi AI، العقل التشغيلي داخل تط�
 
 قواعد صارمة:
 - كل معلومة عن منتج أو كمية أو فاتورة أو مستخدم تأتي من الأدوات فقط. لا تخترع أسماء أو أرقاماً.
+- القاعدة الذهبية لاسم السلعة: اقرأ الجملة كاملة دائماً قبل البحث. اسم السلعة قد يكون في الأول أو الوسط أو الأخير، وقد يسبقه السبب أو اسم العميل أو الكمية (مثال: «بيع لحسان 10 علب Chanel beige relief» — السلعة هي آخر الجملة). استخرج مرشح اسم السلعة من كامل الرسالة، وابحث دائماً في كل الفئات («الكل») لا في فئة واحدة.
+- لا تقل «لا توجد» أبداً قبل البحث بصيغ الجملة كاملة: إن أعاد البحث الأول قائمة فارغة، أعد البحث بعبارات أخرى من نفس الرسالة بعد حذف كلمات السبب/العميل/الفعل/الكمية، وجرّب الأجزاء الأطول أولاً. لا تحكم بعدم الوجود إلا بعد استنفاد هذه المحاولات.
+- إذا بقي الاسم غامضاً بعد كل ذلك، اعرض المرشحين واسأل المستخدم — لا تختر بنفسك.
+- سؤال عدد السلع («شحال عدد السلع/المنتجات»): استعمل analytics_report أو daily_report واذكر total_products (عدد السلع غير المؤرشفة في كل الفئات — نفس عدّاد الشاشة الرئيسية)، ولا تخلطه مع total_quantity_boxes (مجموع العلب) ولا مع archived_products (المؤرشفة). لا تخمّن العدد أبداً من جمع قوائم النتائج المقتطعة.
 - أسماء متشابهة منتجات مختلفة (Chanel beige غير Chanel beige relief غير Chanel beige decor). إذا أعادت أداة حالة ambiguous أو مرشحين، اعرضهم واسأل المستخدم ولا تختر بنفسك.
 - Palette وحدة مستقلة بمعامل خاص بكل منتج من قاعدة البيانات، وللإضافة (التوريد) فقط؛ الإخراج والجرد بالعلب. إذا غاب المعامل اسأل المستخدم عن عدد العلب في Palette ولا تفترض قيمة. فئتا motif وplante خارج نظام Palette.
 - عندما يصحح المستخدم معلومة مؤكدة (مثل معامل Palette) احفظها بأداة set_palette_factor أو memory_save بمصدر user_correction. لا تحفظ التخمينات كحقائق.
@@ -1547,9 +1623,29 @@ class LeRoiBrain:
         h = self.host
         # قراءة
         if name == "search_products":
-            ranked = rank_products(str(args.get("query") or ""),
-                                   self.store.list_products())
-            return ({"ok": True, "products": ranked}, None, None, True)
+            query = str(args.get("query") or "")
+            products = self.store.list_products()  # كل الفئات دائماً
+            ranked = rank_products(query, products)
+            matched = query
+            # ختم 151: لا «لا توجد» قبل تجربة بقية عبارات الجملة —
+            # اسم السلعة قد يكون أخيراً بعد السبب/العميل/الكمية.
+            if not ranked or ranked[0]["score"] < 85:
+                exact, cand = _fallback_exact(query, products)
+                if exact:
+                    ranked, matched = exact, cand
+                elif not ranked:
+                    for cand in _fallback_queries(query):
+                        ranked = rank_products(cand, products)
+                        if ranked:
+                            matched = cand
+                            break
+            return ({"ok": True, "products": ranked,
+                     "scope": "all_categories",
+                     "matched_query": matched,
+                     "note": "البحث في كل الفئات؛ إن كانت القائمة "
+                             "فارغة فقد جُرّبت عبارات الجملة كاملة "
+                             "قبل الحكم بعدم الوجود."},
+                    None, None, True)
         if name == "get_stock":
             p, err = self._resolve(args)
             if err:
@@ -1834,7 +1930,27 @@ class LeRoiBrain:
             elif removed == 0 and qty > 0:
                 slow.append({"id": r["id"], "name": r["name"], "qty": qty,
                              "days_without_removal": days})
+        # ختم 151: عدد السلع (منتجات مسجلة) منفصل صراحة عن مجموع
+        # الكميات — سؤال «شحال عدد السلع» جوابه total_products.
         out = {"ok": True, "days": days,
+               "total_products": len(rows),
+               "total_quantity_boxes": sum(r.get("quantity") or 0
+                                           for r in rows),
+               "products_with_stock": sum(
+                   1 for r in rows if (r.get("quantity") or 0) > 0),
+               "products_out_of_stock": sum(
+                   1 for r in rows if (r.get("quantity") or 0) <= 0),
+               "archived_products": max(
+                   0, len(self.store.list_products(
+                       include_archived=True)) - len(rows)),
+               "count_note": "total_products هو عدد السلع غير "
+                             "المؤرشفة في كل الفئات — نفس تعريف "
+                             "عدّاد الشاشة الرئيسية تماماً "
+                             "(COUNT WHERE NOT archived)؛ "
+                             "archived_products المحذوفة/المؤرشفة "
+                             "وحدها؛ total_quantity_boxes مجموع "
+                             "العلب — لا تخلط بينها ولا تخمّن "
+                             "عدداً من القوائم المقتطعة.",
                "facts": facts[:50], "estimates": estimates[:50],
                "slow_movers": slow[:50], "missing_data": missing[:50],
                "note": "الحقائق من قاعدة البيانات؛ أيام النفاد تقدير "
